@@ -49,7 +49,11 @@ const wrap = (node: ReactNode) => <QueryClientProvider client={client()}><Filter
 
 beforeEach(() => {
   jest.clearAllMocks(); mockTables = {}; mockParams = {};
-  mockRpc.mockImplementation(async fn => ({ data: fn === 'get_profile_cards' ? [{ user_id: 'dana', display_name: 'Dana' }] : fn === 'can_review_listings' ? true : 'id', error: null }));
+  mockRpc.mockImplementation(async fn => {
+    if (fn === 'experience_interest_roster') return { data: { total: 0, mine: false, friends: [] }, error: null };
+    if (fn === 'get_profile_cards') return { data: [{ user_id: 'dana', display_name: 'Dana' }], error: null };
+    return { data: fn === 'can_review_listings' ? true : 'id', error: null };
+  });
 });
 
 const row = (over: Record<string, unknown> = {}) => ({ id: 'e1', name: 'Night swim', category: 'Outdoors', price_kind: 'free' as const, price_min: 0, price_max: 0, ...over });

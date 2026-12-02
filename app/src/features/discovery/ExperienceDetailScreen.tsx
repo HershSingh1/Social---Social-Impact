@@ -15,6 +15,7 @@ import { PublicReviews } from '@/features/reviews';
 import { logEvent } from '@/lib/analytics';
 import { formatDuration, formatMoney, joinMeta } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { InterestRoster } from './InterestRoster';
 import { BookingNotice } from './BookingNotice';
 import { LocalSpotOwner } from './LocalSpotOwner';
 import { LocalSpotTags } from './localSpots';
@@ -128,6 +129,7 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
           action={directions ? { label: 'Directions', onPress: () => { void Linking.openURL(directions); } } : undefined} />
         <InfoRow icon="$" title={price.row} detail={`Duration: ${formatDuration(experience.duration_min) ?? 'varies'}`} />
         {experience.host_id && <HostRow hostId={experience.host_id} />}
+        {userId && <InterestRoster experienceId={experience.id} userId={userId} />}
         {userId && <WantToDo experienceId={experience.id} experienceName={experience.name} userId={userId} />}
 
         <Card variant="default"><Label style={type.headline}>About</Label><Label>{experience.description.trim() || 'Description being checked.'}</Label></Card>
