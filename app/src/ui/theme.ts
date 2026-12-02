@@ -45,6 +45,11 @@ export const color = {
   tileFill: '#fff1d9',
   tileBorder: '#f3cf91',
 
+  // Quick filter chips and the search field on 4.1 Discover · revised (4208:5149, 4225:9127). Raw values in Figma.
+  quickChip: '#ffdfa6',
+  quickChipBorder: '#eda545',
+  searchBorder: '#ebd6da',
+
   // Heat scale (heat/1 to heat/4), lightest to darkest
   heat: ['#ffefd6', '#ffc46b', '#7a3a50', '#431d2d'],
 } as const;

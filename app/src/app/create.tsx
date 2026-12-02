@@ -9,6 +9,5 @@ export default function CreateRoute() {
   if (!session) return null;
   return <CreateSheet userId={session.user.id} groupId={group || undefined} onClose={() => router.back()}
     onNewGroup={() => router.replace('/groups/new')}
-    onNewPlan={groupId => router.replace({ pathname: '/round/new', params: { group: groupId } })}
-    onPostEvent={() => router.replace('/publish')} />;
+    onNewPlan={groupId => router.replace({ pathname: '/round/new', params: { group: groupId } })} />;
 }

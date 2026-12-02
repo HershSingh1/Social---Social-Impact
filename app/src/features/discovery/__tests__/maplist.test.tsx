@@ -11,6 +11,8 @@ import { savesKey } from '../saves';
 import { EXPERIENCES_KEY, type Experience } from '../useExperiences';
 
 const mockAnimate = jest.fn();
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
 jest.mock('react-native-maps', () => {
   const React = jest.requireActual<typeof import('react')>('react');
   const { Pressable, View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -43,14 +45,17 @@ const CATALOG = [
 ];
 
 const onOpen = jest.fn();
-async function show(catalog: Experience[] = CATALOG) {
+const press = (role: 'button' | 'checkbox', name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole(role, { name })));
+
+/** Discover opens on the 4.1 feed; most tests here start from the Map (4.3), so they switch to it first. */
+async function show(catalog: Experience[] = CATALOG, { feed = false } = {}) {
   const client = new QueryClient();
   client.setQueryData(EXPERIENCES_KEY, catalog);
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={onOpen} /></FiltersProvider></QueryClientProvider>
   </SafeAreaProvider>);
+  if (!feed) await press('button', 'Show map');
 }
-const press = (role: 'button' | 'checkbox', name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole(role, { name })));
 
 const search = async (text: string) => {
   if (!screen.queryByLabelText('Search')) await press('button', 'Search activities');
@@ -170,6 +175,7 @@ test('context chips switch between all of Austin, my saves and a group', async (
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={onOpen} userId="me" /></FiltersProvider></QueryClientProvider>
   </SafeAreaProvider>);
+  await press('button', 'Show map');
   expect(screen.getByRole('checkbox', { name: 'Explore Austin' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Pin Clay and conversation' })).toBeTruthy();
   await press('checkbox', 'My saves');
@@ -251,4 +257,50 @@ test.each(['first-account', 'second-account'])('Community is open to %s and uses
   expect(screen.queryByRole('button', { name: 'Pin Barton Springs Pool' })).toBeNull();
   await press('button', 'Share an experience');
   expect(onShareExperience).toHaveBeenCalledTimes(1);
+});
+
+test('Discover opens on the 4.1 feed: header, inline search, quick chips and photo rows', async () => {
+  await show(CATALOG, { feed: true });
+  expect(screen.getByRole('header', { name: 'Discover' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Location: Austin, TX. Change' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Picked for you' })).toBeTruthy();
+  expect(screen.getByLabelText('Search')).toBeTruthy(); // inline, not behind a button
+  expect(screen.queryByRole('button', { name: 'Search activities' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Outdoors' })).toBeNull(); // category circles stay on the Map
+  expect(screen.queryByTestId('map')).toBeNull();
+  for (const name of ['Barton Springs Pool', 'Clay and conversation', 'Sketch and stroll']) {
+    expect(screen.getByRole('button', { name })).toBeTruthy();
+  }
+  await press('button', 'Clay and conversation');
+  expect(onOpen).toHaveBeenCalledWith('b');
+  await press('button', 'Show map');
+  expect(screen.getByTestId('map')).toBeTruthy();
+  await press('button', 'Show list');
+  expect(screen.getByRole('header', { name: 'Picked for you' })).toBeTruthy();
+});
+
+test('the feed search and This weekend chip filter the rows', async () => {
+  await show(CATALOG, { feed: true });
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Search'), 'clay'); });
+  await act(async () => { jest.advanceTimersByTime(300); });
+  expect(screen.getByRole('button', { name: 'Clay and conversation' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Barton Springs Pool' })).toBeNull();
+  await press('checkbox', 'This weekend');
+  expect(screen.getByRole('checkbox', { name: 'This weekend' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByRole('button', { name: 'Filters, 1 applied' })).toBeTruthy();
+});
+
+test('signed in, each feed row has a bookmark that opens Save, and + opens Post an event', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(EXPERIENCES_KEY, CATALOG);
+  client.setQueryData([...savesKey, 'me'], [{ experience_id: 'a', user_id: 'me', group_id: null }]);
+  client.setQueryData([...myGroupsKey, 'me'], []);
+  await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={onOpen} userId="me" /></FiltersProvider></QueryClientProvider>
+  </SafeAreaProvider>);
+  expect(screen.getByRole('button', { name: 'Saved. Change where Barton Springs Pool is saved' })).toBeTruthy();
+  await press('button', 'Save Sketch and stroll');
+  expect(screen.getByRole('header', { name: 'Save this activity' })).toBeTruthy();
+  await press('button', 'Post an event');
+  expect(mockPush).toHaveBeenCalledWith('/publish');
 });
