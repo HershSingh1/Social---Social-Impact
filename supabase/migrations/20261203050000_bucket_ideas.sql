@@ -150,7 +150,12 @@ begin
       values (case when set_bucket_idea.group_id is null then uid end, set_bucket_idea.group_id, uid,
         set_bucket_idea.experience_id, clean, set_bucket_idea.cost_cents, set_bucket_idea.progress_done,
         set_bucket_idea.progress_total, set_bucket_idea.ends_on,
-        clock_timestamp())  -- not now(): two ideas in one transaction still sort in the order they were added
+        -- not now(): ideas added in one transaction still sort in the order they were added. A coarse clock can
+        -- repeat a value, so step past the newest idea already in this list instead of trusting the clock alone.
+        greatest(clock_timestamp(), coalesce((
+          select max(b.created_at) + interval '1 microsecond' from public.bucket_ideas b
+          where b.owner_id is not distinct from (case when set_bucket_idea.group_id is null then uid end)
+            and b.group_id is not distinct from set_bucket_idea.group_id), '-infinity')))
       returning * into out_row;
   else
     -- Change. A missing idea and one the caller cannot see look the same, so ids never leak across scopes.
