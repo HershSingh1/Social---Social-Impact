@@ -22,8 +22,8 @@ test('an own-idea round has no quiz step and goes straight to availability', () 
   expect(states(card)).toEqual(['Availability:current', 'Group vote:todo', 'Confirm plan:todo']);
 });
 
-test('choosing a time opens best times; voting opens the round, which picks the screen', () => {
-  expect(roundCard(round('shortlisting'), true).action).toEqual({ label: 'See best times', href: '/round/r1/best-times' });
+test('a committed time opens suggestions; voting opens the round, which picks the screen', () => {
+  expect(roundCard(round('shortlisting'), true).action).toEqual({ label: 'See suggestions', href: '/round/r1/suggestions' });
   const voting = roundCard(round('voting'), true);
   expect(voting.action).toEqual({ label: 'Open plan', href: '/round/r1' });
   expect(states(voting)).toEqual(['Activity quiz:done', 'Availability:done', 'Group vote:current', 'Confirm plan:todo']);
