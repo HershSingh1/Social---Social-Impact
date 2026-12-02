@@ -1,15 +1,16 @@
 // Figma: 4223:5388 3.1 New Plan · 4171:1194 own idea · 4216:5053 own idea, find a time · 4171:1348 saved ideas ·
 // 4193:2533 voting deadline · 4193:2721 repeat · 4193:2864 sending (file 2kbelG2zUMSgjLrSy0YLUF).
 import Feather from '@expo/vector-icons/Feather';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, ErrorState, Label, Loading, Overline, Screen, Sheet, Tag, TextField } from '@/ui';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import { formatDateRange } from '@/lib/format';
+import { detailLine, fetchIdeasPage, ideasKey, type IdeaCursor, type IdeaScope } from '../../bucket/ideas';
 import { fetchActiveRoundId, RoundError, roundErrorMessage } from '../api';
 import type { RepeatRule, StartRoundResult } from '../contract';
-import { fetchNewPlanContext, newPlanKey, type SavedIdea } from './context';
+import { fetchNewPlanContext, newPlanKey } from './context';
 import {
   DEADLINE_LABEL, discardPlanDraft, loadPlanDraft, newPlanDraft, planAction, RANGE_LABEL, rangeDates, REPEAT_LABEL, savePlanDraft,
   type DeadlinePreset, type NewPlanDraft, type NewPlanMode, type RangePreset,
@@ -40,6 +41,11 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   const [tab, setTab] = useState<'group' | 'mine'>('group');
   const [error, setError] = useState<{ field: string; message: string; activeRoundId?: string } | null>(null);
   const [sending, setSending] = useState(false);
+  const scope: IdeaScope = tab === 'group' ? { kind: 'group', groupId } : { kind: 'mine' };
+  const bucket = useInfiniteQuery({
+    enabled: view === 'saved', queryKey: ideasKey(userId, scope), initialPageParam: null as IdeaCursor | null,
+    queryFn: ({ pageParam }) => fetchIdeasPage(scope, pageParam), getNextPageParam: page => page.nextCursor,
+  });
 
   useEffect(() => {
     void loadPlanDraft(userId, groupId).then(saved => {
@@ -60,7 +66,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   const members = `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
   const picked = draft.mode === 'saved' ? draft.experienceIds.length : 0;
   const cta = sending ? 'Sending' : draft.mode === 'decide' ? `Send quiz to ${members}` : draft.mode === 'idea' ? `Send to ${members}`
-    : picked === 1 ? 'Propose' : `Start vote · ${picked} options`;
+    : picked === 0 ? 'Choose an idea' : picked === 1 ? 'Propose' : `Start vote · ${picked} options`;
 
   async function send() {
     if (!draft) return;
@@ -103,22 +109,54 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   </>;
 
   if (view === 'saved') {
-    const ideas = tab === 'group' ? groupIdeas : myIdeas;
-    const toggle = (idea: SavedIdea) => edit({ experienceIds: draft.experienceIds.includes(idea.experienceId)
-      ? draft.experienceIds.filter(x => x !== idea.experienceId) : [...draft.experienceIds, idea.experienceId] });
+    const legacy = tab === 'group' ? groupIdeas : myIdeas;
+    const current = (bucket.data?.pages.flatMap(page => page.items) ?? []).filter(idea => !idea.doneAt && !idea.expired);
+    const linkedIds = new Set(current.flatMap(idea => idea.experienceId ? [idea.experienceId] : []));
+    const ideas = [
+      ...current.map(idea => ({ id: idea.id, experienceId: idea.experienceId, name: idea.title, detail: detailLine(idea) })),
+      ...legacy.filter(idea => !linkedIds.has(idea.experienceId))
+        .map(idea => ({ ...idea, id: idea.experienceId, detail: null })),
+    ];
+    function toggle(id: string) {
+      if (!draft) return;
+      edit({ experienceIds: draft.experienceIds.includes(id)
+        ? draft.experienceIds.filter(x => x !== id) : [...draft.experienceIds, id] });
+    }
     return <Screen tinted footer={footer}>
       {header('Pick from saved ideas', true)}
       <View style={styles.segment}>{(['group', 'mine'] as const).map(t => <Segment key={t} label={t === 'group' ? groupName : 'Mine'}
         selected={tab === t} onPress={() => setTab(t)} />)}</View>
-      <Overline>Bucket list</Overline>
-      <Card variant="default">{ideas.length === 0 ? <Label style={styles.caption}>No saved ideas here yet.</Label>
-        : ideas.map(idea => <Pressable key={idea.experienceId} accessibilityRole="checkbox" accessibilityLabel={idea.name}
-          accessibilityState={{ checked: draft.experienceIds.includes(idea.experienceId) }} onPress={() => toggle(idea)} style={styles.check}>
-          <View style={[styles.box, draft.experienceIds.includes(idea.experienceId) && styles.boxOn]}>
-            {draft.experienceIds.includes(idea.experienceId) && <Feather name="check" size={space.lg} color={color.onPrimary} />}</View>
-          <Label style={type.bodyStrong}>{idea.name}</Label>
-        </Pressable>)}</Card>
-      <Label style={styles.caption}>Pick one to propose it, or several to put them to a vote.</Label>
+      {bucket.isError && <ErrorState message="Couldn’t load the bucket list." onRetry={async () => {
+        await (bucket.isFetchNextPageError ? bucket.fetchNextPage() : bucket.refetch());
+      }} />}
+      {bucket.isPending && <Loading label="Loading saved ideas…" />}
+      {bucket.data && ideas.length === 0 && <>
+        <Overline>No saved ideas yet</Overline>
+        <Label>Save an idea to your bucket list, then come back here.</Label>
+      </>}
+      {ideas.length > 0 && <>
+        <Overline>Bucket list</Overline>
+        <Card>{ideas.map(idea => {
+          const id = idea.experienceId;
+          const checked = !!id && draft.experienceIds.includes(id);
+          return <Pressable key={idea.id} accessibilityRole={id ? 'checkbox' : 'button'} accessibilityLabel={idea.name}
+            accessibilityState={id ? { checked } : undefined}
+            onPress={() => {
+              if (id) toggle(id);
+              else { edit({ mode: 'idea', title: idea.name.slice(0, 80), experienceIds: [] }); setView('idea'); }
+            }} style={styles.check}>
+            {id ? <View style={[styles.box, checked && styles.boxOn]}>
+              {checked && <Feather name="check" size={space.lg} color={color.onPrimary} />}
+            </View> : <Feather name="edit-2" size={space.lg} color={color.primary} />}
+            <View style={{ flex: 1 }}>
+              <Label style={type.bodyStrong}>{idea.name}</Label>
+              {idea.detail && <Label style={styles.caption}>{idea.detail}</Label>}
+            </View>
+          </Pressable>;
+        })}</Card>
+        <Label>Pick a listing to propose or several to vote. A free-text idea opens a new proposal.</Label>
+      </>}
+      {bucket.hasNextPage && <Button label="Show more ideas" variant="text" onPress={async () => { await bucket.fetchNextPage(); }} />}
     </Screen>;
   }
 

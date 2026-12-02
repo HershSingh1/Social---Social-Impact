@@ -44,6 +44,7 @@ export default function RootLayout() {
                 <Stack.Screen name="suggest" />
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="bucket" />
+                <Stack.Screen name="seasonal" />
                 <Stack.Screen name="calendar-settings" />
                 <Stack.Screen name="notification-settings" />
                 <Stack.Screen name="profile-defaults" />

@@ -167,3 +167,28 @@ test('Plan this on a free-text bucket-list idea opens I already have an idea wit
   expect(await screen.findByDisplayValue('Learn to surf')).toBeTruthy();
   expect(screen.getByText('What’s the idea?')).toBeTruthy();
 });
+
+test('saved ideas use the current group, and a private idea prefills a free-text proposal', async () => {
+  fakeServer();
+  const fallback = mockRpc.getMockImplementation()!;
+  mockRpc.mockImplementation(async (name, args) => {
+    if (name !== 'list_bucket_ideas') return fallback(name, args);
+    const mine = args.scope === 'mine';
+    return { data: { items: [{
+      id: mine ? 'private-idea' : 'shared-idea', experience_id: null,
+      title: mine ? 'Private picnic' : 'Group bike ride',
+      expired: false, done_at: null,
+    }], next_cursor: null }, error: null };
+  });
+  await renderScreen();
+  await fireEvent.press(await screen.findByLabelText('Pick from saved ideas'));
+  expect(await screen.findByText('Group bike ride')).toBeTruthy();
+  expect(screen.queryByText('Private picnic')).toBeNull();
+  await fireEvent.press(screen.getByText('Mine'));
+  expect(await screen.findByText('Private picnic')).toBeTruthy();
+  expect(screen.queryByText('Group bike ride')).toBeNull();
+  await fireEvent.press(screen.getByText('Private picnic'));
+  expect(await screen.findByDisplayValue('Private picnic')).toBeTruthy();
+  expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'group', group_id: GROUP_ID }));
+  expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'mine', group_id: null }));
+});

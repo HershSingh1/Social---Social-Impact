@@ -149,3 +149,7 @@ Every entry above is tracked in Linear project "Sidequest P0–P2" (team Product
 - P0-09 worked example: Sketch and stroll 3·2 + 2·1 = 8, Clay and conversation 4·2 = 8, fewer No votes (1 vs 2) wins; Barton Springs 5 is third.
 - P0-13 count sequence sums to 6 invitees at every step and each transition follows the state table.
 - Demo steps D1–D8 are consistent with the P0 rules and the demo subset table.
+
+## Saved ideas and seasonal Discover
+
+TEC-182 extends the original catalog saves in N10. `bucket_ideas` supports private Mine ideas and shared group ideas. `list_bucket_ideas` reads each scope and `set_bucket_idea` adds a catalog listing or free-text idea, with one optional cost, progress or end date. New plan preserves existing saves, opens free text as a proposal and keeps linked listings eligible for voting. Discover offers an active seasonal collection with published picks. Empty and expired collections cannot show stale picks. These defaults were approved on Dec 2.
