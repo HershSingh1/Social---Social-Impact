@@ -4,6 +4,8 @@ Nov 8, 2026 · @Noah
 
 **This is the build specification for P0, P1 and P2: what each feature does, who can use it, its rules and edge cases, the data behind it, and how it is accepted.** It expands phases P0 to P2 of the [Sidequest Product Spec](https://claude.ai/artifact/5zUQic45hFucMoWdYPRZkN); for these phases, this doc is the source of truth. Items marked **Demo** ship for the live demo on Nov 22, 2026; items marked **Pilot** complete P0 before the first user pilot. P1 and P2 start only when their entry gates are met.
 
+**Figo decisions (Dec 2).** D18 to D25 in `docs/spec-decisions.md` win wherever this spec differs from them: new screens follow the Drafts · Claude frames (D18); Google is the only sign-in method and joining a group is optional (D19); each outing has its own quiz and free means free for the whole window (D20); planning rounds vote for any number of activities and one time (D21); a valid winning pair makes one plan automatically, and RSVPs are Yes, Maybe, No or No reply (D22); everyone sees times in their own zone (D23); personal event publishing and explicitly published reviews ship, organization posting does not (D24); Google Calendar sync ships and Premium is a visual label with no purchase (D25). The sections below are updated where a rule changed; earlier decisions such as D1 (no guests) still apply where the text has not been rewritten.
+
 ## Scope
 
 **P0 completes one outing, P1 cuts the coordination work around it, and P2 makes the group come back and makes Sidequest money.** Each phase works without the permissions the next one adds.
@@ -33,14 +35,14 @@ Nov 8, 2026 · @Noah
 | P0-16, 17 | Needs your response, Open picks, Upcoming; groups and group detail | Drafts, Past, profile defaults |
 | P0-18 | Not shown | Full, with review queue |
 
-**Not in P0–P2:** in-app payments or ticket sales, contact upload, live location, group chat, public reviews, meeting strangers, learned recommendations. Those stay in P3–P4 of the product spec.
+**Not in P0–P2:** in-app payments or ticket sales, contact upload, live location, group chat, meeting strangers, learned recommendations. Those stay in P3–P4 of the product spec. Explicitly published experience reviews are in scope for Figo (D24).
 
 ## Users and permissions
 
 **There are two kinds of user (guest and account holder) and three roles that come from actions (member, organizer, owner).** The server checks every permission below; the app hides controls only for convenience.
 
 - **Guest:** an anonymous user on one device with a display name. Becomes a member by joining a group, or an invitee by joining a plan through its link.
-- **Account holder:** signed in with Apple or an email code. A guest who signs in keeps the same user ID.
+- **Account holder:** signed in with Google (D19). A guest who signs in keeps the same user ID.
 - **Member:** has joined a group (guest or account holder).
 - **Organizer:** the account holder who started a group pick or a plan. Each pick and plan has exactly one.
 - **Owner:** the account holder who created a group, or received ownership.
@@ -82,7 +84,8 @@ Nov 8, 2026 · @Noah
 ### P0-02 Accounts
 
 - **Who:** anyone. Required to create a group, start a pick or plan, save, or suggest a listing; the app asks to sign in at that moment and returns to the same step afterwards.
-- **Methods:** Sign in with Apple; email one-time code (6 digits, valid 10 minutes, at most 5 tries). Google arrives in P1 (P1-08).
+- **Methods:** Continue with Google is the only sign-in method (D19). The email-code entry is removed and its routes are guarded; legacy email-only accounts move to Google with their memberships and history kept, after an inventory and before production auth settings change. Sign in with Apple is not offered; before App Store submission the owner confirms whether Apple guideline 4.8 applies.
+- **Joining a group is optional:** onboarding ends with an optional join step, and every signed-in user can use the app, Community included, without a group (D19, D25).
 - **Guest upgrade:** a guest who signs in keeps the same user ID, so memberships, votes and RSVPs stay. If that Apple ID or email already belongs to another account, show "This sign-in already has an account" and offer to sign in to that account instead; the guest's activity stays with the guest.
 - **Profile:** onboarding follows the Figma frames (D11, F1): full name (stored as `display_name`), username, age and city, then "What are you into?" interests and typical spend (F2), then Calendar & Permissions (F8). Only the city is shared with groups. Avatar optional (JPEG, PNG or WebP up to 10 MB, cropped square).
 - **Account deletion (Pilot):** Settings → Delete account removes the profile, saves, votes and RSVPs, and hands each owned group to its longest-standing member (or archives it if nobody else is in it). Sent plans they organized are cancelled with the reason "Organizer deleted their account". Required by the App Store for guests too.
@@ -143,6 +146,8 @@ Nov 8, 2026 · @Noah
 
 ### P0-08 Group pick
 
+New plans start a Figo planning round (TEC-163), which follows D20 to D22: members vote for any number of activities and one time, activity approvals pick the winner, its most-voted compatible time wins, and ties go to the earliest compatible start, then the order added. Totals and who has voted are shown; individual choices stay private. The pick below stays for existing data and callers.
+
 - **Who:** any account-holding member starts a pick and becomes its organizer. Every current member votes, guests included, and so does anyone who joins while it is open.
 - **Create:**
   1. From Detail tap Add to group pick, or from the Plans hub tap Start a group pick.
@@ -182,7 +187,7 @@ Nov 8, 2026 · @Noah
 
 - **Who:** account holders. A draft starts from Plan this (P0-10) or from Start a plan on Detail.
 - **Fields:** group; recipients (members, preselected, each can be unticked; the organizer alone is allowed and shows "No other invitees yet"); date; start and end time; meeting point (1–200 characters, prefilled from the experience); note (up to 500 characters, optional).
-- **Time rules:** start must be in the future and end after start. Fixed-session experiences show their listed sessions; any time can be sent (G6). Flexible experiences must fit their known hours; if hours are unknown, show "Hours unverified" and allow it. All times show in America/Chicago with the zone named on Review.
+- **Time rules:** start must be in the future and end after start. Fixed-session experiences show their listed sessions; any time can be sent (G6). Flexible experiences must fit their known hours; if hours are unknown, show "Hours unverified" and allow it. Times show in the viewer's own time zone, and the time picker names the scheduling city (D23).
 - **Unknown facts (Pilot):** if price or booking is unknown, Send requires ticking "I understand the price/booking is unconfirmed".
 - **Review:** one summary card with What, When, Where, Who, Cost and Booking, then Send invitation.
 - **Draft saving:** drafts are kept on the phone with their request ID and labeled "Saved on this phone"; they don't sync to other phones, and only the organizer sees them (Plans hub → Drafts). Send needs a connection.
@@ -197,7 +202,7 @@ Nov 8, 2026 · @Noah
 
 ### P0-13 RSVP and plan links
 
-- **Answers:** invitees tap Going or Can't go. No Maybe on a plan. They can change their answer until the start time; after that, answers are locked.
+- **Answers:** invitees tap Going or Can't go. Plans made by a Figo planning round also offer Maybe; Yes, Maybe, No and No reply are four distinct answers, and a material change to the time or meeting point asks Yes and Maybe respondents to reconfirm (D22). They can change their answer until the start time; after that, answers are locked.
 - **Failure:** if saving an answer fails, the previous answer stays and the button offers Retry. A pending answer never shows as saved.
 - **Counts:** Going, Awaiting reply, Can't go, Needs reconfirmation, organizer included. They always add up to the number of invitees. People who opened a link but didn't join are never counted.
 - **Adding invitees after send (Pilot):** the organizer can add group members; each starts Awaiting reply. Removing an invitee ends their access and drops them from the counts.
@@ -270,6 +275,8 @@ Upcoming, In progress and Past are computed from the clock and not stored. Past 
 
 ### P1-01 Availability grid
 
+For Figo planning rounds (D20), members mark hourly availability; a person counts as free only when free for the whole window, unanswered slots stay unknown, and Best stays first with the current selection second below the grid.
+
 - **Who:** the organizer turns it on when creating a pick whose options are times (same experience, 2–5 start times). Every member can fill it in.
 - **Behavior:** under each time option, members tap Free or Busy. The pick shows "4 free, 1 busy, 1 not answered" per option. Members who connected a calendar (P1-02) see their own answer prefilled and can change it.
 - **Rules:** availability is separate from votes and RSVPs and never changes either. The tie-breaker ignores it. Members see counts, not who is busy.
@@ -277,6 +284,8 @@ Upcoming, In progress and Past are computed from the clock and not stored. Past 
 - **Done when:** marking Busy on one phone updates the count on others within 2 seconds, and the winner is still decided only by votes.
 
 ### P1-02 Calendar free/busy
+
+Google Calendar sync ships for Figo (D25), alongside the device calendar below. Apple Calendar stays a device integration (D19).
 
 - **Who:** account holders, opt-in, per group.
 - **Connect:** Settings → Calendar → Allow calendar access. The app reads the phone's calendars (Apple, plus any Google or Outlook account synced to the phone) through the device. The person picks which calendars count and which groups may see their free/busy.
@@ -322,6 +331,8 @@ Upcoming, In progress and Past are computed from the clock and not stored. Past 
 
 ### P1-06 Activity quiz
 
+Each Figo outing also has its own quiz (D20). Changing a round answer leaves the person's general interests, described below, unchanged.
+
 - **Who:** account holders, offered once after sign-up and later from Profile.
 - **Behavior:** about 10 cards (one per activity type, such as "Pottery or crafts"); swipe or tap Yes, Maybe or No. Answers become the person's interests.
 - **Use in P1:** sorts the person's own Explore list (matching categories first) and labels them "Matches your interests". Nothing is shared with the group; group suggestions wait for P4.
@@ -336,7 +347,7 @@ Upcoming, In progress and Past are computed from the clock and not stored. Past 
 
 ### P1-08 Google sign-in
 
-- **Behavior:** Continue with Google appears next to Sign in with Apple (required by the App Store when Google is offered) and email code. Linking Google to an existing account keeps the same user ID.
+- **Behavior:** Continue with Google is the only sign-in method (D19, superseding D2 and D10). Moving a legacy email-only account to Google keeps the same memberships and history. Whether Apple guideline 4.8 requires an equivalent login option is an owner check before App Store submission.
 - **Done when:** a guest who signs in with Google keeps their votes and RSVPs.
 
 ## P2: Group memory
@@ -384,6 +395,8 @@ Upcoming, In progress and Past are computed from the clock and not stored. Past 
 
 ### P2-11 Niche spots
 
+Figo adds personal event publishing with a public organizer page (D24), with preview and moderation before anything is public. Organization posting, its verification flow and open event groups are future work.
+
 Added Nov 16 (D8, N11 in `spec-decisions.md`).
 
 - **Who:** account holders, from the + button.
@@ -397,6 +410,8 @@ Added Nov 16 (D8, N11 in `spec-decisions.md`).
 **Nov 16 decisions for P1 and P2.** Where the P1 and P2 text above differs from rows N1 to N10 in `docs/spec-decisions.md`, those rows win: availability shows counts only and is answered per time option; the 10-minute Unknown rule is dropped; repeating plans notify the organizer instead of creating a server draft; albums have no public reviews.
 
 ## P2: Revenue
+
+Still on hold (D3). Figo's Premium is a visual label only: every signed-in user gets Community, and there is no purchase, subscription, entitlement, pricing or restore flow (D25).
 
 **Sidequest earns from local businesses that want groups to come to them, not from users.** Every group plan is a booking of 3–8 people, which is what venues pay for. The app stays free for users, never sells personal data, and never processes ticket or venue payments. Prices below are proposals to test with venues, not decisions.
 
@@ -478,7 +493,7 @@ Added Nov 16 (D8, N11 in `spec-decisions.md`).
 - **States:** every screen that loads data has Loading (skeleton), Empty (what's missing and one action), Error (what failed, Try again keeps what was on screen) and Ready. Expired links, revoked access, closed picks and cancelled plans each have their own message and next step.
 - **Forms:** errors appear under the field in words that say how to fix them; typed values are never cleared by an error. A slow action shows progress and can't be tapped twice.
 - **Text limits:** display name 1–60; group name 1–50; experience name 1–100; meeting point 1–200; plan note 500; description 2,000; feedback reason 280; offer terms 300. Leading and trailing spaces are trimmed. Prices are zero or more, in USD; a range needs max ≥ min.
-- **Time:** store every time as UTC plus the experience's time zone (America/Chicago). Show times in that zone with the zone named on Review and Plan. Reject local times that don't exist on daylight-saving change days instead of shifting them.
+- **Time:** store every time as UTC plus the outing's time zone. Show each person the time in their own zone, and name the scheduling city in the time picker (D23): a 6 PM Austin outing in December shows as 7 PM in New York. Reject local times that don't exist on daylight-saving change days instead of shifting them.
 - **Retries:** every write that creates something (send, vote, RSVP, submission, offer code, payment webhook) carries a request ID so repeating it never creates a duplicate.
 - **Permissions are server-side:** row-level security plus server functions decide every read and write. Hiding a button is never the only protection.
 - **Device permissions:** location, notifications, calendar, contacts and photos are each asked for only at the moment they're used, and every flow has a path that works when they're denied.
@@ -507,7 +522,7 @@ Added Nov 16 (D8, N11 in `spec-decisions.md`).
 | `join_attempts` | `user_id` (primary key), `window_start`, `attempts`, `blocked_until`; server-only counters, no raw codes | P0 |
 | `plans` | `id`, `group_id`, `organizer_id`, `experience_id`, `pick_id`, `state` (draft, sent, cancelled), `current_revision`, `client_key` (unique), `cancel_reason`, `experience_name`, `experience_category` (snapshots), `updated_at`, `repeat_rule` | P0 (repeat P2) |
 | `plan_revisions` | `plan_id`, `revision`, `start_at`, `end_at` (UTC), `time_zone`, `meeting_point`, `note`, `price_snapshot`, `booking_required` (null = unknown); unique (plan, revision) | P0 |
-| `rsvps` | `plan_id`, `user_id`, `status` (going, cant\_go, awaiting, needs\_reconfirm), `revision`, `removed_at`; unique (plan, user) | P0 |
+| `rsvps` | `plan_id`, `user_id`, `status` (going, maybe, cant\_go, awaiting, needs\_reconfirm; maybe only on plans from a planning round, D22), `revision`, `removed_at`; unique (plan, user) | P0 |
 | `plan_links` | `token`, `plan_id`, `expires_at`, `revoked_at` | P0 |
 | `events` | `id`, `user_id`, `name`, `props` (JSON), `created_at`; insert-only, written through `log_event` | P0 |
 | `submissions` | `id`, `author_id`, `experience_id` (for edits), `payload` (JSON), `state`, `reason`, `reviewer_id`, `client_key` | P0 |
