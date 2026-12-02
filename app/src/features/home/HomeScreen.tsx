@@ -1,6 +1,6 @@
-// Home, built from Figma 2.1 Home in file MkYNxuYFuktTR0yGExJnK7 (Noah's copy), frame node 28:3386.
-// Left out on purpose (TEC-113): the bell (no screen behind it, D11) and the "Add your availability" row (P1).
-// One addition Figma doesn't draw: "Manage groups", so Create group and Settings stay reachable until Profile (TEC-98).
+// Figma: 4208:4869 2.1 Home · revised (file 2kbelG2zUMSgjLrSy0YLUF); first built from 28:3386 in MkYNxuYFuktTR0yGExJnK7.
+// The bell opens Activity. Left out: the "Add your availability" row (round progress on Home is not wired yet).
+// One addition Figma doesn't draw: "Manage groups", so Join with code and the group list stay one tap away.
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
@@ -88,9 +88,16 @@ export default function HomeScreen({ userId }: { userId: string }) {
   return <SafeAreaView style={styles.screen}>
     <ScrollView testID="home-scroll" contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={color.primary} />}>
-      <View style={styles.tight}>
-        <Label style={[type.subhead, styles.secondary]}>{todayLine(now)}</Label>
-        <Label accessibilityRole="header" style={type.title1}>{greeting(name.data)}</Label>
+      <View style={styles.heading}>
+        <View style={styles.tight}>
+          <Label style={[type.subhead, styles.secondary]}>{todayLine(now)}</Label>
+          <Label accessibilityRole="header" style={type.title1}>{greeting(name.data)}</Label>
+        </View>
+        <Pressable accessibilityRole="button" onPress={() => router.navigate('/activity')} style={styles.iconButton}
+          accessibilityLabel={needs.length ? `Activity, ${needs.length} waiting on you` : 'Activity'}>
+          <Feather name="bell" size={size.tabIcon} color={color.text} />
+          {needs.length > 0 && <View style={styles.dot} />}
+        </Pressable>
       </View>
 
       <View style={styles.section}>
@@ -121,7 +128,10 @@ export default function HomeScreen({ userId }: { userId: string }) {
 
       <View style={styles.section}>
         <Card>
-          <Heading title="Your groups" aside={<Button label="Join with code" variant="text" size="small" onPress={() => router.push('/join')} />} />
+          <Heading title="Your groups" aside={<Pressable accessibilityRole="button" accessibilityLabel="New group"
+            onPress={() => router.push('/groups/new')} style={styles.iconButton}>
+            <View style={styles.plus}><Feather name="plus" size={size.mapIcon} color={color.onPrimary} /></View>
+          </Pressable>} />
           {groups.isPending ? <Loading label="Loading your groups…" />
             : !groups.data ? <ErrorState message="Couldn’t load your groups." onRetry={retryGroups} />
             : <>
@@ -143,8 +153,8 @@ export default function HomeScreen({ userId }: { userId: string }) {
                     <Feather name="chevron-right" size={size.tabIcon} color={color.textSecondary} accessibilityElementsHidden />
                   </Pressable>;
                 })}
-              <Button label={groups.data?.length ? 'Manage groups' : 'Create a group'} variant="text" size="small"
-                onPress={() => router.push(groups.data?.length ? '/groups' : '/groups/new')} />
+              <Button label="Join with code" variant="text" size="small" onPress={() => router.push('/join')} />
+              {!!groups.data?.length && <Button label="Manage groups" variant="text" size="small" onPress={() => router.push('/groups')} />}
             </>}
         </Card>
       </View>
@@ -166,6 +176,11 @@ const styles = StyleSheet.create({
   needsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, minHeight: minTap, paddingVertical: space.xs },
   groupRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: space.xs },
   rowText: { flex: 1, minWidth: 120, gap: space.xxs },
+  iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: space.md, right: space.md, width: space.sm, height: space.sm, borderRadius: radius.pill,
+    backgroundColor: color.primary },
+  plus: { width: size.mapButton, height: size.mapButton, borderRadius: radius.pill, backgroundColor: color.primary,
+    alignItems: 'center', justifyContent: 'center' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   iconTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, backgroundColor: color.orangeSoft,
     alignItems: 'center', justifyContent: 'center' },

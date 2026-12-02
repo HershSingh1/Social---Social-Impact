@@ -52,7 +52,7 @@ test('shows loading, then the members with the Owner badge in words', async () =
   expect(screen.getByText('Jordan Reyes')).toBeTruthy();
   expect(screen.getByText('Saturday crew')).toBeTruthy();
   expect(screen.getByText('2 members')).toBeTruthy();
-  expect(screen.getAllByText('Owner')).toHaveLength(1);
+  expect(screen.getAllByText('Organizer')).toHaveLength(1);
 });
 
 test('shows the removed state when the roster comes back empty', async () => {

@@ -15,7 +15,7 @@ export class GroupError extends Error {
 
 export function validateGroupName(raw: string): string | null {
   const name = raw.trim();
-  if (name.length === 0) return 'Enter a group name.';
+  if (name.length === 0) return 'Give your group a name.';
   if (Array.from(name).length > GROUP_NAME_MAX) return `Use ${GROUP_NAME_MAX} characters or fewer.`;
   return null;
 }

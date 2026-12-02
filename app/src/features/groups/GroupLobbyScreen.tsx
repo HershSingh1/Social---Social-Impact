@@ -1,18 +1,19 @@
+// Figma: 4169:193 2.3 Group lobby, 4192:3004 Lobby → Copy (file 2kbelG2zUMSgjLrSy0YLUF).
+// Not joined yet (pending invitations and Remind) is A4: there is no invitation data to read yet, so it is left out.
+// The owner's code and member controls (A2) live here, under the code card and the roster.
+import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Screen } from '../../ui';
-import { color, minTap, space, type } from '../../ui/theme';
-import { closesIn, formatWhen } from '../../lib/time';
+import { color, minTap, size, space, type } from '../../ui/theme';
+import { formatWhen } from '../../lib/time';
 import { formatCode, rosterKey, shareText, spokenCode } from './api';
 import { ManageSheet, type Action } from './GroupManage';
 import { MemberRow, NO_LONGER_IN_GROUP } from './GroupRosterScreen';
-import { BucketList } from '../bucket/BucketList';
-import { PastOutings } from '../outings/PastOutings';
 import { InviteFromContacts } from '../invites/InviteFromContacts';
 import { inviteMessage } from '../invites/message';
-import { SavedIdeas } from './SavedIdeas';
 import {
   allowBack, fetchRemoved, leaveGroup, regenerateCode, removedKey, removeMember, revokeCode, transferOwner,
 } from './manage';
@@ -22,23 +23,27 @@ import { useGroupRoster } from './useGroupRoster';
 type Props = {
   groupId: string;
   userId: string;
-  onOpenPick: (pickId: string) => void;
-  onOpenPlan: (planId: string) => void;
-  onOpenExperience?: (experienceId: string) => void;
+  /** Start planning: the New plan form for this group. */
+  onStartPlan: () => void;
   /** After leaving, or from the "no longer in this group" state. */
   onBack: () => void;
 };
 
-function LinkRow({ title, detail, onPress }: { title: string; detail: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} onPress={onPress} style={styles.link}>
-    <Label style={type.bodyStrong}>{title}</Label>
-    <Label style={styles.caption}>{detail}</Label>
-  </Pressable>;
+/** Back arrow, the group's name and its member count; the hub uses it too. */
+export function GroupHeader({ name, count, onBack, children }: { name: string; count: number; onBack: () => void; children?: ReactNode }) {
+  return <View style={styles.header}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.iconButton}>
+      <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
+    </Pressable>
+    <View style={styles.title}>
+      <Label accessibilityRole="header" style={type.headline}>{name}</Label>
+      <Label style={styles.caption}>{count === 1 ? '1 member' : `${count} members`}</Label>
+    </View>
+    <View style={styles.aside}>{children}</View>
+  </View>;
 }
 
-// Group page (Figma 2.4 Group Hub, 28:3591, cut to P0): members, join code, the open vote and the plans
-// you're invited to. Saved ideas are P0-07; Memories is P2.
-export function GroupDetailScreen({ groupId, userId, onOpenPick, onOpenPlan, onOpenExperience, onBack }: Props) {
+export function GroupLobbyScreen({ groupId, userId, onStartPlan, onBack }: Props) {
   const queryClient = useQueryClient();
   const roster = useGroupRoster(groupId);
   const extras = useQuery({ queryKey: groupExtrasKey(groupId), queryFn: () => fetchGroupExtras(groupId), refetchInterval: 30_000 });
@@ -69,10 +74,11 @@ export function GroupDetailScreen({ groupId, userId, onOpenPick, onOpenPlan, onO
   }
 
   if (roster.isPending || extras.isPending) return <Screen><Loading label="Loading this group…" /></Screen>;
+  // Nothing loaded: the full retry state. A failed refresh further down keeps what was loaded.
   if (!roster.data || !extras.data) return <Screen><ErrorState message="Couldn’t load this group." onRetry={retry} /></Screen>;
 
   const { groupName, members } = roster.data;
-  const { code, openPick, plans } = extras.data;
+  const { code } = extras.data;
   // RLS returns nothing once you've left or been removed, so an empty roster means you're no longer in it.
   if (members.length === 0) return <Screen>
     <Empty title="You’re no longer in this group" description={NO_LONGER_IN_GROUP} />
@@ -80,49 +86,24 @@ export function GroupDetailScreen({ groupId, userId, onOpenPick, onOpenPlan, onO
   </Screen>;
   const name = groupName || 'Group';
 
-  return <Screen>
-    <View>
-      <Label accessibilityRole="header" style={type.title1}>{name}</Label>
-      <Label style={styles.caption}>{members.length === 1 ? '1 member' : `${members.length} members`}</Label>
-    </View>
+  return <Screen footer={<Button label="Start planning" onPress={onStartPlan} />}>
+    <GroupHeader name={name} count={members.length} onBack={onBack} />
     {(roster.isError || extras.isError) && <ErrorState message="Couldn’t refresh this group. Showing what we loaded last." onRetry={retry} />}
 
     <Card>
-      <Label accessibilityRole="header" style={type.title2}>Group vote</Label>
-      {openPick
-        ? <LinkRow title={openPick.title} detail={`Open · ${closesIn(openPick.deadline)}`} onPress={() => onOpenPick(openPick.id)} />
-        : <Label style={styles.secondary}>No vote open right now.</Label>}
-    </Card>
-
-    <Card>
-      <Label accessibilityRole="header" style={type.title2}>Plans</Label>
-      {plans.length === 0
-        ? <Label style={styles.secondary}>No upcoming plans you’re invited to.</Label>
-        : plans.map(plan => <LinkRow key={plan.id} title={plan.name} detail={formatWhen(plan.startAt)} onPress={() => onOpenPlan(plan.id)} />)}
-      <Label style={styles.caption}>Plans you weren’t invited to stay hidden.</Label>
-    </Card>
-
-    <PastOutings groupId={groupId} />
-
-    <Card>
-      <Label accessibilityRole="header" style={type.title2}>Saved ideas</Label>
-      <SavedIdeas groupId={groupId} userId={userId} onOpenExperience={id => onOpenExperience?.(id)} />
-    </Card>
-
-    <BucketList groupId={groupId} userId={userId} />
-
-    <Card>
-      <Label accessibilityRole="header" style={type.title2}>Join code</Label>
       {code ? <>
-        <Label accessibilityLabel={`Group code ${spokenCode(code.code)}`} style={type.title1}>{formatCode(code.code)}</Label>
-        <Label style={styles.caption}>Valid until {formatWhen(code.expiresAt)}</Label>
-        <View style={styles.actions}>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Label style={styles.caption}>Group code</Label>
+            <Label accessibilityLabel={`Group code ${spokenCode(code.code)}`} style={type.title1}>{formatCode(code.code)}</Label>
+          </View>
           <Button label="Copy" accessibilityLabel="Copy group code" variant="secondary" size="small"
             onPress={async () => { await Clipboard.setStringAsync(code.code); setCopied(true); }} />
-          <Button label="Share" accessibilityLabel="Share group code" size="small"
+          <Button label="Share link" accessibilityLabel="Share group code" size="small"
             onPress={async () => { await Share.share({ message: shareText(groupName, code.code) }); }} />
         </View>
-        {copied && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">Code copied.</Label>}
+        <Label style={styles.caption}>Valid until {formatWhen(code.expiresAt)}</Label>
+        {copied && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">Code copied</Label>}
         <InviteFromContacts message={inviteMessage(groupName, code.code)} code={code.code} />
       </> : <Label style={styles.secondary}>{isOwner ? 'No active code. Make a new one when you want more people to join.' : 'No active code. The owner can make a new one.'}</Label>}
       {isOwner && <View style={styles.actions}>
@@ -135,8 +116,11 @@ export function GroupDetailScreen({ groupId, userId, onOpenPick, onOpenPlan, onO
     {notice && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{notice}</Label>}
 
     <Card>
-      <Label accessibilityRole="header" style={type.title2}>Members</Label>
-      {members.map(member => <MemberRow key={member.userId} member={member}>
+      <View style={styles.row}>
+        <Label accessibilityRole="header" style={[type.title2, styles.flex]}>Joined</Label>
+        <Label accessibilityLabel={`${members.length} joined`} style={styles.secondary}>{members.length}</Label>
+      </View>
+      {members.map(member => <MemberRow key={member.userId} member={member} you={member.userId === userId}>
         {isOwner && member.userId !== userId && <Button label="Manage" accessibilityLabel={`Manage ${member.name}`}
           variant="secondary" size="small" onPress={() => setAction({ kind: 'manage', member })} />}
       </MemberRow>)}
@@ -162,7 +146,10 @@ export function GroupDetailScreen({ groupId, userId, onOpenPick, onOpenPlan, onO
 const styles = StyleSheet.create({
   caption: { ...type.caption, color: color.textSecondary },
   secondary: { color: color.textSecondary },
-  link: { minHeight: minTap, justifyContent: 'center', gap: space.xxs },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  title: { flex: 1, alignItems: 'center' },
+  aside: { minWidth: minTap, flexDirection: 'row', justifyContent: 'flex-end' },
+  iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
   flex: { flex: 1 },
