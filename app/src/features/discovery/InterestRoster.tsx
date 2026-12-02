@@ -22,7 +22,11 @@ export function InterestRoster({ experienceId, userId }: { experienceId: string;
     queryFn: async () => {
       const { data, error } = await supabase.rpc('experience_interest_roster', { experience_id: experienceId });
       if (error) throw error;
-      return data as Roster;
+      const roster = data as Roster | null;
+      if (!roster || !Number.isInteger(roster.total) || typeof roster.mine !== 'boolean' || !Array.isArray(roster.friends)) {
+        throw new Error('invalid_interest_roster');
+      }
+      return roster;
     },
   });
   const data = roster.data;
