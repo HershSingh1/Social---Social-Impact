@@ -89,11 +89,11 @@ test('+ opens the Create sheet over the tab; New group opens the form', async ()
   expect(screen).toHavePathname('/groups/new');
 });
 
-test('Post an event in the Create sheet opens the event form', async () => {
+test('the Create sheet holds New plan and New group only; Post an event lives on Discover (4.1)', async () => {
   await show();
   await press('Create, new plan or new group');
-  await press('Post an event');
-  expect(screen).toHavePathname('/publish');
+  expect(screen.getByRole('button', { name: 'New group' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Post an event' })).toBeNull();
 });
 
 test('New plan from a tab asks which group, then opens the form for the one chosen', async () => {

@@ -201,6 +201,5 @@ test('the List labels matching rows "Matches your interests" and no others', asy
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     {wrap(signedIn(<FiltersProvider><MapListScreen onOpen={() => {}} userId="u1" /></FiltersProvider>), client)}
   </SafeAreaProvider>);
-  await press('Show list');
   await waitFor(() => expect(screen.getAllByText('Matches your interests')).toHaveLength(1));
 });

@@ -131,7 +131,6 @@ test('with a list the chip appears off, then hides those activities, keeps unkno
   await press('Friday Crew', 'checkbox');
   await flush();
   expect(screen.getByRole('checkbox', { name: 'Fits everyone’s budget' }).props.accessibilityState.checked).toBe(false);
-  await press('Show list');
   expect(screen.getByText('Kayak on Lady Bird Lake')).toBeTruthy();
   await press('Fits everyone’s budget', 'checkbox');
   expect(screen.getByRole('checkbox', { name: 'Fits everyone’s budget' }).props.accessibilityState.checked).toBe(true);
@@ -154,7 +153,6 @@ test('if the chip hides everything it says so, and Turn the filter off brings th
   expect(screen.getByText('Nothing fits everyone’s budget')).toBeTruthy();
   expect(screen.getByText('Turn the filter off to see all activities.')).toBeTruthy();
   await press('Turn the filter off');
-  await press('Show list');
   expect(screen.getByText('Sketch and stroll')).toBeTruthy();
 });
 

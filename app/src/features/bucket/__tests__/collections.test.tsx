@@ -60,6 +60,8 @@ async function show(collections: Collection[]) {
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={() => {}} /></FiltersProvider></QueryClientProvider>
   </SafeAreaProvider>);
+  // Discover opens on the 4.1 feed; these tests check the pins.
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Show map' })));
 }
 const press = (role: 'button' | 'checkbox', name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole(role, { name })));
 
