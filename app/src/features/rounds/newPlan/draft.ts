@@ -90,7 +90,9 @@ export type NewPlanAction =
   | { kind: 'invalid'; field: 'title' | 'timing' | 'ideas'; message: string };
 
 export function planAction(draft: NewPlanDraft, suggested: Id[] = []): NewPlanAction {
-  const plan = (experienceId: Id): NewPlanAction => ({ kind: 'send_plan', href: `/plan/new?group=${draft.groupId}&experience=${experienceId}` });
+  // The repeat choice rides along and is applied once send_plan succeeds (U3).
+  const repeat = draft.repeat ? `&repeat=${draft.repeat}` : '';
+  const plan = (experienceId: Id): NewPlanAction => ({ kind: 'send_plan', href: `/plan/new?group=${draft.groupId}&experience=${experienceId}${repeat}` });
   if (draft.mode === 'saved') {
     if (draft.experienceIds.length === 0) return { kind: 'invalid', field: 'ideas', message: 'Pick at least one idea.' };
     if (draft.experienceIds.length === 1) return plan(draft.experienceIds[0]);
