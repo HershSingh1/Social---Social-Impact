@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
 import { Avatar, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Screen } from '../../ui';
-import { color, minTap, radius, size, space, type } from '../../ui/theme';
+import { color, inset, minTap, radius, size, space, type } from '../../ui/theme';
 import { loadOwnProfile, ownProfileKey, type OwnProfile } from '../auth/api';
 import { MIN_INTERESTS } from '../auth/onboarding';
 import { fetchInterests, interestsKey } from '../quiz/quiz';
@@ -126,12 +126,12 @@ const styles = StyleSheet.create({
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   tile: { width: size.buttonSmall + space.xs, height: size.buttonSmall + space.xs, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
     backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
-  track: { height: 6, borderRadius: 3, backgroundColor: color.muted, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3, backgroundColor: color.primary },
+  track: { height: 6, borderRadius: radius.pill, backgroundColor: color.muted, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: radius.pill, backgroundColor: color.primary },
   section: { gap: space.sm },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   edit: { minHeight: minTap, minWidth: minTap, alignItems: 'flex-end', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: { minHeight: size.chip, paddingHorizontal: 14, paddingVertical: space.xs, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+  chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.xs, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
     backgroundColor: color.orangeSoft, borderWidth: 1.5, borderColor: color.orange },
 });
