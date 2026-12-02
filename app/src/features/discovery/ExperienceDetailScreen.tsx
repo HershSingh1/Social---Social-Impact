@@ -121,6 +121,7 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
       <View style={styles.body}>
         <View style={styles.tags}><Tag label={experience.category} /><Tag label={price.tag} variant="outline" /></View>
         <LocalSpotTags item={experience} />
+        {experience.origin === 'local_spot' && <Tag label="Premium" variant="outline" />}
         <Label accessibilityRole="header" style={type.title1}>{experience.name}</Label>
         <InfoRow icon="◷" title={timing.label} detail={timing.detail} />
         {timing.sessions.length > 0 && <View style={styles.tags}>{timing.sessions.map(session => <Tag key={session} label={session} />)}</View>}

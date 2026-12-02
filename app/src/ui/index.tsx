@@ -155,9 +155,9 @@ export function Screen({ children, tinted = false, footer }: { children: ReactNo
 }
 
 // Tapping the dimmed area closes the sheet, like Close, Android Back and the screen reader escape gesture.
-// The backdrop is hidden from screen readers; they use Close.
-export function Sheet({ title, visible, onClose, children }: {
-  title: string; visible: boolean; onClose: () => void; children: ReactNode;
+// The backdrop is hidden from screen readers. If content supplies its own dismiss button, it replaces the header Close.
+export function Sheet({ title, visible, onClose, children, leading, showClose = true }: {
+  title: string; visible: boolean; onClose: () => void; children: ReactNode; leading?: ReactNode; showClose?: boolean;
 }) {
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
     <View style={styles.sheetRoot}>
@@ -167,8 +167,9 @@ export function Sheet({ title, visible, onClose, children }: {
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
             <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+            {leading}
             <Label accessibilityRole="header" style={type.title2}>{title}</Label>
-            <Button label="Close" accessibilityLabel={`Close ${title}`} variant="text" size="small" onPress={onClose} />
+            {showClose && <Button label="Close" accessibilityLabel={`Close ${title}`} variant="text" size="small" onPress={onClose} />}
             {children}
           </ScrollView>
         </KeyboardAvoidingView>

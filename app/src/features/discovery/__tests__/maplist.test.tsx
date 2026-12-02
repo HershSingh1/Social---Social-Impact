@@ -225,3 +225,30 @@ test('map pins, the pin preview and list rows show the same items and words for 
   expect(screen.getByText(preview)).toBeTruthy();
   expect(screen.getByText('Price unknown · Distance unknown · Food and drink')).toBeTruthy();
 });
+
+test.each(['first-account', 'second-account'])('Community is open to %s and uses the same listings in list and map', async userId => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const localSpot = row('spot', 'Sunrise picnic', 'Outdoors', 'East Austin', { origin: 'local_spot' });
+  const onShareExperience = jest.fn();
+  client.setQueryData(EXPERIENCES_KEY, [...CATALOG, localSpot]);
+  client.setQueryData([...myGroupsKey, userId], []);
+  client.setQueryData([...savesKey, userId], []);
+  await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <QueryClientProvider client={client}><FiltersProvider>
+      <MapListScreen onOpen={onOpen} userId={userId} onShareExperience={onShareExperience} />
+    </FiltersProvider></QueryClientProvider>
+  </SafeAreaProvider>);
+
+  await press('checkbox', 'Community');
+  expect(screen.getByRole('button', { name: 'About Premium' })).toBeTruthy();
+  expect(screen.queryByText('Barton Springs Pool')).toBeNull();
+  await press('button', 'Sunrise picnic');
+  expect(onOpen).toHaveBeenCalledWith('spot');
+  await press('button', 'About Premium');
+  await press('button', 'Got it');
+  await press('button', 'Show map');
+  expect(screen.getByRole('button', { name: 'Pin Sunrise picnic' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Pin Barton Springs Pool' })).toBeNull();
+  await press('button', 'Share an experience');
+  expect(onShareExperience).toHaveBeenCalledTimes(1);
+});
