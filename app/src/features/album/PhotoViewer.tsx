@@ -1,7 +1,7 @@
 // Frames 4198:4490 Album → photo viewer and 4198:4603 Album → share photo (fidelity unverified: built from the node names and
 // the handoff rows, Figma was rate-limited). Swipe between the album's photos. "Share photo" opens the phone's own share sheet
 // and happens only on that tap. "Share with group" (ItemSheet) changes who in the app can see it; the two are labelled apart.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { FlatList, Image, Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Label } from '../../ui';
@@ -25,24 +25,25 @@ export function PhotoViewer({ photos, startId, nameOf, audienceOf, onMore, onClo
   const [index, setIndex] = useState(start);
   const [notice, setNotice] = useState<string | null>(null);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
-  const onViewable = useRef(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
+  // FlatList needs the same function on every render, so this one only uses setters.
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
     const first = viewableItems[0]?.index;
     if (typeof first === 'number') { setIndex(first); setNotice(null); }
-  });
-  // If the photo being looked at was deleted or hidden while the viewer is open, keep the index inside the list.
-  useEffect(() => { if (photos.length > 0 && index >= photos.length) setIndex(photos.length - 1); }, [photos.length, index]);
-  const current = photos[Math.min(index, photos.length - 1)];
+  }, []);
+  // If the photo being looked at was deleted or hidden while the viewer is open, stay inside the list.
+  const shown = Math.min(index, photos.length - 1);
+  const current = photos[shown];
   if (!current) return null;
 
   return <Modal visible animationType="fade" onRequestClose={onClose}>
     <SafeAreaView style={styles.root} accessibilityViewIsModal>
       <View style={styles.top}>
         <Button label="Close" accessibilityLabel="Close photo viewer" variant="text" size="small" onPress={async () => onClose()} />
-        <Label accessibilityLiveRegion="polite" style={styles.count}>{`Photo ${Math.min(index, photos.length - 1) + 1} of ${photos.length}`}</Label>
+        <Label accessibilityLiveRegion="polite" style={styles.count}>{`Photo ${shown + 1} of ${photos.length}`}</Label>
       </View>
       <FlatList data={photos} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={p => p.id}
         initialScrollIndex={start} getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-        onViewableItemsChanged={onViewable.current} viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+        onViewableItemsChanged={onViewable} viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         accessibilityHint="Swipe left or right for the next photo" style={styles.pager}
         renderItem={({ item, index: i }) => <View style={[styles.page, { width }]}>
           {item.url && !broken[item.id]

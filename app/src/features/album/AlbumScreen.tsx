@@ -15,10 +15,11 @@ import { fetchPlan, planKey } from '../plans/plan';
 import { PublicReviews, PublicReviewSheet } from '../reviews';
 import { AlbumSection } from './AlbumSection';
 
-export function AlbumScreen({ planId, userId, onBack, now = Date.now() }: { planId: string; userId: string; onBack: () => void; now?: number }) {
+export function AlbumScreen({ planId, userId, onBack, now }: { planId: string; userId: string; onBack: () => void; now?: number }) {
   const plan = useQuery({ queryKey: planKey(planId), queryFn: () => fetchPlan(planId),
     retry: (count, error) => error.message !== 'plan_unavailable' && count < 2 });
   const went = useQuery({ queryKey: answersKey(planId, userId), queryFn: () => fetchMyAnswers(planId, userId, false) });
+  const [opened] = useState(() => now ?? Date.now());
   const [reviewing, setReviewing] = useState(false);
   const [posted, setPosted] = useState(false);
   const back = <Button label="Back" accessibilityLabel="Back to the group" variant="text" size="small" onPress={async () => onBack()} />;
@@ -32,7 +33,7 @@ export function AlbumScreen({ planId, userId, onBack, now = Date.now() }: { plan
   }
 
   const p = plan.data;
-  const ended = new Date(p.current.endAt).getTime() <= now;
+  const ended = new Date(p.current.endAt).getTime() <= opened;
   const eligible = p.state === 'sent' && ended;
   const attended = went.data?.attended === 'yes';
   return <Screen>
