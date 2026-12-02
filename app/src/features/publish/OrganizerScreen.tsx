@@ -6,7 +6,7 @@ import { router, type Href, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Empty, ErrorState, Label, Loading, Overline, RefreshNotice } from '../../ui';
-import { color, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
+import { color, screenGradient, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { formatDate, formatMoney, formatTime, joinMeta } from '../../lib/format';
 import { deviceZone } from './EventPreview';
 import { loadOrganizer, organizerKey, splitEvents, type OrganizerEvent } from './organizer';
@@ -84,7 +84,7 @@ export default function OrganizerScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.surface },
+  screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   nav: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm },
   back: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: inset.screen, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md },
@@ -92,8 +92,8 @@ const styles = StyleSheet.create({
   card: { backgroundColor: color.bg, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.xs, boxShadow: [...shadow.card] },
   divider: { height: 1, backgroundColor: color.line },
   row: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: space.xxs },
   meta: { ...type.caption, color: color.textSecondary },
 });

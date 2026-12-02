@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: inset.screen, paddingTop: space.md, gap: space.md },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   row: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange, backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder, backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: space.xxs },
   detail: { ...type.caption, color: color.textSecondary },
 });

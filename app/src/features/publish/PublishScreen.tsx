@@ -9,7 +9,7 @@ import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../auth';
 import { Button, Chip, ErrorState, Label, Loading, Sheet, TextField } from '../../ui';
-import { color, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
+import { color, screenGradient, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { supabase } from '../../lib/supabase';
 import { formatDate, formatTime } from '../../lib/format';
 import { chooseListingPhoto, PhotoPermissionDenied } from '../discovery/listingPhoto';
@@ -184,7 +184,7 @@ export default function PublishScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.surface }, flex: { flex: 1 },
+  screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient }, flex: { flex: 1 },
   nav: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.sm },
   navSide: { minWidth: 84, minHeight: minTap, justifyContent: 'center', alignItems: 'flex-start', paddingLeft: space.md },
   navRight: { alignItems: 'flex-end', paddingLeft: 0 },

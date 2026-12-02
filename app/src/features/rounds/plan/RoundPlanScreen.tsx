@@ -9,7 +9,7 @@ import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatDate, formatMoney, formatTimeRange, joinMeta } from '@/lib/format';
 import { AvatarStack, Avatar, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag } from '@/ui';
-import { color, inset, minTap, opacity, radius, shadow, size, space, type } from '@/ui/theme';
+import { color, inset, minTap, opacity, radius, screenGradient, shadow, size, space, type } from '@/ui/theme';
 import { createLink, planLinkUrl } from '../../plans/invites';
 import { planKey, type Plan } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
@@ -198,7 +198,7 @@ function InfoRow({ icon, title, detail, action, onPress }: {
 const HERO = 210;
 const CIRCLE = 40;
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.surface },
+  screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   content: { paddingBottom: space.xxl },
   hero: { height: HERO, backgroundColor: color.muted },
   heroImage: { width: '100%', height: '100%' },
@@ -213,8 +213,8 @@ const styles = StyleSheet.create({
   callout: { ...type.callout, color: color.textSecondary },
   caption: { ...type.caption, color: color.textSecondary },
   infoRow: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   linkHit: { minHeight: minTap, minWidth: minTap, justifyContent: 'center' },
   segmented: { flexDirection: 'row', gap: space.xxs, padding: space.xxs + 1, borderRadius: radius.sm, backgroundColor: color.muted },
   segmentHit: { flex: 1, minHeight: minTap, justifyContent: 'center' },

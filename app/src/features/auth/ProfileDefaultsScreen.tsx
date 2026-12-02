@@ -88,7 +88,7 @@ function Form({ userId, saved }: { userId: string; saved: Defaults }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   privacy: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  tile: { width: 36, height: 36, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange, backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 36, height: 36, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder, backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   muted: { ...type.caption, color: color.textSecondary },
   start: { alignSelf: 'flex-start' },
   group: { gap: space.sm },

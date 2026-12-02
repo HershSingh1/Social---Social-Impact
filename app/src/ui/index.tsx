@@ -1,11 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
+  ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
-import { color, inset, minTap, opacity, radius, shadow, size, space, type } from './theme';
+import { color, inset, minTap, opacity, radius, screenGradient, shadow, size, space, type } from './theme';
+import { useReducedMotion } from './motion';
 
 export function Label({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.bodyText, style]} />;
@@ -141,10 +142,11 @@ export function Tag({ label, variant = 'neutral' }: { label: string; variant?: '
   </View>;
 }
 
-// `tinted` is the pink fade behind the onboarding frames (Figma 1.1 and 1.2). `footer` is a bar pinned under the
-// scrolling content, with a line above it, as on Join with Code.
-export function Screen({ children, tinted = false, footer }: { children: ReactNode; tinted?: boolean; footer?: ReactNode }) {
-  return <SafeAreaView style={[styles.screen, tinted && styles.tinted]}>
+// Every screen sits on the pink fade from 2.1 Home · revised (4208:4869). `tinted` is kept for existing call sites;
+// it used to switch the fade on for onboarding only. `footer` is a bar pinned under the scrolling content, with a
+// line above it, as on Join with Code.
+export function Screen({ children, footer }: { children: ReactNode; tinted?: boolean; footer?: ReactNode }) {
+  return <SafeAreaView style={styles.screen}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {children}
@@ -154,26 +156,56 @@ export function Screen({ children, tinted = false, footer }: { children: ReactNo
   </SafeAreaView>;
 }
 
-// Tapping the dimmed area closes the sheet, like Close, Android Back and the screen reader escape gesture.
-// The backdrop is hidden from screen readers. If content supplies its own dismiss button, it replaces the header Close.
-export function Sheet({ title, visible, onClose, children, leading, showClose = true }: {
+const SHEET_OFFSCREEN = 600;
+
+// Overlay/Sheet (4186:1542, action menu 4192:2032). The scrim fades in while the sheet slides up, and both run in
+// reverse before the sheet is removed, so it never just vanishes. Tapping the dimmed area closes the sheet, like
+// Close, Android Back and the screen reader escape gesture. The backdrop is hidden from screen readers.
+// `closePlacement="bottom"` puts a full-width Cancel under the content, as on the Create menu; by default a Close
+// sits under the title. If content supplies its own dismiss button, pass `showClose={false}`.
+export function Sheet({ title, visible, onClose, children, leading, showClose = true, closePlacement = 'top' }: {
   title: string; visible: boolean; onClose: () => void; children: ReactNode; leading?: ReactNode; showClose?: boolean;
+  closePlacement?: 'top' | 'bottom';
 }) {
-  return <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+  const [mounted, setMounted] = useState(visible);
+  const [progress] = useState(() => new Animated.Value(0));
+  // Reduce Motion skips the movement. Unit tests do too, so a closed sheet is gone at once rather than 200 ms later.
+  const instant = useReducedMotion() || process.env.NODE_ENV === 'test';
+  if (visible && !mounted) setMounted(true);
+  if (!visible && mounted && instant) setMounted(false);
+  useEffect(() => {
+    if (!mounted) return;
+    if (instant) { progress.setValue(visible ? 1 : 0); return; }
+    const animation = visible
+      ? Animated.spring(progress, { toValue: 1, useNativeDriver: true, damping: 26, stiffness: 260, mass: 1 })
+      : Animated.timing(progress, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true });
+    animation.start(({ finished }) => { if (finished && !visible) setMounted(false); });
+    return () => animation.stop();
+  }, [visible, mounted, progress, instant]);
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [SHEET_OFFSCREEN, 0] });
+  const scrim = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.5] });
+  return <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
     <View style={styles.sheetRoot}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessible={false} testID="sheet-backdrop"
-        importantForAccessibility="no-hide-descendants" accessibilityElementsHidden />
-      <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal onAccessibilityEscape={onClose}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
-            <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-            {leading}
-            <Label accessibilityRole="header" style={type.title2}>{title}</Label>
-            {showClose && <Button label="Close" accessibilityLabel={`Close ${title}`} variant="text" size="small" onPress={onClose} />}
-            {children}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+      <Animated.View style={[styles.backdrop, { opacity: scrim }]}>
+        <Pressable style={styles.flex} onPress={onClose} accessible={false} testID="sheet-backdrop"
+          importantForAccessibility="no-hide-descendants" accessibilityElementsHidden />
+      </Animated.View>
+      <Animated.View style={[styles.sheetFrame, { transform: [{ translateY }] }]}>
+        <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+              <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+              {leading}
+              <Label accessibilityRole="header" style={type.title2}>{title}</Label>
+              {showClose && closePlacement === 'top'
+                && <Button label="Close" accessibilityLabel={`Close ${title}`} variant="text" size="small" onPress={onClose} />}
+              {children}
+              {showClose && closePlacement === 'bottom'
+                && <Button label="Cancel" accessibilityLabel={`Cancel, close ${title}`} variant="text" onPress={onClose} />}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Animated.View>
     </View>
   </Modal>;
 }
@@ -308,8 +340,7 @@ const styles = StyleSheet.create({
   tag_neutral: { backgroundColor: color.surface },
   tag_dark: { backgroundColor: color.primary },
   tag_outline: { borderWidth: 1, borderColor: color.lineStrong },
-  screen: { flex: 1, backgroundColor: color.bg },
-  tinted: { experimental_backgroundImage: `linear-gradient(${color.greenSoft}, ${color.bg})` },
+  screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   footerBar: { paddingHorizontal: inset.screen, paddingVertical: space.lg, backgroundColor: color.bg,
     borderTopWidth: 1, borderTopColor: color.line },
   content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.lg, flexGrow: 1 },
@@ -317,10 +348,10 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', paddingHorizontal: inset.screen, paddingVertical: space.xxl, gap: space.sm },
   centeredText: { textAlign: 'center' },
   stateTitle: { ...type.title2, textAlign: 'center' },
-  stateTile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.xs },
-  noticeTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  stateTile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center', marginBottom: space.xs },
+  noticeTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   notice: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, backgroundColor: color.bg,
     borderRadius: radius.lg, boxShadow: [...shadow.card] },
   noticeText: { flex: 1, gap: space.xxs },
@@ -332,9 +363,10 @@ const styles = StyleSheet.create({
   skeletonLines: { flex: 1, gap: space.sm, paddingTop: space.xs },
   skeletonLine: { height: space.md, borderRadius: radius.xs, backgroundColor: color.muted },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: color.overlay, opacity: 0.5 },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: color.overlay },
+  sheetFrame: { maxHeight: '100%' },
   sheet: { maxHeight: '100%', backgroundColor: color.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
-  sheetContent: { paddingTop: inset.sheetTop, paddingHorizontal: inset.sheetX, paddingBottom: space.lg, gap: inset.sheetGap },
+  sheetContent: { paddingTop: inset.sheetTop, paddingHorizontal: inset.sheetX, paddingBottom: inset.sheetBottom, gap: inset.sheetGap },
   grabber: { alignSelf: 'center', width: size.grabber.width, height: size.grabber.height, borderRadius: size.grabber.radius,
-    backgroundColor: color.strong },
+    backgroundColor: color.line },
 });

@@ -19,7 +19,7 @@ type Props = {
 function MenuRow({ icon, label, onPress }: { icon: ComponentProps<typeof Feather>['name']; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.row}>
     <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Feather name={icon} size={size.tabIcon} color={color.text} />
+      <Feather name={icon} size={size.menuIcon} color={color.text} />
     </View>
     <Label style={type.bodyStrong}>{label}</Label>
   </Pressable>;
@@ -56,7 +56,7 @@ function GroupPicker({ userId, onClose, onNewGroup, onPick }: {
 export function CreateSheet({ userId, groupId, onClose, onNewGroup, onNewPlan, onPostEvent }: Props) {
   const [picking, setPicking] = useState(false);
   if (picking) return <GroupPicker userId={userId} onClose={onClose} onNewGroup={onNewGroup} onPick={onNewPlan} />;
-  return <Sheet title="Create" visible onClose={onClose}>
+  return <Sheet title="Create" visible onClose={onClose} closePlacement="bottom">
     <MenuRow icon="calendar" label="New plan" onPress={() => (groupId ? onNewPlan(groupId) : setPicking(true))} />
     <MenuRow icon="users" label="New group" onPress={onNewGroup} />
     {/* Not in 4192:1785; 4.6 Post an Event (4223:6111) has no other way in. */}
@@ -65,9 +65,10 @@ export function CreateSheet({ userId, groupId, onClose, onNewGroup, onNewPlan, o
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: space.xs },
-  iconTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, backgroundColor: color.orangeSoft,
-    borderWidth: 1, borderColor: color.orange, alignItems: 'center', justifyContent: 'center' },
+  // Overlay/Menu row (4192:2032): 36 pt tile with 9 pt corners, 6 pt above and below.
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: 6 },
+  iconTile: { width: size.iconTile, height: size.iconTile, borderRadius: 9, backgroundColor: color.tileFill,
+    borderWidth: 1, borderColor: color.tileBorder, alignItems: 'center', justifyContent: 'center' },
   radioRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
   flex: { flex: 1 },
   radio: { width: space.xl, height: space.xl, borderRadius: radius.pill, borderWidth: 1, borderColor: color.lineStrong,

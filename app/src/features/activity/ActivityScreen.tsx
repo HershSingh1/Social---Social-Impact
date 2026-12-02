@@ -9,7 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Button, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Sheet } from '@/ui';
-import { color, inset, minTap, radius, size, space, type } from '@/ui/theme';
+import { color, screenGradient, inset, minTap, radius, size, space, type } from '@/ui/theme';
 import { activityKey, answerGroupInvite, type ActivityFilter } from './api';
 import { myGroupsKey } from '../groups/overview';
 import { EMPTY_COPY, sections, toRow, type Row } from './model';
@@ -150,7 +150,7 @@ export default function ActivityScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.surface },
+  screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.md, flexGrow: 1 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },

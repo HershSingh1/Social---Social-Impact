@@ -40,9 +40,18 @@ export const color = {
   greenSoft: '#f7e3e5', // accent/green-soft
   greenInk: '#431d2d', // accent/green-ink
 
+  // Icon tile behind a row or menu icon (2.1 Home 4208:4869, Create menu 4192:2032). Figma uses raw values here,
+  // not variables; the border is a softer orange than accent/orange.
+  tileFill: '#fff1d9',
+  tileBorder: '#f3cf91',
+
   // Heat scale (heat/1 to heat/4), lightest to darkest
   heat: ['#ffefd6', '#ffc46b', '#7a3a50', '#431d2d'],
 } as const;
+
+// The pink fade behind every revised screen (2.1 Home 4208:4869): #f7e5e7 at the top, #fbf1f2 at 45%, #fffcfb at
+// the bottom. Use it as `experimental_backgroundImage` on the screen root.
+export const screenGradient = 'linear-gradient(#f7e5e7, #fbf1f2 45%, #fffcfb)';
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 
@@ -66,7 +75,7 @@ export const inset = {
   fieldGap: 6, // between an Input's label and its field (4:199)
   cardX: 16, cardY: 12, // Card (28:5705); the original 16 x 12 padding, kept for existing call sites
   card: 16, cardDense: 12, // Card padding on all sides, default and dense (vote options, results). Text formats 4212:5070
-  sheetX: 20, sheetTop: 10, sheetGap: 14, // Bottom sheet (28:4876); its bottom padding is the 34 pt home-indicator inset
+  sheetX: 20, sheetTop: 10, sheetGap: 16, sheetBottom: 32, // Bottom sheet (Overlay/Sheet · Action menu 4192:2032)
   screen: 20, // side padding of screen content: 157 elements sit at x = 20 in the 390 pt frames (only the sides are measured)
   avatarOverlap: 0.3, // share of an avatar's width that the next one covers: 24 pt steps 17 pt (7 pt), 32 pt steps 22 pt (10 pt)
 } as const;
@@ -83,7 +92,10 @@ export const size = {
   thumb: 56, // image tile in a list card (28:3640)
   avatar: { xs: 24, sm: 32, md: 40, lg: 56, xl: 88 }, // Avatar sizes (4:182 to 4:190)
   grabber: { width: 36, height: 5, radius: 3 }, // Bottom sheet handle (28:4877)
-  tabIcon: 22, // bottom bar icons (2.1 Home 28:3386, 4.3 Map View 28:4763)
+  tabIcon: 22, // icons in state tiles and older rows (2.1 Home 28:3386)
+  tabBarIcon: 24, // bottom bar icons (Tab Bar in 2.1 Home · revised 4208:4941)
+  createButton: { width: 48, height: 36 }, // the + in the tab bar (4208:4941)
+  menuIcon: 18, // glyph in a 36 pt menu-row tile (4192:2032)
   // Map View (28:4763), read off the frame at 100% zoom, so each is within about 2 pt.
   mapButton: 40, // round list, search, filter and locate buttons
   mapPin: 36, // photo pin; 44 when selected

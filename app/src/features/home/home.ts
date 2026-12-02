@@ -20,9 +20,10 @@ const shortTime = new Intl.DateTimeFormat('en-US', { timeZone: PLAN_TIME_ZONE, w
 /** "Thursday, Nov 13", in Austin time. */
 export const todayLine = (now: Date) => dateLine.format(now);
 
-/** "Hi, Hersh". Without a name it stays friendly rather than showing a blank. */
+/** "Hi, Hersh": sentences use the first name (Text formats 4212:5070), so "Hersh Singh" greets as Hersh. Without a
+ * name it stays friendly rather than showing a blank. */
 export const greeting = (displayName: string | null | undefined) => {
-  const name = displayName?.trim();
+  const name = displayName?.trim().split(/\s+/)[0];
   return name ? `Hi, ${name}` : 'Hi there';
 };
 

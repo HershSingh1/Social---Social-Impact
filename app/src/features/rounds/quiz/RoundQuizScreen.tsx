@@ -153,6 +153,6 @@ const styles = StyleSheet.create({
   circleOn: { backgroundColor: color.primary, borderColor: color.primary },
   failure: { gap: space.sm, alignItems: 'flex-start' },
   done: { alignItems: 'center', gap: space.sm, paddingTop: space.xxl },
-  doneTile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  doneTile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
 });

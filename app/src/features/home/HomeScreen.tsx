@@ -8,7 +8,7 @@ import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvatarStack, Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
-import { color, inset, minTap, radius, size, space, type } from '@/ui/theme';
+import { color, screenGradient, inset, minTap, radius, size, space, type } from '@/ui/theme';
 import { useMyGroups } from '../groups/useMyGroups';
 import { usePlansHubQuery } from '../plans/usePlansHub';
 import { goingLabel, greeting, groupState, needsInput, pickUpNext, todayLine, type NeedsInputItem } from './home';
@@ -167,7 +167,7 @@ export default function HomeScreen({ userId }: { userId: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.surface },
+  screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.xl, flexGrow: 1 },
   section: { gap: space.sm },
   tight: { gap: space.xxs },

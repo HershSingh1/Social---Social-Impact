@@ -188,8 +188,8 @@ function SuggestionCard({ item, zone, windowStart, position, added, canEdit, bus
 
 const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  bannerTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  bannerTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   bannerText: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },
   chips: { gap: space.sm },

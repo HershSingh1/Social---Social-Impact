@@ -3,9 +3,10 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Tabs, router } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { StyleSheet, View } from 'react-native';
+import type { BottomTabBarButtonProps } from 'expo-router/tabs';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { FiltersProvider } from '@/features/discovery';
-import { color, radius, size, space, type } from '@/ui/theme';
+import { color, opacity, radius, size, space, type } from '@/ui/theme';
 import { buildPlansHub } from '@/features/plans/hub';
 import { usePlansHubQuery, usePlansHubRealtime } from '@/features/plans/usePlansHub';
 import { useAuth } from '@/features/auth';
@@ -15,12 +16,19 @@ const inactiveTint = color.textSecondary;
 
 function tabIcon(name: ComponentProps<typeof Feather>['name']) {
   return function TabIcon({ focused }: { focused: boolean }) {
-    return <Feather name={name} size={size.tabIcon} color={focused ? activeTint : inactiveTint} />;
+    return <Feather name={name} size={size.tabBarIcon} color={focused ? activeTint : inactiveTint} />;
   };
 }
 
-function PlusIcon() {
-  return <View style={styles.plus}><Feather name="plus" size={size.tabIcon} color={color.onPrimary} /></View>;
+// The + is a 48 x 36 button with no label (Tab/Create in 4208:4941). It replaces the tab item so React Navigation
+// does not squeeze it into the icon slot or draw a label under it; the whole column stays tappable.
+function CreateTabButton({ onPress, accessibilityState: _state, style }: BottomTabBarButtonProps) {
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Create, new plan or new group"
+    style={[style, styles.createColumn]}>
+    {({ pressed }) => <View style={[styles.plus, pressed && styles.pressed]}>
+      <Feather name="plus" size={size.tabIcon} color={color.onPrimary} />
+    </View>}
+  </Pressable>;
 }
 
 // The label's line height is left out so it can grow with the text size setting.
@@ -46,12 +54,12 @@ export default function TabsLayout() {
         tabBarActiveTintColor: activeTint,
         tabBarInactiveTintColor: inactiveTint,
         tabBarLabelStyle: tabLabel,
-        tabBarStyle: { backgroundColor: color.bg, borderTopColor: color.line },
+        tabBarStyle: { backgroundColor: color.bg, borderTopColor: color.line, paddingTop: space.sm },
+        tabBarItemStyle: { gap: space.xs },
       }}>
         <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('home') }} />
         <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: tabIcon('compass') }} />
-        <Tabs.Screen name="plus" options={{ title: 'Create', tabBarIcon: PlusIcon, tabBarShowLabel: false,
-          tabBarAccessibilityLabel: 'Create, new plan or new group' }}
+        <Tabs.Screen name="plus" options={{ title: 'Create', tabBarButton: CreateTabButton }}
           listeners={{ tabPress: event => { event.preventDefault(); router.push('/create'); } }} />
         <Tabs.Screen name="activity" options={{
           title: 'Activity',
@@ -67,5 +75,10 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  plus: { backgroundColor: color.primary, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.xs },
+  createColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
+  // Create button (4208:4941): 48 x 36, 12 pt corners, 0 4 12 -2 rgba(67,29,45,.3).
+  plus: { width: size.createButton.width, height: size.createButton.height, borderRadius: radius.md, backgroundColor: color.primary,
+    alignItems: 'center', justifyContent: 'center',
+    boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: -2, color: 'rgba(67,29,45,0.3)' }] },
+  pressed: { opacity: opacity.pressed },
 });
