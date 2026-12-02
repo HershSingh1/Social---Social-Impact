@@ -7,8 +7,8 @@ import { color, radius, space, type } from '../../ui/theme';
 import { useGroupLocation, locationSummary } from './groupLocation';
 
 /** Drawn inside the MapView. Nothing renders while loading, on error with nothing cached, or for no group. */
-export function GroupPinMarkers({ groupId }: { groupId?: string }) {
-  const view = useGroupLocation(groupId).data;
+export function GroupPinMarkers({ userId, groupId }: { userId?: string; groupId?: string }) {
+  const view = useGroupLocation(userId, groupId).data;
   if (!groupId || !view) return null;
   return <>
     {view.pins.map((pin, index) => <Marker key={`${index}-${pin.latitude}-${pin.longitude}`} tracksViewChanges={false} coordinate={pin}
@@ -22,9 +22,13 @@ export function GroupPinMarkers({ groupId }: { groupId?: string }) {
 }
 
 /** The status line over the map: Loading, Error (Try again keeps the pins), Empty and Ready in words. */
-export function GroupPinsStatus({ groupId, groupName }: { groupId?: string; groupName: string }) {
-  const query = useGroupLocation(groupId);
+export function GroupPinsStatus({ userId, groupId, groupName }: { userId?: string; groupId?: string; groupName: string }) {
+  const query = useGroupLocation(userId, groupId);
   if (!groupId) return null;
+  if (query.gone) return <View style={styles.note}>
+    <Label accessibilityLiveRegion="polite" style={type.bodyStrong}>No shared locations</Label>
+    <Label>You are no longer in {groupName}, so there is nothing to show.</Label>
+  </View>;
   if (query.isPending) return <Label accessibilityLiveRegion="polite" style={styles.note}>Loading shared locations…</Label>;
   if (!query.data) return <View style={styles.note}>
     <Label accessibilityRole="alert">Couldn’t load shared locations.</Label>

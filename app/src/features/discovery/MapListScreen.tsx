@@ -55,7 +55,7 @@ function PreviewCard({ item, origin, onOpen }: { item: Experience; origin: Origi
 }
 
 /** `groupId` is set when the map shows a group: its opt-in pins and midpoint are drawn and described (D3). */
-type Place = { origin: Origin; locationNote?: string; groupId?: string; groupName: string; onLocate: () => void; onChooseCity: () => void };
+type Place = { origin: Origin; locationNote?: string; userId?: string; groupId?: string; groupName: string; onLocate: () => void; onChooseCity: () => void };
 
 function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, place, onAreaAction, onSelect, onOpen, onShowList }: {
   items: Experience[]; offMap: number; selected?: Experience; area?: Region; pendingArea?: Region; top: number; bottom: number;
@@ -79,13 +79,13 @@ function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, plac
       onRegionChangeComplete={region => onAreaAction({ type: 'region-complete', region })} accessibilityLabel="Map of activities">
       {items.map(i => <PlaceMarker key={i.id} item={i}
         selected={i.id === selected?.id} onPress={() => onSelect(i.id)} />)}
-      <GroupPinMarkers groupId={place.groupId} />
+      <GroupPinMarkers userId={place.userId} groupId={place.groupId} />
     </MapView>
     <View style={[styles.overlay, { top, bottom }]} pointerEvents="box-none">
       {pendingArea && <View style={styles.searchArea}><Button label="Search this area" size="small" onPress={() => onAreaAction({ type: 'apply' })} /></View>}
       <View style={styles.flex} pointerEvents="none" />
       {place.locationNote && <Label accessibilityRole="alert" style={styles.note}>{place.locationNote}</Label>}
-      <GroupPinsStatus groupId={place.groupId} groupName={place.groupName} />
+      <GroupPinsStatus userId={place.userId} groupId={place.groupId} groupName={place.groupName} />
       {offMap > 0 && <View style={styles.offMap}>
         <Label style={styles.offMapText}>{offMap === 1 ? '1 result has no map location.' : `${offMap} results have no map location.`}</Label>
         <Button label="See all in list" variant="text" size="small" onPress={onShowList} />
@@ -253,7 +253,7 @@ export function MapListScreen({ onOpen, userId }: Props) {
           onExplore={() => setContext(EXPLORE)} search={search} mode={mode} area={areaSearch.applied}
           pendingArea={areaSearch.candidate} selectedId={selectedId} onSelect={setSelectedId} onOpen={onOpen}
           top={headerHeight} bottom={chipsHeight} onAreaAction={dispatchArea} onClearAll={clearAll} onShowList={() => setMode('list')}
-          place={{ origin, locationNote, groupId: activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true) }} />}</DiscoveryResults>}
+          place={{ origin, locationNote, userId, groupId: activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true) }} />}</DiscoveryResults>}
     </View>
     <View style={[styles.header, mode === 'list' && styles.headerSolid, { paddingTop: top }]} pointerEvents="box-none"
       onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>

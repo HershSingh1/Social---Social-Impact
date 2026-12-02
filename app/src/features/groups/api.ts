@@ -71,12 +71,16 @@ export const shareText = (groupName: string, code: string) => `Join ${groupName}
 // talks to the server about the second one. Sharing is off until a person turns it on for one named group, and the
 // server keeps a coarse spot (about 1 km) for 24 hours, so the exact position never leaves the phone. Never log fixes.
 export type LocationPin = { initial: string; latitude: number; longitude: number; mine: boolean };
+/** `ready` has pins and a midpoint. The other two have neither and carry no head count: the server shows pins only when
+ *  at least `minSharers` people share and the viewer is one of them. */
+export type GroupLocationState = 'ready' | 'not_sharing' | 'not_enough_sharers';
 export type GroupLocationView = {
-  pins: LocationPin[]; sharingCount: number; minSharers: number; midpoint: { latitude: number; longitude: number } | null;
+  state: GroupLocationState; pins: LocationPin[]; minSharers: number; midpoint: { latitude: number; longitude: number } | null;
 };
 export type LocationShare = { groupId: string; expiresAt: string };
 
-export const groupLocationKey = (groupId: string) => ['group-location', groupId] as const;
+/** Scoped by user so a cached answer never outlives the account it was fetched for. */
+export const groupLocationKey = (userId: string, groupId: string) => ['group-location', userId, groupId] as const;
 export const myLocationSharesKey = ['my-location-shares'] as const;
 
 export type LocationShareErrorCode = 'too_many_updates' | 'not_a_member' | 'group_archived' | 'invalid_location' | 'unknown';
@@ -113,17 +117,18 @@ export async function fetchMyLocationShares(): Promise<LocationShare[]> {
   return ((data ?? []) as { group_id: string; expires_at: string }[]).map(row => ({ groupId: row.group_id, expiresAt: row.expires_at }));
 }
 
-/** Approximate pins and the midpoint for one group. The midpoint is null until enough people share (`minSharers`). */
+/** Approximate pins and the midpoint for one group. Throws LocationShareError('not_a_member') once the viewer is out of the group. */
 export async function fetchGroupLocation(groupId: string): Promise<GroupLocationView> {
   const { data, error } = await supabase.rpc('group_location_pins', { group_id: groupId });
-  if (error) throw error;
+  if (error) throw error.message.includes('not_a_member') ? new LocationShareError('not_a_member') : error;
   const view = data as {
-    pins: { initial: string; lat: number; lng: number; mine: boolean }[]; sharing_count: number; min_sharers: number;
+    state: GroupLocationState; pins: { initial: string; lat: number; lng: number; mine: boolean }[]; min_sharers: number;
     midpoint: { lat: number; lng: number } | null;
   };
   return {
+    state: view.state,
     pins: view.pins.map(pin => ({ initial: pin.initial, latitude: pin.lat, longitude: pin.lng, mine: pin.mine })),
-    sharingCount: view.sharing_count, minSharers: view.min_sharers,
+    minSharers: view.min_sharers,
     midpoint: view.midpoint ? { latitude: view.midpoint.lat, longitude: view.midpoint.lng } : null,
   };
 }

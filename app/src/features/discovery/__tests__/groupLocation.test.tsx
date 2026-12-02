@@ -4,11 +4,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Location from 'expo-location';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { groupLocationKey, locationShareMessage, LocationShareError, myLocationSharesKey } from '../../groups/api';
+import { ClearCacheOnSignOut } from '../../auth/ClearCacheOnSignOut';
+import { fetchMyLocationShares, groupLocationKey, locationShareMessage, LocationShareError, myLocationSharesKey } from '../../groups/api';
 import { myGroupsKey } from '../../groups/overview';
 import { GroupLocationSheet, LOCATION_DENIED } from '../GroupLocationSheet';
-import { GroupPinsStatus } from '../GroupPins';
-import { locationSummary } from '../groupLocation';
+import { GroupPinMarkers, GroupPinsStatus } from '../GroupPins';
+import { currentFix, FIX_TIMEOUT_MS, locationSummary } from '../groupLocation';
 import { interestedLine } from '../interest';
 
 const mockRpc = jest.fn<(name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>>();
@@ -28,7 +29,7 @@ const GROUPS = [{ id: 'g1', name: 'Friday Crew' }, { id: 'g2', name: 'Climbers' 
 const permission = Location.requestForegroundPermissionsAsync as unknown as jest.Mock<() => Promise<{ status: string }>>;
 
 function client(shares: { groupId: string; expiresAt: string }[] | null = [], groups: unknown = GROUPS) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } });
   if (groups) queryClient.setQueryData([...myGroupsKey, ME], groups);
   if (shares) queryClient.setQueryData([...myLocationSharesKey, ME], shares);
   return queryClient;
@@ -112,11 +113,12 @@ test('A slow change cannot be double-tapped', async () => {
   await act(async () => { finish(); });
 });
 
-const status = async (view: object | null) => {
-  const queryClient = client();
+const READY = { state: 'ready', pins: [{ initial: 'M', latitude: 30.27, longitude: -97.74, mine: false }, { initial: 'A', latitude: 30.25, longitude: -97.71, mine: true }],
+  minSharers: 3, midpoint: { latitude: 30.26, longitude: -97.72 } };
+const status = async (view: object | null, queryClient = client()) => {
   mockRpc.mockReturnValue(new Promise(() => {}));
-  if (view) queryClient.setQueryData(groupLocationKey('g1'), view);
-  await show(<GroupPinsStatus groupId="g1" groupName="Friday Crew" />, queryClient);
+  if (view) queryClient.setQueryData(groupLocationKey(ME, 'g1'), view);
+  await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" />, queryClient);
 };
 
 test('Map status Loading: no pins yet, said in words', async () => {
@@ -124,37 +126,147 @@ test('Map status Loading: no pins yet, said in words', async () => {
   expect(screen.getByText('Loading shared locations…')).toBeTruthy();
 });
 
-test('Map status Empty and Ready: nobody sharing, then a count with the midpoint rule', async () => {
-  await status({ pins: [], sharingCount: 0, minSharers: 3, midpoint: null });
-  expect(screen.getByText('Nobody is sharing a location with Friday Crew yet.')).toBeTruthy();
+test('Map status Empty: not sharing says how to see friends, with no head count', async () => {
+  await status({ state: 'not_sharing', pins: [], minSharers: 3, midpoint: null });
+  expect(screen.getByText('You’re not sharing with Friday Crew. Turn sharing on for this group to see friends’ approximate spots.')).toBeTruthy();
 });
 
-test('Map status Ready: under the minimum the midpoint is explained, not drawn', async () => {
-  await status({ pins: [], sharingCount: 2, minSharers: 3, midpoint: null });
-  expect(screen.getByText('2 people are sharing. The midpoint shows once 3 people share.')).toBeTruthy();
+test('Map status: too few sharers is explained in words without a count', async () => {
+  await status({ state: 'not_enough_sharers', pins: [], minSharers: 3, midpoint: null });
+  expect(screen.getByText('Not enough people are sharing with Friday Crew yet. Friends’ spots show once 3 people, including you, share.')).toBeTruthy();
+});
+
+test('Map status Ready: says the midpoint is shown', async () => {
+  await status(READY);
+  expect(screen.getByText('Showing approximate spots of friends in Friday Crew who share. Midpoint shown.')).toBeTruthy();
 });
 
 test('Map status: a failed first load offers Try again', async () => {
   mockRpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
-  await show(<GroupPinsStatus groupId="g1" groupName="Friday Crew" />, client());
+  await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" />, client());
   expect(await screen.findByText('Couldn’t load shared locations.')).toBeTruthy();
-  mockRpc.mockResolvedValue({ data: { pins: [], sharing_count: 0, min_sharers: 3, midpoint: null }, error: null });
+  mockRpc.mockResolvedValue({ data: { state: 'not_sharing', pins: [], min_sharers: 3, midpoint: null }, error: null });
   await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Try again' })); });
-  expect(screen.getByText('Nobody is sharing a location with Friday Crew yet.')).toBeTruthy();
+  expect(screen.getByText(/You’re not sharing with Friday Crew/)).toBeTruthy();
+});
+
+test('A failed refresh keeps the pins that were on screen and offers Try again', async () => {
+  const queryClient = client();
+  mockRpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
+  queryClient.setQueryData(groupLocationKey(ME, 'g1'), READY);
+  await show(<><GroupPinMarkers userId={ME} groupId="g1" /><GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" /></>, queryClient);
+  expect(await screen.findByText('Couldn’t refresh. Showing what was here before.')).toBeTruthy();
+  expect(screen.getAllByLabelText(/approximate location/)).toHaveLength(2);
 });
 
 test('Switching groups shows the new group, never the previous group’s pins', async () => {
   const queryClient = client();
-  queryClient.setQueryData(groupLocationKey('g1'), { pins: [{ initial: 'M', latitude: 30.27, longitude: -97.74, mine: false }], sharingCount: 1, minSharers: 3, midpoint: null });
+  queryClient.setQueryData(groupLocationKey(ME, 'g1'), READY);
   mockRpc.mockReturnValue(new Promise(() => {}));
-  await show(<GroupPinsStatus groupId="g2" groupName="Climbers" />, queryClient);
+  await show(<GroupPinsStatus userId={ME} groupId="g2" groupName="Climbers" />, queryClient);
   expect(screen.getByText('Loading shared locations…')).toBeTruthy();
-  expect(screen.queryByText(/is sharing/)).toBeNull();
+  expect(screen.queryByText(/Midpoint shown/)).toBeNull();
+});
+
+test('The cache is scoped by user: another account never sees these pins', async () => {
+  const queryClient = client();
+  queryClient.setQueryData(groupLocationKey('someone-else', 'g1'), READY);
+  mockRpc.mockReturnValue(new Promise(() => {}));
+  await show(<GroupPinMarkers userId={ME} groupId="g1" />, queryClient);
+  expect(screen.queryAllByLabelText(/approximate location/)).toHaveLength(0);
+  expect(groupLocationKey('a', 'g')).not.toEqual(groupLocationKey('b', 'g'));
+});
+
+test('not_a_member drops the cached pins, shows Empty in words and stops polling', async () => {
+  const queryClient = client();
+  queryClient.setQueryData(groupLocationKey(ME, 'g1'), READY);
+  mockRpc.mockResolvedValue({ data: null, error: { message: 'not_a_member' } });
+  await show(<><GroupPinMarkers userId={ME} groupId="g1" /><GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" /></>, queryClient);
+  expect(await screen.findByText('No shared locations')).toBeTruthy();
+  expect(screen.getByText('You are no longer in Friday Crew, so there is nothing to show.')).toBeTruthy();
+  expect(queryClient.getQueryData(groupLocationKey(ME, 'g1'))).toBeUndefined();
+  expect(screen.queryAllByLabelText(/approximate location/)).toHaveLength(0);
+  expect(screen.queryByLabelText('Group midpoint')).toBeNull();
+  const calls = mockRpc.mock.calls.length;
+  await act(async () => { await new Promise(resolve => { setTimeout(resolve, 50); }); });
+  expect(mockRpc.mock.calls.length).toBe(calls);
+});
+
+test('Ready: friends and the midpoint are drawn as labelled markers, mine marked as mine', async () => {
+  const queryClient = client();
+  queryClient.setQueryData(groupLocationKey(ME, 'g1'), READY);
+  mockRpc.mockReturnValue(new Promise(() => {}));
+  await show(<GroupPinMarkers userId={ME} groupId="g1" />, queryClient);
+  expect(screen.getByLabelText('Friend approximate location, M')).toBeTruthy();
+  expect(screen.getByLabelText('Your approximate location, A')).toBeTruthy();
+  expect(screen.getByLabelText('Group midpoint')).toBeTruthy();
+});
+
+test('Below the minimum no markers are drawn, and no group draws nothing', async () => {
+  const queryClient = client();
+  queryClient.setQueryData(groupLocationKey(ME, 'g1'), { state: 'not_enough_sharers', pins: [], minSharers: 3, midpoint: null });
+  mockRpc.mockReturnValue(new Promise(() => {}));
+  await show(<><GroupPinMarkers userId={ME} groupId="g1" /><GroupPinMarkers userId={ME} /></>, queryClient);
+  expect(screen.queryAllByLabelText(/approximate location|midpoint/i)).toHaveLength(0);
+});
+
+test('A group the viewer never opted into is read once and not polled again', async () => {
+  jest.useFakeTimers();
+  try {
+    mockRpc.mockResolvedValue({ data: { state: 'not_sharing', pins: [], min_sharers: 3, midpoint: null }, error: null });
+    await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" />, client());
+    await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    await act(async () => { await jest.advanceTimersByTimeAsync(180_000); });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+  } finally { jest.useRealTimers(); }
+});
+
+test('A group the viewer shares with is refreshed every minute', async () => {
+  jest.useFakeTimers();
+  try {
+    mockRpc.mockResolvedValue({ data: { state: 'ready', pins: [], min_sharers: 3, midpoint: { lat: 30.26, lng: -97.72 } }, error: null });
+    await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" />, client());
+    await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+    expect(mockRpc.mock.calls.length).toBeGreaterThanOrEqual(2);
+  } finally { jest.useRealTimers(); }
+});
+
+test('fetchMyLocationShares maps rows to groups and expiry, and asks for no coordinates', async () => {
+  const select = jest.fn<(columns: string) => Promise<{ data: unknown; error: null }>>(async () => ({ data: [{ group_id: 'g1', expires_at: '2026-12-03T22:00:00Z' }], error: null }));
+  mockFrom.mockReturnValueOnce({ select });
+  expect(await fetchMyLocationShares()).toEqual([{ groupId: 'g1', expiresAt: '2026-12-03T22:00:00Z' }]);
+  expect(select).toHaveBeenCalledWith('group_id, expires_at');
+  mockFrom.mockReturnValueOnce({ select: async () => ({ data: null, error: null }) });
+  expect(await fetchMyLocationShares()).toEqual([]);
+  mockFrom.mockReturnValueOnce({ select: async () => ({ data: null, error: new Error('offline') }) });
+  await expect(fetchMyLocationShares()).rejects.toThrow('offline');
+});
+
+test('A position request that never answers gives up, so the row cannot sit on Updating… forever', async () => {
+  jest.useFakeTimers();
+  try {
+    permission.mockResolvedValue({ status: 'granted' });
+    (Location.getCurrentPositionAsync as unknown as jest.Mock<() => Promise<unknown>>).mockImplementationOnce(() => new Promise(() => {}));
+    const pending = currentFix();
+    await jest.advanceTimersByTimeAsync(FIX_TIMEOUT_MS + 1);
+    expect(await pending).toEqual({ status: 'unavailable' });
+  } finally { jest.useRealTimers(); }
+});
+
+test('Signing out clears every cached answer', async () => {
+  const queryClient = client();
+  queryClient.setQueryData(groupLocationKey(ME, 'g1'), READY);
+  const { rerender } = await render(<QueryClientProvider client={queryClient}><ClearCacheOnSignOut status="ready" /></QueryClientProvider>);
+  expect(queryClient.getQueryData(groupLocationKey(ME, 'g1'))).toBeTruthy();
+  await rerender(<QueryClientProvider client={queryClient}><ClearCacheOnSignOut status="signed-out" /></QueryClientProvider>);
+  expect(queryClient.getQueryData(groupLocationKey(ME, 'g1'))).toBeUndefined();
 });
 
 test('summary and interested lines never name anyone but a friend', () => {
-  expect(locationSummary('Crew', { sharingCount: 1, minSharers: 3, midpoint: null })).toBe('1 person is sharing. The midpoint shows once 3 people share.');
-  expect(locationSummary('Crew', { sharingCount: 3, minSharers: 3, midpoint: {} })).toBe('3 people are sharing. Midpoint shown.');
+  expect(locationSummary('Crew', { state: 'not_enough_sharers', minSharers: 3 })).not.toMatch(/\d+ (person|people) (is|are) sharing/);
   const roster = { total: 4, mine: true, friends: [{ userId: 'u', name: 'Maya Kim', initials: 'MK' }], othersCount: 2, othersInitials: [] };
   expect(interestedLine(roster)).toBe('Maya and 2 others interested');
   expect(interestedLine({ ...roster, friends: [], total: 3 })).toBe('2 interested');

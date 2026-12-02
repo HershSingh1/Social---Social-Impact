@@ -63,7 +63,7 @@ export function GroupLocationSheet({ visible, onClose, userId }: Props) {
       await setGroupLocation(groupId, point);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: myLocationSharesKey }),
-        queryClient.invalidateQueries({ queryKey: groupLocationKey(groupId) }),
+        queryClient.invalidateQueries({ queryKey: groupLocationKey(userId, groupId) }),
       ]);
     } catch (error) {
       setNotice({ groupId, text: locationShareMessage(error) });
@@ -76,7 +76,7 @@ export function GroupLocationSheet({ visible, onClose, userId }: Props) {
   const sharing = new Map((shares.data ?? []).map(share => [share.groupId, share]));
   const list = groups.data ?? [];
   return <Sheet title="Share my location" visible={visible} onClose={onClose}>
-    <Label style={styles.caption}>Sharing is off until you turn it on for a group. Friends in that group see a spot about a kilometre wide, never your exact position, and it disappears after 24 hours or when you turn it off or leave the group.</Label>
+    <Label style={styles.caption}>Sharing is off until you turn it on for a group. Friends in that group see a spot about a kilometre wide, never your exact position, and it disappears after 24 hours or when you turn it off or leave the group. You see friends’ spots only while you share too and at least 3 people in the group do.</Label>
     {groups.isPending || shares.isPending ? <Loading label="Loading your groups…" />
       : !groups.data || !shares.data
         ? <ErrorState message="Couldn’t load your groups and sharing settings." onRetry={async () => { await Promise.all([groups.refetch(), shares.refetch()]); }} />

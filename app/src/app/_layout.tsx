@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AuthGate, AuthProvider, useAuth } from '../features/auth';
+import { AuthGate, AuthProvider, ClearCacheOnSignOut, useAuth } from '../features/auth';
 import { NotificationHost } from '../features/notifications';
 import { useAppFonts } from '../ui/fonts';
 
@@ -17,6 +17,7 @@ export default function RootLayout() {
         <AuthProvider>
           <AuthGate>
             {status => <>
+              <ClearCacheOnSignOut status={status} />
               {status === 'ready' && <SignedInHost />}
               <Stack screenOptions={{ headerShown: false }}>
               {/* Nothing works signed out (D1). New signed-in routes go in the last group. */}
