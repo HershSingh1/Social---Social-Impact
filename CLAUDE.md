@@ -9,7 +9,7 @@
 
 ## Figo engineering context
 
-- Local Figo handoff: `docs/runs/Figo-engineering-handoff.md` (not in git; a fresh or cloud checkout works from the Linear issue and its linked frames)
+- Figo handoff: `docs/runs/Figo-engineering-handoff.md`
 - Approved decisions: `docs/spec-decisions.md`
 - Design mapping: `docs/figma-frames.md`
 - Issue management: `docs/linear.md`

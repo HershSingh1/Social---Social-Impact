@@ -6,7 +6,7 @@ These are the working rules for every AI coding agent on this repo (Codex, Claud
 
 ## What to build
 
-Use the live [Sidequest P0–P2 project](https://linear.app/social-impact-finance/project/sidequest-p0-p2-0942a624f45e) for the engineering queue. Read the Tech issue, comments, relations and acceptance criteria. The Figo issues name their handoff section (such as A4 or PLAN-6), frame IDs and relevant code. For a fresh checkout, use the issue and its linked frames. When the local handoff is available at `docs/runs/Figo-engineering-handoff.md`, consult the matching section and screen register for detail.
+Use the live [Sidequest P0–P2 project](https://linear.app/social-impact-finance/project/sidequest-p0-p2-0942a624f45e) for the engineering queue. Read the Tech issue, comments, relations and acceptance criteria. The Figo issues name their handoff section (such as A4 or PLAN-6), frame IDs and relevant code. Read the matching section and screen register in `docs/runs/Figo-engineering-handoff.md` for detail.
 
 For Figo issues, follow the current approved product decisions and the issue's acceptance criteria. All users authenticate with Google. Joining a group is optional, and every signed-in user can access Community. Revenue, organization posting, open event groups and demo planning remain outside this release. Preserve legacy data and callers when changing a shared contract. Consult `docs/spec-decisions.md` before changing the data model. Record a new product decision there once the team agrees.
 
