@@ -1,0 +1,12 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useAuth } from '@/features/auth';
+import { VoteScreen } from '@/features/rounds/vote/VoteScreen';
+
+// /round/[id]/vote: 3.6 Vote, open and closed (PLAN-5, TEC-168).
+export default function VoteRoute() {
+  const { id = '' } = useLocalSearchParams<{ id: string }>();
+  const { session } = useAuth();
+  return <VoteScreen viewerId={session?.user.id ?? ''} roundId={id} onBack={() => router.back()}
+    onOpenExperience={experienceId => router.push(`/experience/${experienceId}` as never)}
+    onOpenPlan={planId => router.push(`/plan/${planId}` as never)} />;
+}
