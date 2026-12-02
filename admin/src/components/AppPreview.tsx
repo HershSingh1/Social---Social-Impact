@@ -9,6 +9,29 @@ type View = 'card' | 'detail';
 // frames' own 390 x 844 size and scaled down to fit the column. Tokens come from app/src/ui/theme.ts.
 const SCALE = 0.9;
 
+function DiscoverHeader() {
+  return <>
+    <div className="ph-titlerow">
+      <div><div className="ph-title1">Discover</div><div className="ph-loc"><Icon name="pin" size={14} /> Austin, TX</div></div>
+    </div>
+    <div className="ph-search"><Icon name="search" size={18} /><span>Events, places, interests</span></div>
+  </>;
+}
+
+export function DiscoverLoading() {
+  return <div role="status" aria-label="Loading Discover">
+    <PhoneFrame label="Discover loading preview" scale={SCALE} tab="discover">
+      <div className="ph-content ph-pad">
+        <DiscoverHeader />
+        {[0, 1, 2].map(i => <div className="ph-card ph-discover-loading" key={i}>
+          <span className="ph-discover-thumb" />
+          <span className="ph-discover-lines"><i /><i /><i /><i /></span>
+        </div>)}
+      </div>
+    </PhoneFrame>
+  </div>;
+}
+
 /** What the listing will look like in the Figo app, drawn from the unsaved form so edits show as you type. */
 export function AppPreview({ form }: { form: ListingForm }) {
   const [view, setView] = useState<View>('card');
@@ -34,10 +57,7 @@ export function AppPreview({ form }: { form: ListingForm }) {
       >
         {view === 'card' ? (
           <div className="ph-content ph-pad">
-            <div className="ph-titlerow">
-              <div><div className="ph-title1">Discover</div><div className="ph-loc"><Icon name="pin" size={14} /> Austin, TX</div></div>
-            </div>
-            <div className="ph-search"><Icon name="search" size={18} /><span>Events, places, interests</span></div>
+            <DiscoverHeader />
             <div className="ph-section">Picked for you</div>
             <div className="ph-row">
               <div className="ph-thumb">{img ? <img src={img} alt="" onError={onError} /> : <span>{p.category}</span>}</div>

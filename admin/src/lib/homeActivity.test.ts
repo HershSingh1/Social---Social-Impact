@@ -104,10 +104,10 @@ describe('Activity rows', () => {
     expect(activityRow(base({ kind: 'mystery', group_name: 'Crew' }), NOW).title).toBe('New in Crew');
     expect(activityRow(base({ kind: 'mystery' }), NOW).title).toBe('New activity');
   });
-  it('words a group invitation as Figma draws it, with Join', () => {
+  it('uses the mobile group row without a Join action', () => {
     const r = activityRow(base({ kind: 'group_invite', actor_name: 'Maya', group_name: 'Roommates' }), NOW);
-    expect(r.title).toBe('Maya invited you to Roommates');
-    expect(r.action).toEqual({ label: 'Join', tone: 'primary' });
+    expect(r.title).toBe('New in Roommates');
+    expect(r.action).toBeNull();
   });
   it('puts unread rows under New and the rest under Earlier, keeping order', () => {
     const rows = [base({ id: 'a', read_at: 'x' }), base({ id: 'b' }), base({ id: 'c', read_at: 'x' }), base({ id: 'd' })].map(i => activityRow(i, NOW));

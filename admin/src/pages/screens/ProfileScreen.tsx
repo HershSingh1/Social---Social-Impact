@@ -36,7 +36,6 @@ export function ProfileScreen({ params }: ScreenProps) {
                 <>
                   <ProfilePhone profile={profile} sheet={sheet} />
                   <p className="hint">
-                    Matches Figma 6.3 My Profile (4223:6224) and Profile {'→'} edit interests (4209:5305). Levels have no approved thresholds, so the level card shows plans done and says so; the {'“'}Levels{'”'} sheet (4199:4317) is not drawn.
                     The photo is initials. Maybe and No interests are an admin addition below the amber Yes chips. The bucket card shows counts, as the response has no items.
                   </p>
                 </>

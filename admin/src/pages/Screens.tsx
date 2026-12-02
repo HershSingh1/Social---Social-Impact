@@ -35,7 +35,7 @@ export function Screens() {
             {params.as ? <ViewingAs id={params.as} onClear={() => setParams({ as: '' })} /> : (
               <UserSearch label="Search users" action={u => <button type="button" className="btn small" aria-label={`View as ${userLabel(u)}`} onClick={() => setParams({ as: s(u, 'id') })}>Select</button>} />
             )}
-            <p className="hint" style={{ marginTop: 8 }}>Screens drawn from one person{'’'}s data need a user. Discover, Plan detail and Group hub work without one.</p>
+            <p className="hint" style={{ marginTop: 8 }}>Select a user to preview what they can see. Discover can preview a published listing directly.</p>
           </section>
           <nav className="section" aria-label="Screens">
             <h2>Screen</h2>

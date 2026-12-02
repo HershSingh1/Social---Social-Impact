@@ -68,10 +68,13 @@ describe('profile header', () => {
       { label: 'Plans done', value: '23' }, { label: 'Places visited', value: '17' }, { label: 'Groups', value: '4' },
     ]);
   });
-  it('says the thresholds are not approved instead of inventing a level', () => {
-    const stats = { plans_done: 1, places_visited: 1, groups: 1, plans_organized: 0 };
-    expect(levelHeader(stats)).toEqual({ title: '1 plan done', note: 'Level thresholds not approved yet' });
-    expect(levelHeader({ ...stats, plans_done: 0 }).title).toBe('0 plans done');
+  it('shows the level and progress using the database thresholds', () => {
+    const stats = { plans_done: 23, places_visited: 17, groups: 4, plans_organized: 0 };
+    const level_floors = [0, 5, 15, 30, 50];
+    expect(levelHeader({ stats, level: 3, level_floors })).toEqual({
+      title: 'Explorer · Level 3', note: '7 more plans to reach Trailblazer', progress: 8 / 15,
+    });
+    expect(levelHeader({ stats: { ...stats, plans_done: 50 }, level: 5, level_floors }).progress).toBe(1);
   });
   it('joins handle and city', () => {
     expect(handleLine('Hershey', 'Austin, TX')).toBe('@Hershey · Austin, TX');

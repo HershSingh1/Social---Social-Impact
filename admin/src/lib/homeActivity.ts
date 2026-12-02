@@ -195,10 +195,6 @@ export function activityRow(item: ActivityItem, now: number): ActivityRow {
     }
     case 'plan_again':
       return { ...row, title: 'Time to plan this again', detail: join(subject, group), icon: 'repeat' };
-    case 'group_invite':
-      // Figma 6.1 / Activity → Invites draw "Maya invited you to Roommates" with a Join button; the app has not built it yet.
-      return { ...row, title: group ? `${who} invited you to ${group}` : `${who} invited you to a group`, detail: '',
-        icon: 'mail', person: who, action: { label: 'Join', tone: 'primary' } };
     default:
       return { ...row, title: group ? `New in ${group}` : 'New activity', detail: join(subject), icon: 'bell' };
   }

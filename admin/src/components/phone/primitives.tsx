@@ -23,10 +23,10 @@ export function Avatar({ initials, tone = 'strong' }: { initials: string; tone?:
   return <span className={`ph-avatar ${tone}`}>{initials}</span>;
 }
 
-export function Segmented({ items, active }: { items: string[]; active: number }) {
+export function Segmented({ items, active, disabled }: { items: string[]; active: number; disabled?: string[] | undefined }) {
   return (
     <div className="ph-seg">
-      {items.map((label, i) => <span key={label} className={i === active ? 'on' : ''}>{label}</span>)}
+      {items.map((label, i) => <span key={label} className={i === active ? 'on' : ''} aria-disabled={disabled?.includes(label) || undefined} style={disabled?.includes(label) ? { opacity: 0.5 } : undefined}>{label}</span>)}
     </div>
   );
 }

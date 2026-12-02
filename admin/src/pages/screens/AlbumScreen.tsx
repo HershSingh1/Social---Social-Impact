@@ -15,6 +15,8 @@ export function AlbumScreen({ params, setParams }: ScreenProps) {
   const planId = params.plan;
   const [viewingId, setViewingId] = useState<string | null>(null);
   const query = useQuery({ queryKey: ['screen', 'album', planId], queryFn: () => screensApi.album({ plan_id: planId }), enabled: !!planId });
+  const viewer = params.as;
+  const preview = useQuery({ queryKey: ['screen', 'album-viewer', planId, viewer], queryFn: () => screensApi.albumViewer(planId, viewer), enabled: !!planId && !!viewer });
   const change = (plan: string) => { setViewingId(null); setParams({ plan }); };
 
   return (
@@ -23,25 +25,34 @@ export function AlbumScreen({ params, setParams }: ScreenProps) {
         {!planId ? <PlanPicker label="Choose a plan to see its album" onPick={change} /> : (
           <div className="studio-stage">
             <DataState query={query} label="the album" empty="Plan not found." isEmpty={d => !d?.plan?.id}>
-              {album => {
-                const viewing = viewingId ? album.items.find(i => i.id === viewingId) ?? null : null;
-                return (
-                  <>
-                    <SubjectBar kind="Plan" name={`${album.plan.experience_name ?? 'Untitled plan'} · ${album.plan.group_name ?? 'no group'}`} onChange={() => change('')}>
-                      <div className="tabs compact pba-tabs" role="group" aria-label="Album preview view">
-                        <button type="button" className={viewing ? '' : 'on'} aria-pressed={!viewing} onClick={() => setViewingId(null)}>Album</button>
-                        <button type="button" className={viewing ? 'on' : ''} aria-pressed={!!viewing} disabled={album.items.length === 0}
-                          onClick={() => setViewingId(viewingId ?? album.items[0]?.id ?? null)}>Photo viewer</button>
-                      </div>
-                    </SubjectBar>
-                    <AlbumPhone album={album} viewing={viewing} />
-                    <p className="hint">
-                      Matches Figma 6.2 Album {'·'} revised (4208:5370) and Album {'→'} photo viewer (4198:4490). Photos are tinted blocks and notes show no text: the admin never gets files or captions.
-                      The {'“'}How was it?{'”'} card is the viewer{'’'}s own rating and isn{'’'}t in the response, so it is not drawn. Red flags are report counts, added for admins.
-                    </p>
-                  </>
-                );
-              }}
+              {album => <>
+                <SubjectBar kind="Plan" name={album.plan.experience_name ?? 'Untitled plan'} onChange={() => change('')} />
+                {!viewer ? <p className="hint">Choose a person to see their album.</p> : (
+                  <DataState query={preview} label="this person’s album" empty="This album isn’t available">
+                    {data => {
+                      if (data.status !== 'ready') {
+                        const empty = {
+                          unavailable: ['This album isn’t available', 'You can only open albums for outings you were invited to.'],
+                          cancelled: ['This outing was cancelled', 'Cancelled outings don’t have an album.'],
+                          upcoming: ['The album opens after the outing', 'Photos, ratings and reviews open once the outing has ended.'],
+                        }[data.status];
+                        return <div className="banner warn"><strong>{empty[0]}</strong><p>{empty[1]}</p></div>;
+                      }
+                      const photos = data.album.items.filter(i => i.kind === 'photo');
+                      const viewing = photos.find(i => i.id === viewingId) ?? null;
+                      return <>
+                        <div className="tabs compact pba-tabs" role="group" aria-label="Album preview view">
+                          <button type="button" className={viewing ? '' : 'on'} aria-pressed={!viewing} onClick={() => setViewingId(null)}>Album</button>
+                          <button type="button" className={viewing ? 'on' : ''} aria-pressed={!!viewing} disabled={!photos.length}
+                            onClick={() => setViewingId(viewingId ?? photos[0]?.id ?? null)}>Photo viewer</button>
+                        </div>
+                        <AlbumPhone album={data.album} viewing={viewing} canAdd={data.can_add} />
+                        {photos.length > 0 && <p className="hint">The preview uses album metadata. Photo files are private.</p>}
+                      </>;
+                    }}
+                  </DataState>
+                )}
+              </>}
             </DataState>
           </div>
         )}
@@ -51,7 +62,7 @@ export function AlbumScreen({ params, setParams }: ScreenProps) {
           <h2>Edit this screen</h2>
           {!planId ? <p className="hint">Open a plan to moderate its album.</p> : (
             <DataState query={query} label="the album" empty="Plan not found." isEmpty={d => !d?.plan?.id}>
-              {album => <AlbumEdit key={planId} planId={planId} album={album} viewingId={viewingId} onPreview={setViewingId} />}
+              {album => <AlbumEdit key={planId} planId={planId} album={album} />}
             </DataState>
           )}
           <p style={{ marginTop: 12 }}><Link to="/media" className="btn">Open Media</Link></p>
@@ -61,11 +72,11 @@ export function AlbumScreen({ params, setParams }: ScreenProps) {
   );
 }
 
-function AlbumEdit({ planId, album, viewingId, onPreview }: { planId: string; album: AlbumData; viewingId: string | null; onPreview: (id: string) => void }) {
+function AlbumEdit({ planId, album }: { planId: string; album: AlbumData }) {
   const qc = useQueryClient();
   const [reportedOnly, setReportedOnly] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const refresh = () => { void qc.invalidateQueries({ queryKey: ['screen', 'album', planId] }); void qc.invalidateQueries({ queryKey: ['album'] }); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['screen', 'album', planId] }); void qc.invalidateQueries({ queryKey: ['screen', 'album-viewer', planId] }); void qc.invalidateQueries({ queryKey: ['album'] }); };
   const remove = useMutation({
     mutationFn: (id: string) => peopleApi.removeAlbumItem(id),
     onSuccess: () => { setMsg({ ok: true, text: 'Item removed from the album.' }); refresh(); },
@@ -110,7 +121,6 @@ function AlbumEdit({ planId, album, viewingId, onPreview }: { planId: string; al
                   </details>
                 )}
                 <div className="actions">
-                  <button type="button" className="btn small" aria-pressed={viewingId === i.id} aria-label={`Preview ${label.toLowerCase()} in the photo viewer`} onClick={() => onPreview(i.id)}>Preview</button>
                   <ConfirmButton label={`Remove ${i.kind}`} prompt={`Remove this ${i.kind} by ${i.uploader_name ?? 'someone'} from the album? This can't be undone.`} confirmLabel="Remove" busy={remove.isPending}
                     onConfirm={() => remove.mutate(i.id)} />
                 </div>

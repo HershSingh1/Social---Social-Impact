@@ -239,3 +239,11 @@ code { font-size: 12px; background: var(--muted); padding: 1px 4px; border-radiu
   .main { padding: 16px; }
   .session { grid-template-columns: 1fr; }
 }
+
+.ph-discover-loading { display: flex; gap: 12px; padding: 12px; margin-bottom: 12px; }
+.ph-discover-thumb { width: 88px; height: 88px; flex: none; border-radius: 12px; background: var(--line, #efdadd); }
+.ph-discover-lines { display: grid; align-content: start; gap: 8px; width: min(180px, 100%); }
+.ph-discover-lines i { height: 10px; width: 75%; border-radius: 8px; background: var(--line, #efdadd); }
+.ph-discover-lines i:nth-child(1) { width: 50%; }
+.ph-discover-lines i:nth-child(2) { width: 100%; height: 16px; }
+.ph-discover-lines i:nth-child(4) { width: 60%; }

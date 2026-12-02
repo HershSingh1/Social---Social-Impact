@@ -34,7 +34,7 @@ function Editor({ existing }: { existing: Experience | null }) {
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [version, setVersion] = useState(existing?.version ?? 0);
-  const [status, setStatus] = useState<SettableStatus>(existing && existing.status !== 'removed' ? existing.status : 'draft');
+  const [status, setStatus] = useState<SettableStatus>(existing && existing.status !== 'removed' && existing.status !== 'pending' ? existing.status : 'draft');
   // One key per create form; a retry after a network failure must not create a second listing.
   const clientKey = useRef(crypto.randomUUID());
   const inFlight = useRef(false);

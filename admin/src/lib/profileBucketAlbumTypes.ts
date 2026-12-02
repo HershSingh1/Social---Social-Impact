@@ -19,9 +19,37 @@ export type ProfileScreen = {
   interests: { category: string; answer: InterestAnswer }[];
   interest_vocabulary: string[];
   stats: ProfileStats;
-  /** Always null for now: no level thresholds are approved, so none are drawn. */
-  level: null;
+  level: number;
+  level_floors: number[];
   bucket: { group_items: number; personal_saves: number };
+};
+
+export type BucketIdea = {
+  id: string;
+  experience_id: string | null;
+  title: string;
+  cost_cents: number | null;
+  progress_done: number | null;
+  progress_total: number | null;
+  ends_on: string | null;
+  expired: boolean;
+  done_at: string | null;
+  version: number;
+};
+
+export type BucketIdeaChange = {
+  user_id: string;
+  group_id: string | null;
+  client_key: string;
+  title?: string;
+  experience_id?: string;
+  cost_cents?: number;
+  progress_done?: number;
+  progress_total?: number;
+  ends_on?: string;
+  idea_id?: string;
+  expected_version?: number;
+  done?: true;
 };
 
 export type BucketGroupItem = {
@@ -33,10 +61,10 @@ export type BucketSavedItem = { experience_id: string; name: string; category: s
 
 export type BucketGroupScreen = {
   scope: 'group'; user_id: string; group: { id: string; name: string }; is_member: boolean;
-  items: BucketGroupItem[]; total_items: number; total_wants: number;
+  ideas: BucketIdea[]; items: BucketGroupItem[]; total_items: number; total_wants: number;
 };
 export type BucketPersonalScreen = {
-  scope: 'personal'; user_id: string; items: BucketPersonalItem[]; saved: BucketSavedItem[]; total_items: number; total_saved: number;
+  scope: 'personal'; user_id: string; ideas: BucketIdea[]; items: BucketPersonalItem[]; saved: BucketSavedItem[]; total_items: number; total_saved: number;
 };
 export type BucketScreen = BucketGroupScreen | BucketPersonalScreen;
 

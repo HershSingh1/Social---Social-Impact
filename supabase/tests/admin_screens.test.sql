@@ -78,11 +78,14 @@ create temp table fn (sig text);
 insert into fn values ('admin_screen_home(uuid)'), ('admin_screen_activity(uuid,text,integer)'), ('admin_screen_profile(uuid)'),
   ('admin_screen_bucket(uuid,uuid)'), ('admin_screen_album(uuid)'), ('admin_add_activity_item(uuid,uuid,text,uuid,uuid,uuid,uuid)'),
   ('admin_delete_activity_item(uuid)'), ('admin_set_activity_read(uuid,boolean)'), ('admin_set_user_interests(uuid,jsonb)'),
-  ('admin_set_bucket_item(uuid,uuid,boolean,uuid)');
+  ('admin_set_bucket_item(uuid,uuid,boolean,uuid)'), ('admin_screen_plan(uuid)'),
+  ('admin_screen_group(uuid,uuid)'), ('admin_screen_album_viewer(uuid,uuid)'),
+  ('admin_set_rsvp(uuid,uuid,integer,text)'),
+  ('admin_set_bucket_idea(uuid,uuid,uuid,text,uuid,integer,integer,integer,date,uuid,integer,boolean)');
 grant select on fn to authenticated;
-select is((select count(*) from fn where to_regprocedure('public.' || sig) is not null), 10::bigint, 'All ten admin_screens functions exist');
+select is((select count(*) from fn where to_regprocedure('public.' || sig) is not null), 15::bigint, 'All admin screen functions exist');
 select is((select count(*) from fn where has_function_privilege('anon', 'public.' || sig, 'EXECUTE')), 0::bigint, 'Signed-out clients cannot execute any of them');
-select is((select count(*) from fn where has_function_privilege('authenticated', 'public.' || sig, 'EXECUTE')), 10::bigint, 'Signed-in clients can call them');
+select is((select count(*) from fn where has_function_privilege('authenticated', 'public.' || sig, 'EXECUTE')), 15::bigint, 'Signed-in clients can call them');
 select is((select count(*) from fn where has_function_privilege('public', 'public.' || sig, 'EXECUTE')), 0::bigint, 'Nothing is granted to public');
 select is((select count(*) from fn f join pg_proc p on p.oid = to_regprocedure('public.' || f.sig) where not p.prosecdef or p.proconfig is distinct from array['search_path=""']), 0::bigint, 'All are security definer with an empty search_path');
 select ok(not has_function_privilege('authenticated', 'private.admin_hub_plans(uuid)', 'EXECUTE'), 'The helper is not callable by clients');
@@ -97,7 +100,12 @@ select is(pg_temp.fails(q), '42501:not_reviewer', 'Non-admin refused: ' || q) fr
   ('select admin_add_activity_item(gen_random_uuid(), pg_temp.id(''bob''), ''plan_sent'', pg_temp.id(''p1''))'),
   ('select admin_delete_activity_item(gen_random_uuid())'), ('select admin_set_activity_read(pg_temp.id(''bob''), true)'),
   ('select admin_set_user_interests(pg_temp.id(''bob''), ''{}'')'),
-  ('select admin_set_bucket_item(pg_temp.id(''bob''), pg_temp.id(''e1''), true, pg_temp.id(''g1''))')) v(q);
+  ('select admin_set_bucket_item(pg_temp.id(''bob''), pg_temp.id(''e1''), true, pg_temp.id(''g1''))'),
+  ('select admin_screen_plan(pg_temp.id(''p1''))'),
+  ('select admin_screen_group(pg_temp.id(''g1''), pg_temp.id(''bob''))'),
+  ('select admin_screen_album_viewer(pg_temp.id(''p2''), pg_temp.id(''bob''))'),
+  ('select admin_set_rsvp(pg_temp.id(''cat''), pg_temp.id(''p1''), 1, ''going'')'),
+  ('select admin_set_bucket_idea(pg_temp.id(''bob''), gen_random_uuid(), title => ''Kayak'')')) v(q);
 
 -- Home
 select pg_temp.as_user('adm');
@@ -149,7 +157,7 @@ select is(admin_screen_profile(pg_temp.id('bob')) #>> '{stats,places_visited}', 
 select is(admin_screen_profile(pg_temp.id('cat')) #>> '{stats,plans_done}', '0', 'Saying no does not count');
 select is(admin_screen_profile(pg_temp.id('bob')) #>> '{stats,groups}', '1', 'Groups');
 select is(admin_screen_profile(pg_temp.id('bob')) #>> '{stats,plans_organized}', '4', 'Organized plans exclude drafts');
-select is(admin_screen_profile(pg_temp.id('bob')) -> 'level', 'null'::jsonb, 'No level until thresholds are approved');
+select is(admin_screen_profile(pg_temp.id('bob')) -> 'level', '1'::jsonb, 'Uses the mobile level thresholds');
 select is(admin_screen_profile(pg_temp.id('bob')) #>> '{bucket,group_items}', '2', 'Bucket count');
 select is(admin_screen_profile(pg_temp.id('bob')) #>> '{bucket,personal_saves}', '1', 'Personal saves');
 select ok(admin_screen_profile(pg_temp.id('bob'))::text !~ '4242', 'The budget value is not returned');
@@ -316,5 +324,42 @@ select is((select count(*) from private.admin_content_log where action = 'set_in
 select is((select count(*) from private.admin_content_log where action = 'set_bucket_item'), 5::bigint, 'Bucket changes are logged');
 select is((select count(distinct actor_id) from private.admin_content_log), 1::bigint, 'All by the admin');
 select ok((select count(*) from private.admin_content_log where detail::text ~ '(SECRET|TOKENSECRET|4242|brunch|coffee|hiking)') = 0, 'No note, token, budget or interest in the log');
+-- Viewer-specific previews and edits share the mobile rules.
+set local role authenticated;
+select pg_temp.as_user('adm');
+select is(admin_screen_plan(pg_temp.id('p1')) ->> 'is_round', 'false', 'A legacy plan has no Maybe action');
+select is(admin_screen_group(pg_temp.id('g1'), pg_temp.id('dan')) ->> 'is_member', 'false', 'Removed member cannot see the group hub');
+select is(jsonb_array_length(admin_screen_group(pg_temp.id('g1'), pg_temp.id('eve')) -> 'upcoming'), 1, 'Group hub excludes plans this member was not invited to');
+select is(admin_screen_album_viewer(pg_temp.id('p1'), pg_temp.id('bob')) ->> 'status', 'upcoming', 'Album opens after the plan ends');
+select is(admin_screen_album_viewer(pg_temp.id('p2'), pg_temp.id('fay')) ->> 'status', 'unavailable', 'Album is unavailable to an outsider');
+select is(admin_screen_album_viewer(pg_temp.id('p2'), pg_temp.id('bob')) ->> 'can_add', 'true', 'Only a live invitee who attended can add photos');
+select is(admin_screen_album_viewer(pg_temp.id('p2'), pg_temp.id('cat')) ->> 'can_add', 'false', 'An invitee who did not attend cannot add photos');
+select is(jsonb_array_length(admin_screen_album_viewer(pg_temp.id('p2'), pg_temp.id('cat')) #> '{album,items}'), 1, 'Album preview hides items the viewer reported');
+
+select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p1'), 1, 'maybe')$$), 'P0001:maybe_not_supported', 'Maybe is only for round plans');
+select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p1'), 2, 'going')$$), 'P0001:stale_revision', 'RSVP uses the existing revision guard');
+select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('bob'), pg_temp.id('p1'), 1, 'cant_go')$$), 'P0001:organizer_cannot_decline', 'Organizer stays Going');
+select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p2'), 1, 'cant_go')$$), 'P0001:answers_locked', 'Past plan cannot change');
+select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('fay'), pg_temp.id('p1'), 1, 'going')$$), '42501:not_invited', 'Editing never creates an RSVP');
+select is(admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p1'), 1, 'cant_go') #>> '{counts,cant_go}', '1', 'Updates and returns the new tally');
+
+select is(admin_set_bucket_idea(pg_temp.id('bob'), pg_temp.id('kayak-request'), title => 'Go kayaking', cost_cents => 2500) ->> 'title', 'Go kayaking', 'Admin adds a real personal idea');
+select is(admin_set_bucket_idea(pg_temp.id('bob'), pg_temp.id('kayak-request'), title => 'Go kayaking', cost_cents => 2500) ->> 'id',
+  admin_screen_bucket(pg_temp.id('bob')) #>> '{ideas,0,id}', 'Retry returns the same idea');
+select is(jsonb_array_length(admin_screen_bucket(pg_temp.id('bob')) -> 'ideas'), 1, 'Retry leaves one idea');
+select is(jsonb_array_length(admin_screen_bucket(pg_temp.id('cat')) -> 'ideas'), 0, 'Personal ideas stay in the selected list');
+select is(admin_set_bucket_idea(pg_temp.id('bob'), gen_random_uuid(),
+  idea_id => (admin_screen_bucket(pg_temp.id('bob')) #>> '{ideas,0,id}')::uuid,
+  expected_version => 1, done => true) ->> 'version', '2', 'Completing an idea goes through the version check');
+select is(pg_temp.fails($$select admin_set_bucket_idea(pg_temp.id('fay'), gen_random_uuid(), pg_temp.id('g1'), 'Outside idea')$$),
+  '42501:not_a_member', 'An outsider cannot change the group list');
+select is(admin_set_bucket_idea(pg_temp.id('cat'), gen_random_uuid(), pg_temp.id('g1'), 'Group idea') ->> 'title', 'Group idea', 'Group member can add a group idea');
+select is(admin_screen_bucket(pg_temp.id('eve'), pg_temp.id('g1')) #>> '{ideas,0,title}', 'Group idea', 'Another group member sees the same shared idea');
+select is(jsonb_array_length(admin_screen_bucket(pg_temp.id('dan'), pg_temp.id('g1')) -> 'ideas'), 0, 'A removed member sees no shared ideas');
+
+reset role;
+select is((select actor_id from private.admin_content_log where action = 'set_rsvp'), pg_temp.id('adm'), 'RSVP edits record the actual administrator');
+select ok(not has_function_privilege('authenticated', 'private.respond_v2_for(uuid,uuid,integer,text)', 'EXECUTE'), 'The shared actor-aware RSVP helper is private');
+
 select * from finish();
 rollback;

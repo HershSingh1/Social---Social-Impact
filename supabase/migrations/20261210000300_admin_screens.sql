@@ -11,15 +11,14 @@
 --             an active member of its group (is_group_member). A group name shows only to active members.
 --   Activity  list_activity, through private.activity_available, so an item whose target the user lost reads as
 --             available false exactly as it does on their phone.
---   Profile   there is no profile_summary RPC and no approved level thresholds yet (handoff U1), so stats are what the
---             handoff says they derive from: confirmed attendance (attendance = yes on a plan that was not cancelled)
---             and distinct places. level stays null until thresholds exist.
--- Never returned: invite codes, push tokens, budget values, plan notes, album notes, storage paths (rule 8).
---
--- Not built: admin_set_rsvp. respond() and respond_v2() answer as the caller, with a revision check, a start-time lock,
--- an organizer rule and a Maybe that only a round's plan may take, and TEC-167..183 are still changing them. A copy
--- here would drift. Nothing below writes a round_* table.
+--   Profile  uses the same summary as the mobile app.
+-- Sensitive note text, invite codes and push tokens are omitted from the projections.
 begin;
+
+-- Keep the existing unpublished status used by the catalog and interest roster.
+alter table public.experiences
+  drop constraint experiences_status_check,
+  add constraint experiences_status_check check (status in ('pending', 'draft', 'published', 'hidden', 'removed'));
 
 -- ---------------------------------------------------------------- Helpers
 
@@ -31,6 +30,266 @@ begin
   end if;
 end $$;
 revoke all on function private.admin_user_exists(uuid) from public, anon, authenticated;
+
+create function private.profile_summary_for(uid uuid) returns table (
+  plans_done integer, places_visited integer, groups integer, level integer
+)
+language plpgsql stable set search_path = '' as $$
+declare
+  done integer;
+  places integer;
+begin
+  select count(*)::integer, count(distinct p.experience_id)::integer into done, places
+    from public.attendance a
+    join public.plans p on p.id = a.plan_id
+    where a.user_id = uid and a.attended = 'yes' and p.state <> 'cancelled';
+  return query select
+    done, places,
+    (select count(*)::integer from public.group_members m join public.groups g on g.id = m.group_id
+      where m.user_id = uid and m.removed_at is null and not m.blocked and g.archived_at is null),
+    (select count(*)::integer from unnest(private.profile_level_floors()) f where f <= done);
+end $$;
+
+revoke all on function private.profile_summary_for(uuid) from public, anon, authenticated;
+
+create or replace function public.profile_summary() returns table (
+  plans_done integer, places_visited integer, groups integer, level integer
+)
+language sql stable security definer set search_path = '' as $$
+  select * from private.profile_summary_for(public.require_profile());
+$$;
+
+create function private.respond_v2_for(uid uuid, plan_id uuid, revision integer, status text) returns jsonb
+language plpgsql set search_path = '' as $$
+declare p public.plans; rev public.plan_revisions;
+begin
+  if respond_v2_for.status is null or respond_v2_for.status not in ('going', 'maybe', 'cant_go') then
+    raise exception 'invalid_status' using errcode = 'P0001';
+  end if;
+  select * into p from public.plans pl where pl.id = respond_v2_for.plan_id for update;
+  if not found or p.state = 'draft' or not exists (
+    select 1 from public.rsvps r where r.plan_id = p.id and r.user_id = uid and r.removed_at is null) then
+    raise exception 'not_invited' using errcode = '42501';
+  end if;
+  if p.state = 'cancelled' then raise exception 'plan_cancelled' using errcode = 'P0001'; end if;
+  select * into rev from public.plan_revisions v where v.plan_id = p.id and v.revision = p.current_revision;
+  if rev.start_at <= now() then raise exception 'answers_locked' using errcode = 'P0001'; end if;
+  if respond_v2_for.revision is distinct from p.current_revision then
+    raise exception 'stale_revision' using errcode = 'P0001', detail = p.current_revision::text;
+  end if;
+  if p.organizer_id = uid and respond_v2_for.status <> 'going' then
+    raise exception 'organizer_cannot_decline' using errcode = 'P0001';
+  end if;
+  if respond_v2_for.status = 'maybe' and not exists (select 1 from public.planning_rounds r where r.plan_id = p.id) then
+    raise exception 'maybe_not_supported' using errcode = 'P0001';
+  end if;
+  update public.rsvps r set status = respond_v2_for.status, revision = p.current_revision
+    where r.plan_id = p.id and r.user_id = uid;
+  return jsonb_build_object('revision', p.current_revision, 'counts', private.rsvp_counts_v2(p.id));
+end $$;
+
+revoke all on function private.respond_v2_for(uuid, uuid, integer, text) from public, anon, authenticated;
+
+create or replace function public.respond_v2(plan_id uuid, revision integer, status text) returns jsonb
+language sql security definer set search_path = '' as $$
+  select private.respond_v2_for(public.require_profile(), plan_id, revision, status);
+$$;
+
+-- The phone uses the round-specific plan screen only for plans created by a round.
+create function public.admin_screen_plan(plan_id uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select public.admin_get_plan(plan_id) || jsonb_build_object('is_round',
+    exists (select 1 from public.planning_rounds r where r.plan_id = admin_screen_plan.plan_id));
+$$;
+
+create function public.admin_set_rsvp(user_id uuid, plan_id uuid, revision integer, status text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := private.require_admin();
+  result jsonb;
+begin
+  result := private.respond_v2_for(user_id, plan_id, revision, status);
+  perform private.admin_log(actor, 'plan', plan_id, 'set_rsvp', jsonb_build_object('user_id', user_id));
+  return result;
+end $$;
+
+create function private.bucket_idea_member(viewer uuid, target_group uuid) returns boolean
+language sql stable set search_path = '' as $$
+  select exists (select 1 from public.group_members m
+    where m.user_id = viewer and m.group_id = target_group and m.removed_at is null and not m.blocked);
+$$;
+revoke all on function private.bucket_idea_member(uuid, uuid) from public, anon, authenticated;
+
+create function private.set_bucket_idea_for(
+  uid uuid,
+  client_key uuid,
+  group_id uuid default null,
+  title text default null,
+  experience_id uuid default null,
+  cost_cents integer default null,
+  progress_done integer default null,
+  progress_total integer default null,
+  ends_on date default null,
+  idea_id uuid default null,
+  expected_version integer default null,
+  done boolean default null
+) returns jsonb
+language plpgsql set search_path = public, pg_temp as $$
+declare
+  clean text := nullif(btrim(set_bucket_idea_for.title), '');
+  hash text;
+  req private.bucket_idea_requests;
+  cur public.bucket_ideas;
+  exp_name text;
+  details integer := (set_bucket_idea_for.cost_cents is not null)::int
+    + (set_bucket_idea_for.progress_done is not null or set_bucket_idea_for.progress_total is not null)::int
+    + (set_bucket_idea_for.ends_on is not null)::int;
+  out_row public.bucket_ideas;
+begin
+  if set_bucket_idea_for.client_key is null then raise exception 'invalid_client_key' using errcode = 'P0001'; end if;
+  if clean is not null and length(clean) > 120 then raise exception 'invalid_title' using errcode = 'P0001'; end if;
+  if details > 1 then raise exception 'one_detail_only' using errcode = 'P0001'; end if;
+  if set_bucket_idea_for.cost_cents is not null and set_bucket_idea_for.cost_cents not between 0 and 100000000 then
+    raise exception 'invalid_cost' using errcode = 'P0001'; end if;
+  if (set_bucket_idea_for.progress_done is null) <> (set_bucket_idea_for.progress_total is null)
+     or set_bucket_idea_for.progress_total not between 1 and 1000
+     or set_bucket_idea_for.progress_done not between 0 and set_bucket_idea_for.progress_total then
+    raise exception 'invalid_progress' using errcode = 'P0001'; end if;
+  if set_bucket_idea_for.done is not null and not set_bucket_idea_for.done then
+    raise exception 'invalid_done' using errcode = 'P0001'; end if;
+
+  hash := md5(jsonb_build_array(set_bucket_idea_for.group_id, clean, set_bucket_idea_for.experience_id,
+    set_bucket_idea_for.cost_cents, set_bucket_idea_for.progress_done, set_bucket_idea_for.progress_total, set_bucket_idea_for.ends_on,
+    set_bucket_idea_for.idea_id, set_bucket_idea_for.expected_version, set_bucket_idea_for.done)::text);
+  perform pg_advisory_xact_lock(hashtextextended('set_bucket_idea:' || set_bucket_idea_for.client_key::text, 0));
+  select * into req from private.bucket_idea_requests r where r.client_key = set_bucket_idea_for.client_key;
+  if found then
+    if req.user_id <> uid or req.payload_hash <> hash then raise exception 'client_key_conflict' using errcode = 'P0001'; end if;
+    -- A replay returns the idea as it is now, but only to someone who can still see it.
+    select * into cur from public.bucket_ideas i where i.id = req.idea_id
+      and (i.owner_id = uid or (i.group_id is not null and private.bucket_idea_member(uid, i.group_id)));
+    if not found then raise exception 'not_a_member' using errcode = '42501'; end if;
+    return private.bucket_idea_json(cur);
+  end if;
+
+  if set_bucket_idea_for.idea_id is null then
+    -- Create.
+    if set_bucket_idea_for.group_id is not null and not private.bucket_idea_member(uid, set_bucket_idea_for.group_id) then
+      raise exception 'not_a_member' using errcode = '42501'; end if;
+    if set_bucket_idea_for.experience_id is not null then
+      select e.name into exp_name from public.experiences e
+        where e.id = set_bucket_idea_for.experience_id and e.status = 'published';
+      if not found then raise exception 'experience_not_found' using errcode = 'P0001'; end if;
+    end if;
+    clean := coalesce(clean, exp_name);
+    if clean is null then raise exception 'title_required' using errcode = 'P0001'; end if;
+    if length(clean) > 120 then clean := left(clean, 120); end if;
+    insert into public.bucket_ideas (owner_id, group_id, created_by, experience_id, title, cost_cents,
+        progress_done, progress_total, ends_on, created_at)
+      values (case when set_bucket_idea_for.group_id is null then uid end, set_bucket_idea_for.group_id, uid,
+        set_bucket_idea_for.experience_id, clean, set_bucket_idea_for.cost_cents, set_bucket_idea_for.progress_done,
+        set_bucket_idea_for.progress_total, set_bucket_idea_for.ends_on,
+        -- not now(): ideas added in one transaction still sort in the order they were added. A coarse clock can
+        -- repeat a value, so step past the newest idea already in this list instead of trusting the clock alone.
+        greatest(clock_timestamp(), coalesce((
+          select max(b.created_at) + interval '1 microsecond' from public.bucket_ideas b
+          where case when set_bucket_idea_for.group_id is null then b.owner_id = uid
+                     else b.group_id = set_bucket_idea_for.group_id end), '-infinity')))
+      returning * into out_row;
+  else
+    -- Change. A missing idea and one the caller cannot see look the same, so ids never leak across scopes.
+    select * into cur from public.bucket_ideas i where i.id = set_bucket_idea_for.idea_id for update;
+    if not found or not (coalesce(cur.owner_id = uid, false)
+        or (cur.group_id is not null and private.bucket_idea_member(uid, cur.group_id))) then
+      raise exception 'idea_not_found' using errcode = 'P0001'; end if;
+    if set_bucket_idea_for.done and cur.done_at is not null and clean is null and details = 0 then
+      out_row := cur;  -- already done: nothing changes, even from a list that has not seen it yet
+    else
+      if set_bucket_idea_for.expected_version is not null and set_bucket_idea_for.expected_version <> cur.version then
+        raise exception 'version_conflict' using errcode = 'P0001'; end if;
+      if cur.done_at is not null and (clean is not null or details > 0) then
+        raise exception 'idea_done' using errcode = 'P0001'; end if;
+      update public.bucket_ideas i set
+        title = coalesce(clean, i.title),
+        cost_cents = case when details = 0 then i.cost_cents else set_bucket_idea_for.cost_cents end,
+        progress_done = case when details = 0 then i.progress_done else set_bucket_idea_for.progress_done end,
+        progress_total = case when details = 0 then i.progress_total else set_bucket_idea_for.progress_total end,
+        ends_on = case when details = 0 then i.ends_on else set_bucket_idea_for.ends_on end,
+        done_at = case when set_bucket_idea_for.done then coalesce(i.done_at, clock_timestamp()) else i.done_at end,
+        version = i.version + 1
+      where i.id = cur.id returning * into out_row;
+    end if;
+  end if;
+
+  insert into private.bucket_idea_requests (client_key, user_id, payload_hash, idea_id)
+    values (set_bucket_idea_for.client_key, uid, hash, out_row.id);
+  return private.bucket_idea_json(out_row);
+end $$;
+
+revoke all on function private.set_bucket_idea_for(uuid, uuid, uuid, text, uuid, integer, integer, integer, date, uuid, integer, boolean)
+  from public, anon, authenticated;
+
+create or replace function public.set_bucket_idea(
+  client_key uuid,
+  group_id uuid default null,
+  title text default null,
+  experience_id uuid default null,
+  cost_cents integer default null,
+  progress_done integer default null,
+  progress_total integer default null,
+  ends_on date default null,
+  idea_id uuid default null,
+  expected_version integer default null,
+  done boolean default null
+) returns jsonb
+language sql security definer set search_path = public, pg_temp as $$
+  select private.set_bucket_idea_for(public.require_profile(), client_key, group_id, title, experience_id,
+    cost_cents, progress_done, progress_total, ends_on, idea_id, expected_version, done);
+$$;
+
+create function public.admin_set_bucket_idea(
+  user_id uuid,
+  client_key uuid,
+  group_id uuid default null,
+  title text default null,
+  experience_id uuid default null,
+  cost_cents integer default null,
+  progress_done integer default null,
+  progress_total integer default null,
+  ends_on date default null,
+  idea_id uuid default null,
+  expected_version integer default null,
+  done boolean default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := private.require_admin();
+  result jsonb;
+begin
+  perform private.admin_user_exists(user_id);
+  -- Keep a dashboard action pinned to the list selected when it was submitted.
+  if idea_id is not null and not exists (
+    select 1 from public.bucket_ideas i where i.id = idea_id and
+      (case when admin_set_bucket_idea.group_id is null then i.owner_id = user_id
+        else i.group_id = admin_set_bucket_idea.group_id end)
+  ) then
+    raise exception 'idea_not_found' using errcode = 'P0001';
+  end if;
+  result := private.set_bucket_idea_for(user_id, client_key, group_id, title, experience_id, cost_cents,
+    progress_done, progress_total, ends_on, idea_id, expected_version, done);
+  perform private.admin_log(actor, 'bucket_idea', (result ->> 'id')::uuid, 'set_bucket_idea',
+    jsonb_build_object('user_id', user_id));
+  return result;
+end $$;
+
+create function private.admin_bucket_ideas(viewer uuid, target_group uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select coalesce(jsonb_agg(private.bucket_idea_json(i)
+    order by (i.done_at is not null), coalesce(i.done_at, i.created_at) desc, i.id desc), '[]'::jsonb)
+  from public.bucket_ideas i
+  where case when target_group is null then i.owner_id = viewer else i.group_id = target_group end;
+$$;
+revoke all on function private.admin_bucket_ideas(uuid, uuid) from public, anon, authenticated;
 
 -- The plans on the Plans hub for this viewer: what plans/usePlansHub.ts selects through RLS (sent and cancelled
 -- plans the viewer organizes or holds a live RSVP on), with their current revision and the viewer's own answer.
@@ -63,6 +322,24 @@ revoke all on function private.admin_hub_plans(uuid) from public, anon, authenti
 --   open_picks       every open pick in the user's groups, unfinished first (the Plans hub's vote rows).
 --   upcoming_plans   the Plans hub's Upcoming section: plans not ended and not waiting on an answer, soonest first
 --                    (cancelled ones included, state says so). At most 50.
+create function public.admin_screen_group(group_id uuid, user_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  is_member boolean;
+  upcoming jsonb;
+begin
+  perform private.require_admin();
+  is_member := private.bucket_idea_member(user_id, group_id);
+  if is_member then
+    select coalesce(jsonb_agg(to_jsonb(p) order by p.start_at, p.id), '[]'::jsonb)
+    into upcoming from private.admin_hub_plans(user_id) p
+    where p.group_id = admin_screen_group.group_id and p.state = 'sent' and p.start_at > now();
+  else
+    upcoming := '[]'::jsonb;
+  end if;
+  return jsonb_build_object('is_member', is_member, 'upcoming', upcoming);
+end $$;
+
 create function public.admin_screen_home(user_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -262,11 +539,7 @@ end $$;
 
 -- What My Profile shows. Keys: id, display_name, username, city, age, avatar_path,
 --   interests [{category, answer}] and interest_vocabulary (every category set_interests accepts),
---   stats {plans_done, places_visited, groups, plans_organized}, level (null: no approved thresholds yet),
---   bucket {group_items, personal_saves}.
--- plans_done is attendance = yes on a plan that was not cancelled, with the user's RSVP still live (the rule
--- group_history uses for attended_count). places_visited counts those plans' distinct experiences. groups counts
--- active memberships in groups that are not archived. The budget is not part of this screen and is not returned.
+--   stats and level from the shared profile summary, plus the organized-plan and bucket counts.
 create function public.admin_screen_profile(user_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -282,24 +555,15 @@ begin
       from public.interests i where i.user_id = p.id), '[]'::jsonb),
     'interest_vocabulary', to_jsonb(private.interest_categories()),
     'stats', jsonb_build_object(
-      'plans_done', (select count(*) from public.attendance a
-                     join public.plans pl on pl.id = a.plan_id and pl.state = 'sent'
-                     join public.rsvps rs on rs.plan_id = pl.id and rs.user_id = a.user_id and rs.removed_at is null
-                     where a.user_id = p.id and a.attended = 'yes'),
-      'places_visited', (select count(distinct coalesce(pl.experience_id::text, lower(pl.experience_name)))
-                     from public.attendance a
-                     join public.plans pl on pl.id = a.plan_id and pl.state = 'sent'
-                     join public.rsvps rs on rs.plan_id = pl.id and rs.user_id = a.user_id and rs.removed_at is null
-                     where a.user_id = p.id and a.attended = 'yes'),
-      'groups', (select count(*) from public.group_members m join public.groups g on g.id = m.group_id
-                 where m.user_id = p.id and m.removed_at is null and not m.blocked and g.archived_at is null),
+      'plans_done', summary.plans_done, 'places_visited', summary.places_visited, 'groups', summary.groups,
       'plans_organized', (select count(*) from public.plans pl where pl.organizer_id = p.id and pl.state <> 'draft')),
-    'level', null,
+    'level', summary.level,
+    'level_floors', to_jsonb(private.profile_level_floors()),
     'bucket', jsonb_build_object(
       'group_items', (select count(*) from public.bucket_items b where b.user_id = p.id),
       'personal_saves', (select count(*) from public.saves s where s.user_id = p.id and s.group_id is null))
   ) into r
-  from public.profiles p where p.id = vid;
+  from public.profiles p cross join lateral private.profile_summary_for(p.id) summary where p.id = vid;
   if r is null then raise exception 'user_not_found' using errcode = 'P0002'; end if;
   return r;
 end $$;
@@ -312,7 +576,7 @@ end $$;
 --                    display_name}]}], most wanted first. A user who is not an active member sees nothing:
 --                    is_member false and no items.
 --   group_id null:   {scope: 'personal', user_id, items, saved, total_items, total_saved}
---                    There is no personal bucket table yet: items are the user's own "want to do someday" rows across
+--                    The legacy items field holds the user's "want to do someday" rows across
 --                    their groups [{experience_id, name, category, group_id, group_name}], and saved is their private
 --                    saves (group_id null) [{experience_id, name, category}].
 create function public.admin_screen_bucket(user_id uuid, group_id uuid default null) returns jsonb
@@ -353,6 +617,7 @@ begin
     end if;
     return jsonb_build_object(
       'scope', 'group', 'user_id', vid, 'group', jsonb_build_object('id', gid, 'name', gname), 'is_member', member,
+      'ideas', case when member then private.admin_bucket_ideas(vid, gid) else '[]'::jsonb end,
       'items', items, 'total_items', jsonb_array_length(items),
       'total_wants', (select coalesce(sum((i ->> 'want_count')::integer), 0) from jsonb_array_elements(items) i));
   end if;
@@ -372,7 +637,7 @@ begin
   join public.experiences e on e.id = s.experience_id and e.status = 'published'
   where s.user_id = vid and s.group_id is null;
   return jsonb_build_object(
-    'scope', 'personal', 'user_id', vid, 'items', items, 'saved', saved,
+    'scope', 'personal', 'user_id', vid, 'ideas', private.admin_bucket_ideas(vid, null), 'items', items, 'saved', saved,
     'total_items', jsonb_array_length(items), 'total_saved', jsonb_array_length(saved));
 end $$;
 
@@ -610,6 +875,38 @@ begin
     jsonb_build_object('user_id', vid, 'experience_id', eid, 'wanted', admin_set_bucket_item.wanted));
 end $$;
 
+-- The mobile album route requires a readable plan and opens only after a sent outing ends.
+-- The moderation response stays separate so a selected viewer never sees another person's reported items.
+create function public.admin_screen_album_viewer(plan_id uuid, user_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  album jsonb := public.admin_screen_album(plan_id);
+  state text := album #>> '{plan,state}';
+  access boolean;
+  upload boolean;
+  visible jsonb;
+begin
+  select exists (select 1 from public.plans p
+    where p.id = admin_screen_album_viewer.plan_id and
+      (p.organizer_id = user_id or (p.state <> 'draft' and exists (
+        select 1 from public.rsvps r where r.plan_id = p.id and r.user_id = admin_screen_album_viewer.user_id
+          and r.removed_at is null))))
+    into access;
+  if not access or state is distinct from 'sent' or not coalesce((album #>> '{plan,end_at}')::timestamptz <= now(), false) then
+    return jsonb_build_object('status', case when not access then 'unavailable'
+      when state = 'cancelled' then 'cancelled' else 'upcoming' end);
+  end if;
+
+  upload := exists (select 1 from public.attendance a join public.rsvps r using (plan_id, user_id)
+    where a.plan_id = admin_screen_album_viewer.plan_id and a.user_id = admin_screen_album_viewer.user_id
+      and a.attended = 'yes' and r.removed_at is null);
+  select coalesce(jsonb_agg(x.item - 'reports' - 'report_count' order by x.ordinal), '[]'::jsonb) into visible
+    from jsonb_array_elements(album -> 'items') with ordinality x(item, ordinal)
+    where not exists (select 1 from public.album_reports report
+      where report.item_id = (x.item ->> 'id')::uuid and report.user_id = admin_screen_album_viewer.user_id);
+  return jsonb_build_object('status', 'ready', 'can_add', upload, 'album', album || jsonb_build_object('items', visible));
+end $$;
+
 -- ---------------------------------------------------------------- Grants
 
 revoke all on function
@@ -617,13 +914,19 @@ revoke all on function
   public.admin_screen_bucket(uuid, uuid), public.admin_screen_album(uuid),
   public.admin_add_activity_item(uuid, uuid, text, uuid, uuid, uuid, uuid), public.admin_delete_activity_item(uuid),
   public.admin_set_activity_read(uuid, boolean), public.admin_set_user_interests(uuid, jsonb),
-  public.admin_set_bucket_item(uuid, uuid, boolean, uuid)
+  public.admin_set_bucket_item(uuid, uuid, boolean, uuid),
+  public.admin_screen_plan(uuid), public.admin_screen_group(uuid, uuid), public.admin_screen_album_viewer(uuid, uuid),
+  public.admin_set_rsvp(uuid, uuid, integer, text),
+  public.admin_set_bucket_idea(uuid, uuid, uuid, text, uuid, integer, integer, integer, date, uuid, integer, boolean)
   from public, anon;
 grant execute on function
   public.admin_screen_home(uuid), public.admin_screen_activity(uuid, text, integer), public.admin_screen_profile(uuid),
   public.admin_screen_bucket(uuid, uuid), public.admin_screen_album(uuid),
   public.admin_add_activity_item(uuid, uuid, text, uuid, uuid, uuid, uuid), public.admin_delete_activity_item(uuid),
   public.admin_set_activity_read(uuid, boolean), public.admin_set_user_interests(uuid, jsonb),
-  public.admin_set_bucket_item(uuid, uuid, boolean, uuid)
+  public.admin_set_bucket_item(uuid, uuid, boolean, uuid),
+  public.admin_screen_plan(uuid), public.admin_screen_group(uuid, uuid), public.admin_screen_album_viewer(uuid, uuid),
+  public.admin_set_rsvp(uuid, uuid, integer, text),
+  public.admin_set_bucket_idea(uuid, uuid, uuid, text, uuid, integer, integer, integer, date, uuid, integer, boolean)
   to authenticated;
 commit;

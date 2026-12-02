@@ -1,5 +1,5 @@
 import type {
-  AlbumItem, BucketGroupItem, BucketPersonalItem, InterestAnswer, InterestAnswers, ProfileScreen, ProfileStats,
+  AlbumItem, BucketGroupItem, BucketIdea, BucketPersonalItem, InterestAnswer, InterestAnswers, ProfileScreen, ProfileStats,
 } from './profileBucketAlbumTypes';
 
 // Pure helpers for the Profile, Bucket list and Album studio screens. Wording follows the mobile app and the
@@ -92,12 +92,19 @@ export function statTiles(stats: ProfileStats): StatTile[] {
   ];
 }
 
-export const LEVEL_NOTE = 'Level thresholds not approved yet';
+const LEVEL_NAMES = ['Newcomer', 'Regular', 'Explorer', 'Trailblazer', 'Legend'];
 
-/** The level header. admin_screen_profile returns level null until thresholds are approved, so this shows the plans count and says so. */
-export function levelHeader(stats: ProfileStats): { title: string; note: string } {
-  const n = Math.max(0, Math.floor(Number(stats.plans_done) || 0));
-  return { title: `${formatStat(n)} ${n === 1 ? 'plan' : 'plans'} done`, note: LEVEL_NOTE };
+export function levelHeader(profile: Pick<ProfileScreen, 'level' | 'level_floors' | 'stats'>) {
+  const index = profile.level - 1;
+  const done = profile.stats.plans_done;
+  const next = profile.level_floors[index + 1];
+  const current = profile.level_floors[index] ?? 0;
+  const left = next === undefined ? 0 : Math.max(next - done, 0);
+  return {
+    title: `${LEVEL_NAMES[index]} · Level ${profile.level}`,
+    note: next === undefined ? 'You’ve reached the top level' : `${left} more ${left === 1 ? 'plan' : 'plans'} to reach ${LEVEL_NAMES[index + 1]}`,
+    progress: next === undefined ? 1 : Math.min(1, Math.max(0, (done - current) / (next - current))),
+  };
 }
 
 /** "@Hershey · Austin, TX", leaving out whatever is missing. */
@@ -107,6 +114,14 @@ export function handleLine(username: string | null, city: string | null): string
 }
 
 // ---- Bucket list (Figma 6.4 Bucket List, 4223:6286) -------------------------------------------------
+
+export function bucketIdeaDetail(idea: BucketIdea): string {
+  if (idea.cost_cents === 0) return 'Free';
+  if (idea.cost_cents !== null) return `$${(idea.cost_cents / 100).toFixed(idea.cost_cents % 100 === 0 ? 0 : 2)}`;
+  if (idea.progress_total !== null) return `${idea.progress_done ?? 0} of ${idea.progress_total} done`;
+  if (idea.ends_on) return `${idea.expired ? 'Ended' : 'Ends'} ${albumDate(idea.ends_on + 'T12:00:00Z')}`;
+  return '';
+}
 
 /** "4 want to do this", "1 wants to do this" (app/src/features/bucket/bucket.ts). */
 export const wantLine = (count: number) => (count === 1 ? '1 wants to do this' : `${count} want to do this`);

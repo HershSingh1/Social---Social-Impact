@@ -34,7 +34,9 @@ describe('buildPreview', () => {
     expect(p.locationTitle).toBe('Location being checked');
     expect(p.checked).toBe('Not yet checked');
     expect(p.about).toBe('Description being checked.');
-    expect(p.durationLine).toBe('Duration varies');
+    expect(p.durationLine).toBe('Duration: Duration varies');
+    expect(buildPreview({ ...base, timing_kind: 'fixed' }).overline).toBe('Date to be announced');
+    expect(previewPrice({ price_kind: 'exact', price_min: '', price_max: '' }).row).toBe('Price unavailable. Check the source.');
     expect(buildPreview({ ...base, duration_min: '90' }).durationLine).toBe('Duration: 1 hr 30 min');
   });
   it('shows an event by its first session in Austin wall time', () => {
@@ -46,6 +48,7 @@ describe('buildPreview', () => {
   it('adds area and address, distance and the booking tag', () => {
     const p = buildPreview({ ...base, area: 'Zilker', address: '2201 Barton Springs Rd', lat: '30.264', lng: '-97.771', booking_required: 'yes', price_kind: 'free' });
     expect(p.locationTitle).toBe('Zilker · 2201 Barton Springs Rd');
+    expect(p.locationDetail).toBe('Meeting point: 2201 Barton Springs Rd');
     expect(p.meta).toMatch(/^Free · \d+\.\d mi · Outdoors$/);
     expect(p.booking).toBe(true);
   });

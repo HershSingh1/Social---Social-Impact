@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
-import { AppPreview } from '../../components/AppPreview';
+import { AppPreview, DiscoverLoading } from '../../components/AppPreview';
 import { Badge, DataState, TextField, useDebounced } from '../../components/ui';
 import { formFromExperience } from '../../lib/listingForm';
 import { SubjectBar, type ScreenProps } from './shared';
@@ -17,15 +17,16 @@ export function DiscoverScreen({ params, setParams }: ScreenProps) {
       <section className="studio-col" aria-label="Discover preview">
         {!id ? <ListingPicker onPick={listing => setParams({ listing })} /> : (
           <div className="studio-stage">
-            <DataState query={query} label="this listing" empty="Listing not found." isEmpty={d => !d}>
+            {query.isPending ? <DiscoverLoading /> : <DataState query={query} label="this listing" empty="Listing not found." isEmpty={d => !d}>
               {listing => (
                 <>
                   <SubjectBar kind="Listing" name={listing.name} onChange={() => setParams({ listing: '' })} />
-                  {listing.status !== 'published' && <div className="banner warn" role="status">This listing is {listing.status}, so it does not appear in the app. The drawing shows what it would look like.</div>}
-                  <AppPreview form={formFromExperience(listing)} />
+                  {listing.status === 'published' ? <AppPreview form={formFromExperience(listing)} /> :
+                    <div className="banner warn" role="status"><strong>This listing was removed</strong>
+                      <p>Existing plans still keep the activity details that were originally sent.</p></div>}
                 </>
               )}
-            </DataState>
+            </DataState>}
           </div>
         )}
       </section>

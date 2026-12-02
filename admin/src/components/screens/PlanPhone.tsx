@@ -1,23 +1,15 @@
 import { useState } from 'react';
-import type { Experience, PublicReview } from '../../api';
+import type { Experience } from '../../api';
 import { rec, rows, s } from '../../lib/json';
-import { initials, planTag, planWhen, rsvpSections, rsvpSummary, reviewSummary, ticketPrice, viewerChoice } from '../../lib/screens';
+import { initials, planTag, planWhen, rsvpSections, rsvpSummary, ticketPrice, viewerChoice } from '../../lib/screens';
 import { Avatar, Icon, InfoRow, Overline, PhoneFrame, Segmented, Tag } from '../phone';
 import type { Row } from '../../api';
 
 // Drawn to the Figma frame "Plan -> who's going" (4193:3675): the plan screen under the "Who's going" sheet.
 // `sheet` off draws the plan screen alone, as it looks before the roster is opened.
 
-function Stars({ count }: { count: number }) {
-  return (
-    <span className="ph-stars" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map(i => <span key={i} style={{ opacity: i < count ? 1 : 0.3, display: 'inline-flex' }}><Icon name="star" size={12} color="#431d2d" fill="#431d2d" /></span>)}
-    </span>
-  );
-}
-
-export function PlanPhone({ plan, experience, reviews, viewerId, sheet, scale }: {
-  plan: Row; experience: Experience | null; reviews: PublicReview[]; viewerId: string; sheet: boolean; scale?: number;
+export function PlanPhone({ plan, experience, viewerId, sheet, scale }: {
+  plan: Row; experience: Experience | null; viewerId: string; sheet: boolean; scale?: number;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const rev = rec(plan.revision);
@@ -27,13 +19,19 @@ export function PlanPhone({ plan, experience, reviews, viewerId, sheet, scale }:
   const tag = planTag(state);
   const img = experience?.image_url && failed !== experience.image_url ? experience.image_url : null;
   const price = rev.booking_required === true ? ticketPrice(rev.price_snapshot) : null;
-  const locationTitle = s(rev, 'meeting_point') || experience?.area || experience?.provider_name || 'Location not set';
-  const locationDetail = [experience?.address, 'Directions'].filter(Boolean).join(' · ');
+  const locationTitle = s(rev, 'meeting_point');
+  const locationDetail = [experience?.address, experience?.area, experience?.address && 'Directions'].filter(Boolean).join(' · ');
   const choice = viewerChoice(rsvps, viewerId);
   const sections = rsvpSections(rsvps, viewerId);
   const going = sections.find(x => x.key === 'going')?.people ?? [];
-  const visible = reviews.slice(0, 2);
-  const summary = reviewSummary(reviews.map(r => r.stars));
+  const round = plan.is_round === true;
+  const answers = round ? ['Yes', 'Maybe', 'No'] : ['Going', 'Can’t go'];
+  const answer = round ? choice : choice === 'Yes' ? 'Going' : choice === 'No' ? 'Can’t go' : '';
+  const organizer = viewerId === s(plan, 'organizer_id');
+  const canAnswer = state === 'sent' && Date.parse(s(rev, 'start_at')) > Date.now() &&
+    rsvps.some(row => s(row, 'user_id') === viewerId && !row.removed_at);
+  const ticket = experience?.booking_url;
+
 
   return (
     <PhoneFrame
@@ -58,26 +56,30 @@ export function PlanPhone({ plan, experience, reviews, viewerId, sheet, scale }:
     >
       <div className="ph-content">
         <div className="ph-hero">
-          {img ? <img src={img} alt="" onError={() => setFailed(img)} /> : <div className="ph-hero-empty">{experience?.category ?? name}</div>}
+          {img ? <img src={img} alt="" onError={() => setFailed(img)} /> : <div className="ph-hero-empty" />}
           <span className="ph-circle" style={{ left: 16 }}><Icon name="chevron-left" size={20} /></span>
           <span className="ph-circle" style={{ left: 334 }}><Icon name="share" size={20} /></span>
         </div>
         <div className="ph-detail">
           <div className="ph-stack" style={{ gap: 6, alignItems: 'flex-start' }}>
-            <Tag tone={tag.tone}>{tag.label}</Tag>
+            <Tag tone={tag.tone}>{round && state === 'sent' ? 'Confirmed by group vote' : tag.label}</Tag>
             <div className="ph-title1">{name}</div>
             {state === 'cancelled' && s(plan, 'cancel_reason') && <div className="ph-callout">Cancelled: {s(plan, 'cancel_reason')}</div>}
           </div>
           <div>
             <InfoRow icon="calendar" title={planWhen(s(rev, 'start_at'), s(rev, 'end_at'), s(rev, 'time_zone') || 'America/Chicago')} />
             <InfoRow icon="pin" title={locationTitle} detail={locationDetail} />
-            {rev.booking_required === true && <InfoRow icon="ticket" title={price ? `Get tickets · ${price}` : 'Get tickets'} chevron />}
+            {(round || rev.booking_required === true) && <InfoRow icon="ticket"
+              title={[ticket ? 'Get tickets' : 'Tickets', price].filter(Boolean).join(' · ')}
+              detail={ticket ? undefined : experience?.provider_name ? `Book with ${experience.provider_name}` : 'No ticket link for this one'}
+              chevron={Boolean(ticket)} />}
           </div>
-          {experience?.description && <div className="ph-about"><div className="ph-headline">About</div><div className="ph-callout">{experience.description}</div></div>}
-          <div className="ph-stack">
+          {round && <div className="ph-about"><div className="ph-headline">About</div><div className="ph-callout">{experience?.description?.trim() || 'Details from the listing aren’t available.'}</div></div>}
+          {canAnswer && <div className="ph-stack">
             <Overline>Are you going?</Overline>
-            <Segmented items={['Yes', 'Maybe', 'No']} active={choice ? ['Yes', 'Maybe', 'No'].indexOf(choice) : -1} />
-          </div>
+            {organizer && !round ? <div className="ph-caption">You’re organizing, so you’re going.</div> :
+              <Segmented items={answers} active={answers.indexOf(answer || '')} disabled={organizer ? answers.slice(1) : undefined} />}
+          </div>}
           <div className="ph-card">
             <div className="ph-who-row">
               <div className="ph-who">
@@ -89,20 +91,7 @@ export function PlanPhone({ plan, experience, reviews, viewerId, sheet, scale }:
               <Icon name="chevron-right" size={18} />
             </div>
           </div>
-          {visible.length > 0 && (
-            <div className="ph-stack">
-              <div className="ph-who-row"><Overline>Reviews · last 4 weeks</Overline><span className="ph-caption" style={{ fontWeight: 600, color: 'var(--text)' }}>{summary}</span></div>
-              <div className="ph-reviews-card">
-                {visible.map(r => (
-                  <div key={r.id} className="ph-review">
-                    <Avatar initials={initials(r.author ?? 'Anonymous')} />
-                    <div className="ph-infotext"><div className="ph-subhead">{r.author ?? 'Anonymous'}</div>{r.comment && <div className="ph-caption2">{'“'}{r.comment}{'”'}</div>}</div>
-                    <Stars count={r.stars} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {round && <div className="ph-stack"><Overline>Reviews</Overline><div className="ph-reviews-card">No reviews yet.</div></div>}
         </div>
       </div>
     </PhoneFrame>

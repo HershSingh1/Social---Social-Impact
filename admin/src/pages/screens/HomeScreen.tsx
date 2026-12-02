@@ -27,7 +27,6 @@ export function HomeScreen({ params }: ScreenProps) {
               {data => (
                 <>
                   <HomePhone data={data} refreshError={query.isError} />
-                  <p className="hint">Matches Figma 2.1 Home · revised (4208:4869) and Error · Home, kept content (4175:1742). Figma has no Home empty frame, so with no plan, groups or votes the cards use the app{'’'}s own empty text. Not drawn: {'“'}Add your availability{'”'} (the app leaves it out until round progress is wired) and the Up next {'“'}View plan{'”'} button (not in the frame).</p>
                 </>
               )}
             </DataState>
@@ -101,7 +100,7 @@ function HomeEdit({ data, userId, fetching, refresh }: { data: HomeData; userId:
             ))}
           </ul>
         )}
-        <p className="hint" style={{ marginTop: 8 }}>Votes and RSVPs are answered by people in the app. The admin can{'’'}t answer for them.</p>
+        <p className="hint" style={{ marginTop: 8 }}>Open a plan to update an invitee’s RSVP.</p>
       </div>
 
       <div className="ha-sub">

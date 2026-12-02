@@ -2,7 +2,7 @@
 // slightly (a field name, a return shape), this is the only file that should need to change.
 import { createClient } from '@supabase/supabase-js';
 import type { ActivityData, HomeData } from './lib/homeActivityTypes';
-import type { AlbumScreen, BucketScreen, InterestAnswers, ProfileScreen } from './lib/profileBucketAlbumTypes';
+import type { AlbumScreen, BucketIdea, BucketIdeaChange, BucketScreen, InterestAnswers, ProfileScreen } from './lib/profileBucketAlbumTypes';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -14,7 +14,7 @@ export const supabase = createClient(url ?? 'http://localhost:54321', anonKey ??
   auth: { persistSession: true, detectSessionInUrl: true },
 });
 
-export type ExperienceStatus = 'draft' | 'published' | 'hidden' | 'removed';
+export type ExperienceStatus = 'pending' | 'draft' | 'published' | 'hidden' | 'removed';
 export type PriceKind = 'exact' | 'estimated' | 'free' | 'unknown';
 export type TimingKind = 'fixed' | 'flexible' | 'unknown';
 /** Local wall-clock times in America/Chicago, 'YYYY-MM-DDTHH:MM[:SS]'. */
@@ -150,10 +150,15 @@ export const peopleApi = {
 export type ActivityFilter = 'all' | 'invites' | 'reminders';
 
 export const screensApi = {
+  plan: (plan_id: string) => rpc<Row>('admin_screen_plan', { plan_id }),
+  group: (group_id: string, user_id: string) => rpc<{ is_member: boolean; upcoming: Row[] }>('admin_screen_group', { group_id, user_id }),
   home: (a: { user_id: string }) => rpc<HomeData>('admin_screen_home', { user_id: a.user_id }),
   activity: (a: { user_id: string; filter: ActivityFilter; lim: number }) => rpc<ActivityData>('admin_screen_activity', { user_id: a.user_id, filter: a.filter, lim: a.lim }),
   profile: (a: { user_id: string }) => rpc<ProfileScreen>('admin_screen_profile', { user_id: a.user_id }),
   bucket: (a: { user_id: string; group_id: string }) => rpc<BucketScreen>('admin_screen_bucket', { user_id: a.user_id, group_id: a.group_id || null }),
+  albumViewer: (plan_id: string, user_id: string) => rpc<
+    { status: 'unavailable' | 'cancelled' | 'upcoming' } | { status: 'ready'; can_add: boolean; album: AlbumScreen }
+  >('admin_screen_album_viewer', { plan_id, user_id }),
   album: (a: { plan_id: string }) => rpc<AlbumScreen>('admin_screen_album', { plan_id: a.plan_id }),
 
   // Edit-through writes. Creates carry a client_key so a retry never duplicates (rule 3).
@@ -161,7 +166,8 @@ export const screensApi = {
     rpc<string>('admin_add_activity_item', a),
   deleteActivityItem: (id: string) => rpc<null>('admin_delete_activity_item', { id }),
   setActivityRead: (a: { user_id: string; read: boolean }) => rpc<number>('admin_set_activity_read', { user_id: a.user_id, read: a.read }),
-  setBucketItem: (a: { user_id: string; experience_id: string; wanted: boolean; group_id: string | null }) =>
-    rpc<null>('admin_set_bucket_item', { user_id: a.user_id, experience_id: a.experience_id, wanted: a.wanted, group_id: a.group_id }),
+  setBucketIdea: (change: BucketIdeaChange) => rpc<BucketIdea>('admin_set_bucket_idea', change),
+  setRsvp: (change: { user_id: string; plan_id: string; revision: number; status: 'going' | 'maybe' | 'cant_go' }) =>
+    rpc<Row>('admin_set_rsvp', change),
   setUserInterests: (a: { user_id: string; answers: InterestAnswers }) => rpc<null>('admin_set_user_interests', { user_id: a.user_id, answers: a.answers }),
 };

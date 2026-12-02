@@ -1,13 +1,13 @@
 import '../../styles/profile-bucket-album.css';
-import { useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, peopleApi, screensApi } from '../../api';
+import { peopleApi, screensApi } from '../../api';
 import { BucketPhone } from '../../components/screens/BucketPhone';
-import { Badge, ConfirmButton, DataState, ErrorBanner, Select, TextField, errorText, useDebounced } from '../../components/ui';
+import { ConfirmButton, DataState, ErrorBanner, Select, errorText } from '../../components/ui';
 import { b, rows, s } from '../../lib/json';
-import { activeMemberships, describeBucketError, scopeLabel, sortBucketItems, wantLine, type Membership } from '../../lib/profileBucketAlbum';
-import type { BucketScreen as BucketData } from '../../lib/profileBucketAlbumTypes';
+import { activeMemberships, bucketIdeaDetail, scopeLabel, type Membership } from '../../lib/profileBucketAlbum';
+import type { BucketIdeaChange, BucketScreen as BucketData } from '../../lib/profileBucketAlbumTypes';
 import { Prompt, SubjectBar, useUserLabel, type ScreenProps } from './shared';
 
 type Group = { id: string; name: string; label: string };
@@ -45,10 +45,6 @@ export function BucketScreen({ params, setParams }: ScreenProps) {
               {data => (
                 <>
                   <BucketPhone data={data} userName={who} groups={withCurrent} sheet={sheet} />
-                  <p className="hint">
-                    Matches Figma 6.4 Bucket List (4223:6286) with the switcher pill and sheet of 4171:1955. The add sheet (4199:4471) takes free text, cost, count and end date, which the backend can{'’'}t set,
-                    so adding a published listing is in the panel. Seasonal ideas, the Done list and cost or progress lines need data admin_screen_bucket doesn{'’'}t return, so they are not drawn.
-                  </p>
                 </>
               )}
             </DataState>
@@ -63,7 +59,7 @@ export function BucketScreen({ params, setParams }: ScreenProps) {
               <Select label="Show bucket list for" value={groupId} onChange={group => setParams({ group })}
                 options={[{ value: '', label: 'Mine (personal list)' }, ...withCurrent.map(g => ({ value: g.id, label: g.label }))]} />
               <DataState query={query} label="the bucket list" empty="Nothing to show." isEmpty={d => !d?.scope}>
-                {data => <BucketEdit key={`${userId}-${groupId}`} userId={userId} userName={who} data={data} groups={withCurrent} />}
+                {data => <BucketEdit key={`${userId}-${groupId}`} userId={userId} userName={who} data={data} />}
               </DataState>
             </div>
           )}
@@ -74,123 +70,118 @@ export function BucketScreen({ params, setParams }: ScreenProps) {
   );
 }
 
-function BucketEdit({ userId, userName, data, groups }: { userId: string; userName: string; data: BucketData; groups: Group[] }) {
+type IdeaFields = Omit<BucketIdeaChange, 'user_id' | 'group_id' | 'client_key'>;
+type Detail = 'none' | 'cost' | 'progress' | 'end_date';
+const DETAILS: { value: Detail; label: string }[] = [
+  { value: 'none', label: 'No detail' },
+  { value: 'cost', label: 'Cost' },
+  { value: 'progress', label: 'Progress' },
+  { value: 'end_date', label: 'End date' },
+];
+
+function BucketEdit({ userId, userName, data }: { userId: string; userName: string; data: BucketData }) {
   const qc = useQueryClient();
+  const [title, setTitle] = useState('');
+  const [detail, setDetail] = useState<Detail>('none');
+  const [cost, setCost] = useState('');
+  const [done, setDone] = useState('');
+  const [total, setTotal] = useState('');
+  const [end, setEnd] = useState('');
   const [msg, setMsg] = useState<Msg>(null);
-  const setItem = useMutation({
-    mutationFn: (a: { experience_id: string; group_id: string; wanted: boolean; name: string }) =>
-      screensApi.setBucketItem({ user_id: userId, experience_id: a.experience_id, wanted: a.wanted, group_id: a.group_id }),
-    onSuccess: (_r, v) => {
-      setMsg({ ok: true, text: v.wanted ? `Added ${v.name} to ${userName}'s list.` : `Removed ${v.name} from ${userName}'s list.` });
-      void qc.invalidateQueries({ queryKey: ['screen', 'bucket', userId] });
-      void qc.invalidateQueries({ queryKey: ['screen', 'profile', userId] });
+  const request = useRef<{ fingerprint: string; key: string } | null>(null);
+  const groupId = data.scope === 'group' ? data.group.id : null;
+  const groupName = data.scope === 'group' ? data.group.name : 'Mine';
+  const refresh = async () => {
+    await qc.invalidateQueries({ queryKey: ['screen', 'bucket'] });
+  };
+  const change = useMutation({
+    mutationFn: (fields: IdeaFields) => {
+      const fingerprint = JSON.stringify(fields);
+      if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() };
+      return screensApi.setBucketIdea({ ...fields, user_id: userId, group_id: groupId, client_key: request.current.key });
     },
-    onError: e => setMsg({ ok: false, text: describeBucketError(e instanceof Error ? e.message : '') ?? errorText(e) }),
+    onSuccess: async (_idea, fields) => {
+      request.current = null;
+      if (!fields.idea_id) {
+        setTitle(''); setDetail('none'); setCost(''); setDone(''); setTotal(''); setEnd('');
+      }
+      setMsg({ ok: true, text: fields.done ? 'Idea marked done.' : 'Idea added.' });
+      await refresh();
+    },
+    onError: async e => {
+      setMsg({ ok: false, text: errorText(e) });
+      await refresh();
+    },
   });
-  const busy = setItem.isPending;
-  const canAdd = data.scope === 'personal' || data.is_member;
-  const fixedGroup = data.scope === 'group' ? data.group.id : '';
-  const listed = data.scope === 'group'
-    ? new Set(data.items.filter(i => i.wanted_by_user).map(i => i.experience_id))
-    : null;
+  const busy = change.isPending;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!title.trim() || busy) return;
+    const fields: IdeaFields = { title: title.trim() };
+    if (detail === 'cost') fields.cost_cents = Math.round(Number(cost) * 100);
+    if (detail === 'progress') {
+      fields.progress_done = Number(done || 0);
+      fields.progress_total = Number(total);
+    }
+    if (detail === 'end_date') {
+      const date = new Date(end + 'T00:00:00Z');
+      if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== end) {
+        setMsg({ ok: false, text: 'Enter the last day as YYYY-MM-DD, for example 2026-12-24.' });
+        return;
+      }
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Chicago' }).format(new Date());
+      if (end < today) {
+        setMsg({ ok: false, text: 'That day has passed. Pick today or later.' });
+        return;
+      }
+      fields.ends_on = end;
+    }
+    change.mutate(fields);
+  }
+
+  if (data.scope === 'group' && !data.is_member) {
+    return <p className="banner warn" role="status">{userName} isn’t an active member of {data.group.name}.</p>;
+  }
 
   return (
     <div className="stack">
       {msg && (msg.ok ? <div className="banner ok" role="status">{msg.text}</div> : <ErrorBanner message={msg.text} />)}
-      {data.scope === 'group' && !data.is_member && <p className="banner warn" role="status">{userName} isn{'’'}t an active member of {data.group.name}, so there is no list to change.</p>}
-
-      {canAdd && <AddItem userName={userName} groups={groups} fixedGroup={fixedGroup} busy={busy} listed={listed} personalItems={data.scope === 'personal' ? data.items : []}
-        onAdd={(experience_id, group_id, name) => setItem.mutate({ experience_id, group_id, wanted: true, name })} />}
-
-      {data.scope === 'group' && data.is_member && (
-        <>
-          <h3>Items ({data.total_items})</h3>
-          <p className="hint">{data.total_wants} wants in all. Remove changes {userName}{'’'}s own want only; other members{'’'} wants stay.</p>
-          {data.items.length === 0 ? <p className="hint">Nothing on this list yet.</p> : (
-            <ul className="pba-rows">
-              {sortBucketItems(data.items).map(i => (
-                <li key={i.experience_id}>
-                  <span className="grow">{i.name} <span className="sub">{i.category}</span><br />
-                    <span className="sub">{wantLine(i.want_count)}{i.added_by.length ? ` · ${i.added_by.map(a => a.display_name ?? 'Someone').join(', ')}` : ''}</span></span>
-                  {i.wanted_by_user
-                    ? <ConfirmButton label={`Remove ${i.name}`} prompt={`Remove ${i.name} from ${userName}'s list?`} confirmLabel="Remove" busy={busy}
-                        onConfirm={() => setItem.mutate({ experience_id: i.experience_id, group_id: data.group.id, wanted: false, name: i.name })} />
-                    : <button type="button" className="btn small" disabled={busy} aria-label={`Add ${i.name} for ${userName}`}
-                        onClick={() => setItem.mutate({ experience_id: i.experience_id, group_id: data.group.id, wanted: true, name: i.name })}>Add for {userName}</button>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-
-      {data.scope === 'personal' && (
-        <>
-          <h3>Wanted ({data.total_items})</h3>
-          {data.items.length === 0 ? <p className="hint">{userName} hasn{'’'}t added anything to a group list.</p> : (
-            <ul className="pba-rows">
-              {sortBucketItems(data.items).map(i => (
-                <li key={`${i.experience_id}-${i.group_id}`}>
-                  <span className="grow">{i.name} <span className="sub">{i.category}</span><br /><span className="sub">{i.group_name}</span></span>
-                  <ConfirmButton label={`Remove ${i.name}`} prompt={`Remove ${i.name} from ${userName}'s list in ${i.group_name}?`} confirmLabel="Remove" busy={busy}
-                    onConfirm={() => setItem.mutate({ experience_id: i.experience_id, group_id: i.group_id, wanted: false, name: i.name })} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <h3>Saved privately ({data.total_saved})</h3>
-          {data.saved.length === 0 ? <p className="hint">No private saves.</p> : (
-            <ul className="pba-rows">{data.saved.map(i => <li key={i.experience_id}><span className="grow">{i.name} <span className="sub">{i.category}</span></span><Badge>Read only</Badge></li>)}</ul>
-          )}
-          <p className="hint">Private saves belong to the person and can{'’'}t be changed from the admin.</p>
-        </>
-      )}
-    </div>
-  );
-}
-
-function AddItem({ userName, groups, fixedGroup, busy, listed, personalItems, onAdd }: {
-  userName: string; groups: Group[]; fixedGroup: string; busy: boolean; listed: Set<string> | null;
-  personalItems: { experience_id: string; group_id: string }[]; onAdd: (experienceId: string, groupId: string, name: string) => void;
-}) {
-  const [search, setSearch] = useState('');
-  const [picked, setPicked] = useState('');
-  const q = useDebounced(search.trim());
-  const target = fixedGroup || picked || groups[0]?.id || '';
-  const targetName = groups.find(g => g.id === target)?.name ?? 'the group';
-  const results = useQuery({
-    queryKey: ['experiences', 'published', 'bucket-add', q],
-    queryFn: () => api.listExperiences({ search: q, status: 'published', placeholder_only: false, lim: 8, off: 0 }),
-    enabled: q.length >= 2,
-  });
-  const onList = (experienceId: string) => (listed ? listed.has(experienceId) : personalItems.some(i => i.experience_id === experienceId && i.group_id === target));
-
-  return (
-    <div className="stack">
-      <h3>Add an item</h3>
-      {fixedGroup === '' && (groups.length === 0
-        ? <p className="hint">{userName} isn{'’'}t in any group, and lists belong to a group for now, so nothing can be added.</p>
-        : <Select label="Add to group" value={target} onChange={setPicked} options={groups.map(g => ({ value: g.id, label: g.label }))} />)}
-      {target && (
-        <>
-          <TextField label="Search published listings" value={search} onChange={setSearch} hint="Type at least two letters." />
-          {q.length >= 2 && (
-            <DataState query={results} label="listings" empty="No published listing matches." isEmpty={d => d.length === 0}>
-              {list => (
-                <ul className="pba-rows">
-                  {list.map(e => (
-                    <li key={e.id}>
-                      <span className="grow">{e.name} <span className="sub">{e.category}{e.area ? ` · ${e.area}` : ''}</span></span>
-                      {onList(e.id)
-                        ? <Badge tone="good">On the list</Badge>
-                        : <button type="button" className="btn small" disabled={busy} aria-label={`Add ${e.name} to ${userName}'s list in ${targetName}`} onClick={() => onAdd(e.id, target, e.name)}>Add</button>}
-                    </li>
-                  ))}
-                </ul>
+      <form className="stack" aria-label={`Add an idea to ${groupName}`} onSubmit={submit}>
+        <h3>Add to bucket list</h3>
+        <label className="field">What do you want to do?
+          <input value={title} maxLength={120} required disabled={busy} placeholder="Kayak Lady Bird Lake" onChange={e => setTitle(e.target.value)} />
+        </label>
+        <Select label="Add one detail (optional)" value={detail} onChange={setDetail} options={DETAILS} disabled={busy} />
+        {detail === 'cost' && <label className="field">Cost in dollars
+          <input type="number" min="0" max="1000000" step="0.01" placeholder="25" value={cost} required disabled={busy} onChange={e => setCost(e.target.value)} />
+        </label>}
+        {detail === 'progress' && <>
+          <label className="field">Done so far
+            <input type="number" min="0" max={total || '1000'} placeholder="0" value={done} disabled={busy} onChange={e => setDone(e.target.value)} />
+          </label>
+          <label className="field">In all
+            <input type="number" min="1" max="1000" placeholder="4" value={total} required disabled={busy} onChange={e => setTotal(e.target.value)} />
+          </label>
+        </>}
+        {detail === 'end_date' && <label className="field">Last day (YYYY-MM-DD)
+          <input pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="2026-12-24" value={end} required disabled={busy} onChange={e => setEnd(e.target.value)} />
+        </label>}
+        <div><button type="submit" className="btn primary" disabled={!title.trim() || busy}>{busy ? 'Saving…' : 'Add idea'}</button></div>
+      </form>
+      {data.ideas.length > 0 && (
+        <ul className="pba-rows">
+          {data.ideas.map(idea => (
+            <li key={idea.id}>
+              <span className="grow">{idea.title}<br /><span className="sub">{bucketIdeaDetail(idea)}</span></span>
+              {idea.done_at ? <span className="sub">Done</span> : (
+                <ConfirmButton label={`Mark ${idea.title} done`} prompt={`Mark ${idea.title} done on ${groupName}?`}
+                  confirmLabel="Mark done" danger={false} busy={busy}
+                  onConfirm={() => change.mutate({ idea_id: idea.id, expected_version: idea.version, done: true })} />
               )}
-            </DataState>
-          )}
-        </>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

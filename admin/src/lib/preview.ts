@@ -22,7 +22,7 @@ export function previewPrice(f: Pick<ListingForm, 'price_kind' | 'price_min' | '
   const min = toNum(f.price_min); const max = toNum(f.price_max);
   if (f.price_kind === 'free') return { card: 'Free', tag: 'Free', row: 'Free' };
   const m = f.price_kind === 'unknown' ? null : money(min, max);
-  if (!m) return { card: 'Price unknown', tag: 'Price unknown', row: 'Price unknown. Check the source.' };
+  if (!m) return { card: 'Price unknown', tag: 'Price unknown', row: f.price_kind === 'unknown' ? 'Price unknown. Check the source.' : 'Price unavailable. Check the source.' };
   if (f.price_kind === 'estimated') return { card: `About ${m}`, tag: 'Estimated', row: `About ${m} per person` };
   return { card: m, tag: m, row: `${m} per person` };
 }
@@ -81,13 +81,15 @@ export function buildPreview(f: ListingForm): Preview {
   const url = f.booking_url.trim();
   return {
     name: f.name.trim() || 'Untitled listing', category: f.category || 'No category', imageUrl: f.image_url.trim() || null,
-    overline: isEvent ? first ?? 'Date unknown' : 'Place',
+    overline: isEvent ? first ?? 'Date to be announced' : 'Place',
     meta: [price.card, distance, f.category || 'No category'].join(' · '),
     booking: f.booking_required === 'yes',
-    priceTag: price.tag, priceRow: price.row, durationLine: toNum(f.duration_min) == null ? 'Duration varies' : `Duration: ${previewDuration(f.duration_min)}`,
+    priceTag: price.tag, priceRow: price.row, durationLine: `Duration: ${previewDuration(f.duration_min)}`,
     timingTitle, timingDetail, sessions,
     locationTitle: [f.area.trim(), f.address.trim()].filter(Boolean).join(' · ') || 'Location being checked',
-    locationDetail: f.meeting_point.trim() ? `Meeting point: ${f.meeting_point.trim()}` : 'Directions open once the address is checked.',
+    locationDetail: f.meeting_point.trim() || f.address.trim()
+      ? `Meeting point: ${f.meeting_point.trim() || f.address.trim()}`
+      : 'Directions open once the address is checked.',
     about: f.description.trim() || 'Description being checked.',
     provider: f.provider_name.trim() || 'Source listing', checked,
     bookingNote: f.booking_required === 'yes' ? (url ? `Booking required. Book at ${url}` : 'Booking required.') : f.booking_required === 'no' ? 'No booking needed.' : null,

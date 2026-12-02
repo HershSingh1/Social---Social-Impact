@@ -6,7 +6,7 @@ import { Badge, DataState, Pager, PageHead, Select, Table, TextField, useDebounc
 import { needsChecking } from '../lib/checking';
 
 const SIZE = 25;
-const STATUS_TONE = { published: 'good', draft: 'warn', hidden: 'warn', removed: 'bad' } as const;
+const STATUS_TONE = { pending: 'warn', published: 'good', draft: 'warn', hidden: 'warn', removed: 'bad' } as const;
 export const StatusBadge = ({ status }: { status: ExperienceStatus }) => <Badge tone={STATUS_TONE[status]}>{status[0]!.toUpperCase() + status.slice(1)}</Badge>;
 
 export function Catalog() {

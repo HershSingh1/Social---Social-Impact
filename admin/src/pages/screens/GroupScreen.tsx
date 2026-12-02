@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { peopleApi, type Row } from '../../api';
+import { peopleApi, screensApi, type Row } from '../../api';
 import { UserSearch, userLabel } from '../../components/pickers';
 import { GroupPhone } from '../../components/screens/GroupPhone';
 import { Badge, ConfirmButton, DataState, ErrorBanner, TextField, errorText, useDebounced } from '../../components/ui';
@@ -12,6 +12,8 @@ import { SubjectBar, type ScreenProps } from './shared';
 export function GroupScreen({ params, setParams }: ScreenProps) {
   const id = params.group;
   const query = useQuery({ queryKey: ['group', id], queryFn: () => peopleApi.getGroup(id), enabled: !!id });
+  const viewer = params.as;
+  const preview = useQuery({ queryKey: ['screen', 'group', id, viewer], queryFn: () => screensApi.group(id, viewer), enabled: !!id && !!viewer });
   return (
     <>
       <section className="studio-col" aria-label="Group preview">
@@ -21,8 +23,15 @@ export function GroupScreen({ params, setParams }: ScreenProps) {
               {group => (
                 <>
                   <SubjectBar kind="Group" name={s(group, 'name')} onChange={() => setParams({ group: '' })} />
-                  <GroupPhone group={group} />
-                  <p className="hint">Matches Figma 2.4 Group Hub (4223:5309), Plans tab. Round progress, recurrence and the rating prompt need data admin_get_group doesn{'’'}t return yet, so they are not drawn. Draft plans are hidden, as they are from members.</p>
+                  {!viewer ? <p className="hint">Choose a person to see their group hub.</p> : preview.isError && !preview.data ? <>
+                    <GroupPhone group={group} upcoming={[]} failed />
+                    <ErrorBanner message="Couldn’t load plans. Check your connection and try again." onRetry={() => void preview.refetch()} />
+                  </> : (
+                    <DataState query={preview} label="the group hub" empty="Group not found.">
+                      {data => data.is_member ? <GroupPhone group={group} upcoming={data.upcoming} />
+                        : <p className="banner warn">You’re no longer in this group</p>}
+                    </DataState>
+                  )}
                 </>
               )}
             </DataState>
@@ -74,7 +83,7 @@ function GroupEdit({ id, group }: { id: string; group: Row }) {
   const [name, setName] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
-  const done = (text: string) => { setMsg({ ok: true, text }); void qc.invalidateQueries({ queryKey: ['group', id] }); void qc.invalidateQueries({ queryKey: ['groups'] }); };
+  const done = (text: string) => { setMsg({ ok: true, text }); void qc.invalidateQueries({ queryKey: ['group', id] }); void qc.invalidateQueries({ queryKey: ['screen', 'group', id] }); void qc.invalidateQueries({ queryKey: ['groups'] }); };
   const fail = (e: unknown) => setMsg({ ok: false, text: errorText(e) });
   const rename = useMutation({ mutationFn: (v: string) => peopleApi.updateGroup(id, v), onSuccess: () => { setName(null); done('Name saved.'); }, onError: fail });
   const archive = useMutation({ mutationFn: (v: boolean) => peopleApi.setGroupArchived(id, v), onSuccess: () => done('Group updated.'), onError: fail });
