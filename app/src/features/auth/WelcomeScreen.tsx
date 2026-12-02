@@ -3,13 +3,12 @@ import { Image, StyleSheet, View } from 'react-native';
 import { Button, Label, Screen } from '../../ui';
 import { color, radius, size, space, type } from '../../ui/theme';
 import { signInWithGoogle } from './api';
-import { savePendingLink } from './AuthProvider';
 
-type Props = { onEmail: () => void };
-
-// Figma 1.1 Welcome (node 28:3027 in file MkYNxuYFuktTR0yGExJnK7). Continue with Apple is left out until P2
-// (D10), so Google is the primary button and email code the secondary one. Figma's "(App Name)" is "Sidequest".
-export function WelcomeScreen({ onEmail }: Props) {
+// Figma: 4223:5156 1.1 Welcome (splash 4223:5138; file 2kbelG2zUMSgjLrSy0YLUF). Google is the only way in (handoff
+// "Design and access"): no email code, and joining with a code is the last onboarding step instead of a button here.
+// The Figo wordmark and the hero-less layout of the frame are not ported yet (no wordmark asset in the app).
+// A cancelled Google sheet stays here quietly; an error shows under the button (4191:1656).
+export function WelcomeScreen() {
   return <Screen tinted>
     <Image source={require('../../../assets/welcome.jpg')} style={styles.hero} accessible={false} />
     <View style={styles.intro}>
@@ -23,13 +22,6 @@ export function WelcomeScreen({ onEmail }: Props) {
     <View style={styles.actions}>
       <Button label="Continue with Google" errorMessage="Couldn’t sign in with Google. Try again."
         onPress={async () => { await signInWithGoogle(); }} />
-      <Button label="Continue with email" variant="secondary" onPress={onEmail} />
-      <View style={styles.divider} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <View style={styles.rule} /><Label style={styles.caption}>or</Label><View style={styles.rule} />
-      </View>
-      {/* Joining needs an account (D1): remember where to go, sign in, then open the join screen. */}
-      <Button label="Join a group with a code" variant="text"
-        onPress={async () => { await savePendingLink('/join'); onEmail(); }} />
       <Label style={[styles.caption, styles.center]}>By continuing you agree to the Terms and Privacy Policy.</Label>
     </View>
   </Screen>;
@@ -45,7 +37,5 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   secondary: { color: color.textSecondary },
   actions: { gap: space.md, marginTop: 'auto' },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  rule: { flex: 1, height: 1, backgroundColor: color.line },
   caption: { ...type.caption, color: color.textSecondary },
 });

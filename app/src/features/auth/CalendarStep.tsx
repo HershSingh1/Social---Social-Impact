@@ -1,4 +1,5 @@
-// Figma: 28:3178 1.5 Calendar & Permissions (file MkYNxuYFuktTR0yGExJnK7)
+// Figma: 28:3178 1.5 Calendar & Permissions (file MkYNxuYFuktTR0yGExJnK7); revised 4208:4707 in 2kbelG2zUMSgjLrSy0YLUF,
+// where Continue leads to the optional join step. The rest of the revised frame is not ported yet (C1).
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
@@ -45,7 +46,7 @@ export function CalendarStep({ onBack, onFinish }: Props) {
   return <OnboardingFrame step={3} title="Connect your calendar" onBack={onBack}
     subtitle="We only read when you’re busy — never event details — so groups can find times that work."
     footer={<View style={styles.footer}>
-      <Button label="Finish setup" onPress={onFinish} errorMessage="Couldn’t finish setup. Check your connection and try again." />
+      <Button label="Continue" onPress={onFinish} errorMessage="Couldn’t continue. Check your connection and try again." />
       <Button label="Skip for now" variant="text" onPress={onFinish} />
     </View>}>
     <Card>
