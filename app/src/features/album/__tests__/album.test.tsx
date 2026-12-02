@@ -124,6 +124,18 @@ test('a failed upload stays a draft that is not posted; Retry uses the same key 
   await waitFor(() => expect(screen.queryByText(/didn’t upload/)).toBeNull());
 });
 
+test('no Retry is offered when trying again cannot help', async () => {
+  mockRpc.mockResolvedValue({ data: null, error: { message: 'photo_limit' } });
+  await show();
+  await fireEvent.press(await screen.findByLabelText('Add to the album'));
+  await fireEvent.press(screen.getByLabelText('Choose photos'));
+  await waitFor(() => expect(screen.getAllByLabelText('Photo to add')).toHaveLength(2));
+  await fireEvent.press(screen.getByLabelText('Add to album'));
+  expect(await screen.findByText(/2 photos didn’t upload/)).toBeTruthy();
+  expect(screen.queryByLabelText('Retry')).toBeNull();
+  expect(screen.getByLabelText('Remove drafts')).toBeTruthy();
+});
+
 test('Remove drafts drops failed photos without posting anything', async () => {
   mockInvoke.mockRejectedValue(new Error('network'));
   await show();

@@ -68,7 +68,7 @@ export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: 
         {failed.length > 0 && <>
           <Label accessibilityRole="alert" style={styles.warn}>{failed.length} {failed.length === 1 ? 'photo' : 'photos'} didn’t upload. They’re saved here as drafts and aren’t posted. Nobody else can see them.</Label>
           <View style={styles.actions}>
-            <Button label="Retry" size="small" onPress={async () => uploads.retryAll()} />
+            {failed.some(d => d.canRetry !== false) && <Button label="Retry" size="small" onPress={async () => uploads.retryAll()} />}
             <Button label="Remove drafts" size="small" variant="secondary" onPress={async () => uploads.removeFailed()} />
           </View>
         </>}
