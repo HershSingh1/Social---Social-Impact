@@ -40,6 +40,7 @@ const show = (initialUrl = '/') => renderRouter({
   create: CreateRoute,
   'groups/new': () => <Text>New group form</Text>,
   'round/new': () => <Text>New plan form</Text>,
+  publish: () => <Text>Post an event form</Text>,
 }, { initialUrl });
 
 const tabNames = () => screen.getAllByRole('button').map(item => item.props.accessibilityLabel);
@@ -86,6 +87,13 @@ test('+ opens the Create sheet over the tab; New group opens the form', async ()
   expect(screen.getByRole('button', { name: 'New plan' })).toBeTruthy();
   await press('New group');
   expect(screen).toHavePathname('/groups/new');
+});
+
+test('Post an event in the Create sheet opens the event form', async () => {
+  await show();
+  await press('Create, new plan or new group');
+  await press('Post an event');
+  expect(screen).toHavePathname('/publish');
 });
 
 test('New plan from a tab asks which group, then opens the form for the one chosen', async () => {
