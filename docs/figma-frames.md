@@ -70,6 +70,20 @@ The first versions of PRO-15 to PRO-20 (bare 390×844 frames without the phone, 
 | TEC-155 · Bucket list and seasonal picks | `4145:30172` | P2-05 | A Group page: Bucket list; B Bucket list, empty; C Detail: Want to do someday; D Which group?; E Discover: seasonal collection chip | `bucket/BucketList.tsx` (A, B), `bucket/WantToDo.tsx` (C, D), `bucket/collections.ts` and the chip in `discovery/MapListScreen.tsx` (E) |
 | TEC-156 · Add a local spot | `4145:31425` | P2-11 | A Form, top; B Form, scrolled; C Discover: label and filter; D Detail: label, author, report, edit |
 
+## Figo M1 album frames (file 2kbelG2zUMSgjLrSy0YLUF, TEC-181)
+
+Fidelity unverified: built while the Figma MCP was rate-limited, from node names, the handoff rows and existing patterns. Compare each against its frame and fix drift.
+
+| Frame | Node | App files |
+| --- | --- | --- |
+| 6.2 Album · revised | `4208:5370` | `album/AlbumScreen.tsx`, `album/AlbumSection.tsx`, route `album/[id]` |
+| Album → Add photos | `4198:4175` | `album/AddSheet.tsx` |
+| Album → uploading | `4198:4374` | `album/UploadTray.tsx`, `album/useUploads.ts` |
+| Album → photo viewer | `4198:4490` | `album/PhotoViewer.tsx` |
+| Album → share photo | `4198:4603` | `album/sharePhoto.ts` (native share sheet), `album/PhotoViewer.tsx` |
+| Album → rating saved | `4198:4720` | `feedback/QuickRating.tsx`, `reviews/PublicReviewSheet.tsx` |
+| Group hub · Memories | `4192:3524` | `outings/PastOutings.tsx` (Open album), `groups/GroupHubScreen.tsx` |
+
 ## Open design questions in the frames
 
 - **Drafts and Past (P0-16):** where they live under the Figma bottom bar (Home or Activity) is not decided. The frame follows the app's Plans screen.
