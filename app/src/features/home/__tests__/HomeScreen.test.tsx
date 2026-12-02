@@ -56,6 +56,13 @@ test('Ready: greeting, Up next card, Needs your input and Your groups, each open
   expect(mockPush).toHaveBeenCalledWith('/join');
 });
 
+test('All plans sits beside Up next and opens the plans list with drafts, even while loading', async () => {
+  mockHub = query({ isPending: true });
+  await show();
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'All plans, including drafts' })));
+  expect(mockPush).toHaveBeenCalledWith('/plan');
+});
+
 test('a plan waiting on an RSVP gets an Answer button and counts toward the total', async () => {
   mockHub = query({ data: { plans: [plan({ id: 'p2', viewerStatus: 'awaiting' })], picks: [] } });
   await show();

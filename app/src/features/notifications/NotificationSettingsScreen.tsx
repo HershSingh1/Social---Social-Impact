@@ -1,13 +1,16 @@
 // Frame: `TEC-150 · Settings: Notifications and Nudge (P1-04) · draft`, boards A and C (design artifact Y5tCN8ATC9EHfKB71G2MwH).
 // One switch per kind. Denied in iPhone Settings: the switches are read-only and say how to turn it on. Nothing breaks.
+// Quiet hours (Figma 4199:4775, file 2kbelG2zUMSgjLrSy0YLUF) opens a sheet from a row below the switches.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Linking, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { Button, Card, ErrorState, Label, Loading, Screen } from '../../ui';
 import { color, minTap, space, type } from '../../ui/theme';
 import { askAccess, getAccess } from './device';
 import { KINDS, type Kind } from './kinds';
 import { fetchPrefs, prefsKey, setPref } from './prefs';
+import { fetchQuietHours, quietHoursKey, windowLabel } from './quietHours';
+import { QuietHoursSheet } from './QuietHoursSheet';
 import { registerPhone } from './register';
 
 const accessKey = ['notification-access'] as const;
@@ -18,6 +21,9 @@ export function NotificationSettingsScreen() {
   const prefs = useQuery({ queryKey: prefsKey, queryFn: fetchPrefs });
   const [busy, setBusy] = useState<Kind | null>(null);
   const [failed, setFailed] = useState<Kind | null>(null);
+  const quiet = useQuery({ queryKey: quietHoursKey, queryFn: fetchQuietHours });
+  const [quietOpen, setQuietOpen] = useState(false);
+  const [quietOpened, setQuietOpened] = useState(0);
 
   // Coming back from iPhone Settings: the permission may have changed.
   useEffect(() => {
@@ -45,12 +51,12 @@ export function NotificationSettingsScreen() {
   return <Screen>
     <Label accessibilityRole="header" style={type.title1}>Notifications</Label>
     {denied && <>
-      <Label accessibilityRole="alert" style={styles.warn}>Notifications are off for Sidequest. Turn them on in iPhone Settings to get these. Everything still shows in your Plans tab.</Label>
+      <Label accessibilityRole="alert" style={styles.warn}>Notifications are off for Sidequest. Turn them on in iPhone Settings to get these. Everything still shows in Activity.</Label>
       <Button label="Open iPhone Settings" onPress={async () => { await Linking.openSettings(); }} />
     </>}
     {access.data === 'undetermined' && <Card>
       <Label style={type.bodyStrong}>Notifications are off until you allow them.</Label>
-      <Label style={styles.muted}>Your choices below are saved either way. Everything still shows in your Plans tab.</Label>
+      <Label style={styles.muted}>Your choices below are saved either way. Everything still shows in Activity.</Label>
       <Button label="Turn on notifications" errorMessage="Couldn’t ask for notifications. Try again." onPress={allow} />
     </Card>}
     {prefs.isPending ? <Loading label="Loading your notification choices…" />
@@ -77,8 +83,22 @@ export function NotificationSettingsScreen() {
           })}
         </View>
       </Card>}
+    {quiet.isPending ? <Loading label="Loading your quiet hours…" />
+      : quiet.isError && quiet.data === undefined ? <ErrorState message="Couldn’t load your quiet hours." onRetry={async () => { await quiet.refetch(); }} />
+      : <Card>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Quiet hours, ${windowLabel(quiet.data ?? null)}`}
+          onPress={() => { setQuietOpened(n => n + 1); setQuietOpen(true); }} style={styles.row}>
+          <View style={styles.flex}>
+            <Label style={type.bodyStrong}>Quiet hours</Label>
+            <Label style={styles.muted}>No push in this window. Everything still shows in Activity.</Label>
+          </View>
+          <Label style={styles.muted}>{windowLabel(quiet.data ?? null)}</Label>
+        </Pressable>
+      </Card>}
+    <QuietHoursSheet key={quietOpened} visible={quietOpen} saved={quiet.data ?? null} onClose={() => setQuietOpen(false)}
+      onSaved={async () => { await queryClient.invalidateQueries({ queryKey: quietHoursKey }); }} />
     <Label style={styles.muted}>{denied ? 'Your choices are saved. They apply as soon as notifications are allowed.'
-      : 'Turning one off stops only that kind. Everything still appears in your Plans tab.'}</Label>
+      : 'Turning one off stops only that kind. Everything still appears in Activity.'}</Label>
   </Screen>;
 }
 

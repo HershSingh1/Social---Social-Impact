@@ -1,5 +1,5 @@
 // The seven kinds in the P1-04 table (decision N4), with the label and an example for Settings. The ids match
-// `private.notification_kinds()` on the server. Quiet hours and "everyone's free" alerts are not in P1.
+// `private.notification_kinds()` on the server. Quiet hours are set separately (quietHours.ts); "everyone's free" alerts are not built.
 export type Kind = 'plan_sent' | 'pick_opened' | 'pick_closing' | 'pick_result' | 'material_change' | 'cancellation' | 'organizer_nudge';
 
 export const KINDS: { kind: Kind; label: string; example: string }[] = [

@@ -1,6 +1,7 @@
 // Figma: 4208:4869 2.1 Home · revised (file 2kbelG2zUMSgjLrSy0YLUF); first built from 28:3386 in MkYNxuYFuktTR0yGExJnK7.
 // The bell opens Activity. Left out: the "Add your availability" row (round progress on Home is not wired yet).
-// One addition Figma doesn't draw: "Manage groups", so Join with code and the group list stay one tap away.
+// Two additions Figma doesn't draw: "Manage groups", so Join with code and the group list stay one tap away, and "All plans"
+// beside UP NEXT, which opens the full plans list with saved drafts (the Activity tab no longer shows it).
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
@@ -101,7 +102,10 @@ export default function HomeScreen({ userId }: { userId: string }) {
       </View>
 
       <View style={styles.section}>
-        <Label style={[type.overline, styles.secondary]}>UP NEXT</Label>
+        <View style={styles.heading}>
+          <Label style={[type.overline, styles.secondary]}>UP NEXT</Label>
+          <Button label="All plans" accessibilityLabel="All plans, including drafts" variant="text" size="small" onPress={() => router.push('/plan')} />
+        </View>
         {hub.isPending ? <Loading label="Loading your plans…" />
           : !hub.data ? <ErrorState message="Couldn’t load your plans." onRetry={retryHub} />
           : <>
