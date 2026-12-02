@@ -1,0 +1,125 @@
+// PLAN-1a (TEC-161): wire contract for v2 planning rounds. Shapes follow the handoff's "Shared application types";
+// the request types mirror the SQL parameter names exactly, so `supabase.rpc(name, args)` takes them as they are.
+// Existing modules keep their own Plan, PickDetail, RsvpStatus and AvailabilityAnswer; adapt at feature entry points.
+// Never read a legacy `awaiting` as Maybe.
+
+export const ROUND_CONTRACT_VERSION = 2;
+
+export type Id = string;
+/** RFC 3339 UTC instant, always written by the server as `YYYY-MM-DDTHH:MM:SSZ`. */
+export type Instant = string;
+/** ISO calendar date in the round's zone, `YYYY-MM-DD`. */
+export type LocalDate = string;
+
+export type Stage = 'collecting' | 'shortlisting' | 'voting' | 'confirmed' | 'no_votes' | 'cancelled';
+/** Stages that hold the group's one active round. */
+export const ACTIVE_STAGES: readonly Stage[] = ['collecting', 'shortlisting', 'voting'];
+
+export type Interval = { start_at: Instant; end_at: Instant };
+export type OverlapWindow = Interval & { free: number; eligible: number };
+export type OverlapCell = Interval & { free: number; busy: number; unknown: number };
+export type OverlapView = {
+  /** Hourly half-open cells [start_at, end_at) in time order. free + busy + unknown = eligible in every cell. */
+  cells: OverlapCell[];
+  /** Most members free for the whole window, earliest start on ties. null when no window has anyone free for all of it;
+   * tell "nobody answered" (responded = 0) from "no shared time" (responded > 0) with `responded`. */
+  best: OverlapWindow | null;
+  /** The previewed or committed selection, counted the same way. Independent of best; both can name one interval. */
+  selected: OverlapWindow | null;
+  eligible: number;
+  responded: number;
+  overlap_version: number;
+};
+
+export type RoundBallot = { activity_ids: Id[]; time_id: Id; ballot_version: number };
+export type Reply = 'going' | 'maybe' | 'cant_go' | 'awaiting' | 'needs_reconfirm';
+export type CountsV2 = Record<Reply, number>;
+export type CloseResult =
+  | { outcome: 'confirmed'; plan_id: Id; winner: { experience_id: Id; time_id: Id }; tie_reason: string }
+  | { outcome: 'no_votes'; plan_id: null; winner: null; tie_reason: null };
+export type CommandError = { code: RoundErrorCode | string; field?: string; retryable: boolean; current_version?: number };
+
+/** `quiz`: Help us decide. `find_time`: own idea, the group marks availability. `fixed`: own idea at a set time; it
+ * bypasses quiz and availability and is refused with mode_not_supported until confirmation (PLAN-6) exists. */
+export type RoundMode = 'quiz' | 'find_time' | 'fixed';
+export type RepeatRule = 'weekly' | 'every_2_weeks' | 'monthly';
+export type QuizValue = 'yes' | 'maybe' | 'no';
+export type AvailabilityStatus = 'free' | 'busy';
+export type AvailabilitySource = 'manual' | 'calendar';
+
+/** Named refusals raised by the round RPCs (PostgREST `message`). `current_version` arrives in `details`. */
+export type RoundErrorCode =
+  | 'v2_rounds_disabled' | 'client_key_required' | 'client_key_reused' | 'not_a_member' | 'group_archived'
+  | 'active_round_exists' | 'invalid_mode' | 'mode_not_supported' | 'invalid_title' | 'invalid_description'
+  | 'invalid_activities' | 'experience_not_found' | 'invalid_date_range' | 'invalid_time_zone' | 'invalid_duration'
+  | 'invalid_day_hours' | 'invalid_deadline' | 'invalid_repeat_rule'
+  | 'round_not_found' | 'not_collecting' | 'collection_closed' | 'stale_answer'
+  | 'invalid_answers' | 'activity_not_in_round' | 'quiz_incomplete'
+  | 'invalid_changes' | 'too_many_changes' | 'slot_not_in_round' | 'invalid_source' | 'calendar_share_off'
+  | 'invalid_window';
+
+export const ROUND_LIMITS = {
+  maxDays: 14,
+  maxActivities: 10,
+  maxQuizAnswers: 50,
+  maxAvailabilityChanges: 400,
+  minDurationMin: 60,
+  maxDurationMin: 720,
+  defaultDurationMin: 240,
+  defaultDayStartHour: 10,
+  defaultDayEndHour: 22,
+} as const;
+
+/** rpc('start_round'). Same key and same request returns the original round; same key, different request fails. */
+export type StartRoundArgs = {
+  client_key: Id;
+  group_id: Id;
+  mode: RoundMode;
+  title: string;
+  description: string | null;
+  experience_ids: Id[];
+  start_date: LocalDate;
+  end_date: LocalDate;
+  duration_min: number;
+  time_zone: string;
+  collect_by: Instant;
+  vote_by: Instant;
+  repeat_rule: RepeatRule | null;
+  /** Hours of each local day that get cells, [start, end). Default 10 and 22, the 10 AM to 10 PM grid. */
+  day_start_hour?: number;
+  day_end_hour?: number;
+};
+export type StartRoundResult = { round_id: Id; stage: Stage; version: number; contract_version: number };
+
+/** rpc('put_round_quiz'). value null clears that answer. complete needs every activity answered. */
+export type PutRoundQuizArgs = {
+  round_id: Id;
+  answers: { experience_id: Id; value: QuizValue | null }[];
+  complete: boolean;
+  expected_answer_version: number;
+};
+/** completed and eligible are group totals; submitted says whether the caller has finished. */
+export type PutRoundQuizResult = { answer_version: number; completed: number; eligible: number; submitted: boolean };
+
+/** rpc('put_round_availability'). All or nothing. status null clears; a calendar change never overwrites a manual one. */
+export type PutRoundAvailabilityArgs = {
+  round_id: Id;
+  changes: { slot_id: Id; status: AvailabilityStatus | null; source: AvailabilitySource }[];
+  expected_answer_version: number;
+  /** Resending the same mutation_id after a lost reply returns the current versions without applying anything. */
+  mutation_id: Id;
+};
+export type PutRoundAvailabilityResult = { answer_version: number; updated: number; overlap_version: number };
+
+/** rpc('get_round_overlap'). A preview window counts a grid range without committing it. */
+export type GetRoundOverlapArgs = { round_id: Id; preview_start?: Instant | null; preview_end?: Instant | null };
+export type GetRoundOverlapResult = OverlapView;
+
+/** Table rows readable through PostgREST (RLS decides). Private answers are visible to their owner only. */
+export type PlanningRoundRow = {
+  id: Id; group_id: Id; organizer_id: Id; contract_version: number; mode: RoundMode; title: string; description: string | null;
+  start_date: LocalDate; end_date: LocalDate; time_zone: string; duration_min: number; day_start_hour: number; day_end_hour: number;
+  collect_by: Instant; vote_by: Instant; repeat_rule: RepeatRule | null; stage: Stage; version: number; overlap_version: number;
+  selected_start_at: Instant | null; selected_end_at: Instant | null; pick_id: Id | null; plan_id: Id | null; created_at: Instant;
+};
+export type RoundSlotRow = { id: Id; round_id: Id; start_at: Instant; end_at: Instant };
