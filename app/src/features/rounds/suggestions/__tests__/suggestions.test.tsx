@@ -23,18 +23,26 @@ jest.mock('../../../../lib/supabase', () => ({ supabase: {
 } }));
 let mockKey = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `key-${++mockKey}` }));
+let mockPermission = 'denied';
+const mockRequest = jest.fn();
+jest.mock('expo-location', () => ({
+  getForegroundPermissionsAsync: async () => ({ status: mockPermission }),
+  requestForegroundPermissionsAsync: (...args: unknown[]) => mockRequest(...args),
+  getLastKnownPositionAsync: async () => ({ coords: { latitude: 30.2672, longitude: -97.7431 } }),
+  getCurrentPositionAsync: async () => ({ coords: { latitude: 30.2672, longitude: -97.7431 } }),
+}));
 
 const ORGANIZER = 'user-ana';
 const ROUND = { id: 'round-1', title: 'Saturday hangout', group_id: 'group-1', organizer_id: ORGANIZER, time_zone: 'America/Chicago',
   stage: 'shortlisting', version: 4, selected_window_id: 'window-1', selected_start_at: '2026-11-14T20:00:00Z', selected_end_at: '2026-11-15T00:00:00Z' };
 const WINDOW = { window_id: 'window-1', start_at: '2026-11-14T20:00:00Z', end_at: '2026-11-15T00:00:00Z' };
 const item = (id: string, name: string, extra: Partial<RoundSuggestion> = {}): RoundSuggestion => ({
-  experience_id: id, name, category: 'Comedy', area: 'North Austin', image_url: null, price_kind: 'exact', price_min: 18, price_max: null,
+  experience_id: id, name, category: 'Comedy', kind: 'event', area: 'North Austin', lat: 30.3, lng: -97.74, match_pct: null, image_url: null, price_kind: 'exact', price_min: 18, price_max: null,
   timing_kind: 'fixed', duration_min: 120, session: { start_at: '2026-11-14T21:00:00Z', end_at: '2026-11-14T23:00:00Z' },
   in_round: true, selected: false, ...extra });
 const COMEDY = item('exp-comedy', 'Cap City Comedy');
-const MARKET = item('exp-market', 'Farmers market + picnic', { category: 'Outdoors', price_kind: 'estimated', price_min: 0, price_max: 10,
-  timing_kind: 'flexible', session: null });
+const MARKET = item('exp-market', 'Farmers market + picnic', { category: 'Outdoors', kind: 'place', price_kind: 'estimated',
+  price_min: 0, price_max: 10, timing_kind: 'flexible', session: null });
 
 let listItems: RoundSuggestion[];
 let shortlist: string[];
@@ -53,6 +61,8 @@ function serve(overrides: Partial<Record<string, (args: Record<string, unknown>)
 }
 
 const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+const tap = async (name: string) => { await act(async () => { fireEvent.press(screen.getByRole('checkbox', { name })); }); await flush(); await flush(); };
+const filtersSent = () => mockRpc.mock.calls.filter(([fn]) => fn === 'list_round_suggestions').at(-1)?.[1].filters;
 const press = async (name: string | RegExp) => { await act(async () => { fireEvent.press(screen.getByRole('button', { name })); }); await flush(); await flush(); await flush(); };
 const handlers = () => ({ onBack: jest.fn(), onOpenExperience: jest.fn(), onChangeTime: jest.fn(), onVoteOpened: jest.fn() });
 
@@ -66,7 +76,7 @@ async function show(viewerId = ORGANIZER, h = handlers()) {
 }
 
 beforeEach(() => {
-  mockRpc.mockReset(); mockKey = 0; mockFailing.clear();
+  mockRpc.mockReset(); mockRequest.mockReset(); mockKey = 0; mockFailing.clear(); mockPermission = 'denied';
   shortlist = ['exp-comedy'];
   listItems = [{ ...COMEDY, selected: true }, MARKET];
   mockTables.planning_rounds = ROUND;
@@ -84,6 +94,38 @@ describe('3.5 Group suggestions', () => {
     expect(screen.getByText('Free–$10 · North Austin · Outdoors')).toBeTruthy();
     expect(screen.queryByText(/match/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Start vote · 1 option' })).toBeDisabled();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  test('a match chip shows only when the server has a percentage; a Community experience says Premium', async () => {
+    listItems = [{ ...COMEDY, match_pct: 94 }, { ...MARKET, kind: 'experience', area: null }];
+    await show();
+    expect(screen.getByText('94% match')).toBeTruthy();
+    expect(screen.getAllByText(/% match/)).toHaveLength(1);
+    expect(screen.getByText('Premium')).toBeTruthy();
+    expect(screen.getByText('Free–$10 · Austin · Outdoors')).toBeTruthy();
+  });
+
+  test('with location already allowed, cards show miles from the device instead of the area', async () => {
+    mockPermission = 'granted';
+    listItems = [COMEDY, { ...MARKET, lat: null, lng: null }];
+    await show();
+    expect(screen.getByText('$18 · 2.3 mi · Comedy')).toBeTruthy();
+    expect(screen.getByText('Free–$10 · North Austin · Outdoors')).toBeTruthy();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  test('kind and price chips combine, and All clears both', async () => {
+    await show();
+    expect(filtersSent()).toEqual({});
+    await tap('Events');
+    expect(filtersSent()).toEqual({ kind: 'event' });
+    await tap('Free');
+    expect(filtersSent()).toEqual({ kind: 'event', price: 'free' });
+    await tap('Experiences');
+    expect(filtersSent()).toEqual({ kind: 'experience', price: 'free' });
+    await tap('All');
+    expect(filtersSent()).toEqual({});
   });
 
   test('a card opens the experience; Add to vote is its own control', async () => {

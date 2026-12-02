@@ -27,6 +27,7 @@ const ACTIONS = {
   quiz: 'Take the activity quiz',
   availability: 'Add your availability',
   'best-times': 'See best times',
+  suggestions: 'See suggestions',
   overview: 'Open plan',
 } as const;
 

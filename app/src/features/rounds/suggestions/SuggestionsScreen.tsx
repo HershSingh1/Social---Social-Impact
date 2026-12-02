@@ -1,7 +1,9 @@
 // Figma: 4223:5632 3.5 Group Suggestions · 4230:7050 Suggestions added to vote · 4230:7156 Suggestions alternate time
 // Listings that fit the round's committed window, best first. A card opens the shared experience detail; Add to vote is
 // a separate 28 pt control with a 44 pt target. Only the organizer changes the shortlist and starts the vote.
-import Feather from '@expo/vector-icons/Feather';
+// Chips: All · Events · Places · Experiences · Free · Under $25 · Under $50 (kind and price combine). A card shows
+// "NN% match" when the server has one, and miles from the device only when location is already allowed.
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,8 +14,11 @@ import { RoundCommandError } from '../availability/api';
 import { windowLabel } from '../availability/grid';
 import { RoundFrame } from '../availability/RoundFrame';
 import type { Id, RoundSuggestion } from '../contract';
+import { placeText, usePosition } from '../place';
+import type { Point } from '../../discovery/catalog';
 import {
-  filtersFor, openVote, PRICE_CHIPS, setShortlist, suggestionErrorMessage, useSuggestionRound, useSuggestions, type PriceFilter,
+  ALL_FILTERS, filtersFor, KIND_CHIPS, openVote, PRICE_CHIPS, setShortlist, suggestionErrorMessage, useSuggestionRound,
+  useSuggestions, type ChipFilters,
 } from './api';
 
 type Props = {
@@ -30,9 +35,10 @@ export function priceText(item: Pick<RoundSuggestion, 'price_kind' | 'price_min'
 }
 
 export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience, onChangeTime, onVoteOpened }: Props) {
-  const [price, setPrice] = useState<PriceFilter>('any');
+  const [chips, setChips] = useState<ChipFilters>(ALL_FILTERS);
   const round = useSuggestionRound(viewerId, roundId);
-  const list = useSuggestions(viewerId, roundId, round.data?.selected_window_id ?? null, filtersFor(price));
+  const list = useSuggestions(viewerId, roundId, round.data?.selected_window_id ?? null, filtersFor(chips));
+  const position = usePosition();
   // The shortlist as the server last returned it, or a local guess while a change is on its way. null: use the read.
   const [shortlist, setLocalShortlist] = useState<Id[] | null>(null);
   const version = useRef<number | null>(null);
@@ -108,7 +114,7 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
   } else {
     body = <>
       {list.isRefetchError && <RefreshNotice onRetry={async () => { await list.refetch(); }} />}
-      {items.map(item => <SuggestionCard key={item.experience_id} item={item} zone={zone} windowStart={window?.start_at}
+      {items.map(item => <SuggestionCard key={item.experience_id} item={item} zone={zone} windowStart={window?.start_at} position={position}
         added={chosen.includes(item.experience_id)} canEdit={isOrganizer} busy={pending === item.experience_id}
         locked={pending !== null} onOpen={() => onOpenExperience(item.experience_id)} onToggle={() => toggle(item)} />)}
       {list.hasNextPage && <Button label="Show more" variant="secondary" size="small" revised loading={list.isFetchingNextPage}
@@ -124,7 +130,7 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
   return <RoundFrame title="Suggestions" subtitle={subtitle} onBack={onBack} footer={footer}>
     <Card style={styles.banner}>
       <View style={styles.bannerTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Feather name="star" size={size.mapIcon} color={color.text} />
+        <MaterialCommunityIcons name="star-four-points" size={size.mapIcon} color={color.text} />
       </View>
       <View style={styles.bannerText}>
         <Text style={type.subhead}>Matched to your whole group</Text>
@@ -132,24 +138,29 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
       </View>
     </Card>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      {PRICE_CHIPS.map(chip => <Chip key={chip.value} label={chip.label} selected={price === chip.value}
-        onPress={() => setPrice(chip.value)} />)}
+      <Chip label="All" selected={chips.kind === 'all' && chips.price === 'any'} onPress={() => setChips(ALL_FILTERS)} />
+      {KIND_CHIPS.map(chip => <Chip key={chip.value} label={chip.label} selected={chips.kind === chip.value}
+        onPress={() => setChips(c => ({ ...c, kind: c.kind === chip.value ? 'all' : chip.value }))} />)}
+      {PRICE_CHIPS.map(chip => <Chip key={chip.value} label={chip.label} selected={chips.price === chip.value}
+        onPress={() => setChips(c => ({ ...c, price: c.price === chip.value ? 'any' : chip.value }))} />)}
     </ScrollView>
     {notice && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
     {body}
   </RoundFrame>;
 }
 
-function SuggestionCard({ item, zone, windowStart, added, canEdit, busy, locked, onOpen, onToggle }: {
-  item: RoundSuggestion; zone: string; windowStart?: string; added: boolean; canEdit: boolean; busy: boolean; locked: boolean;
+function SuggestionCard({ item, zone, windowStart, position, added, canEdit, busy, locked, onOpen, onToggle }: {
+  item: RoundSuggestion; zone: string; windowStart?: string; position: Point | null; added: boolean; canEdit: boolean; busy: boolean; locked: boolean;
   onOpen: () => void; onToggle: () => void | Promise<void>;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const start = item.session?.start_at ?? windowStart;
   const when = start ? formatCardDateLine(start, { timeZone: zone }) : null;
-  const meta = joinMeta([priceText(item), item.area, item.category]);
+  const meta = joinMeta([priceText(item), placeText(item, position), item.category]);
+  const match = item.match_pct === null ? null : `${item.match_pct}% match`;
+  const premium = item.kind === 'experience';
   return <Card variant="dense" style={styles.card}>
-    <Pressable accessibilityRole="button" accessibilityLabel={joinMeta([item.name, when, meta])}
+    <Pressable accessibilityRole="button" accessibilityLabel={joinMeta([item.name, when, meta, match, premium && 'Premium'])}
       accessibilityHint="Opens the activity details" onPress={onOpen} style={styles.cardTap}>
       {item.image_url && !imageFailed
         ? <Image source={{ uri: item.image_url }} style={styles.image} resizeMode="cover" accessible={false}
@@ -162,6 +173,10 @@ function SuggestionCard({ item, zone, windowStart, added, canEdit, busy, locked,
       </View>
     </Pressable>
     <View style={styles.cardActions}>
+      <View style={styles.tags}>
+        {match && <Tag label={match} variant="outline" />}
+        {premium && <Tag label="Premium" variant="outline" />}
+      </View>
       {canEdit
         ? <Button size="compact" variant={added ? 'primary' : 'secondary'} label={added ? 'Added to vote' : 'Add to vote'}
           accessibilityLabel={added ? `Added to vote: ${item.name}. Tap to remove` : `Add ${item.name} to vote`}
@@ -184,6 +199,7 @@ const styles = StyleSheet.create({
   image: { width: '100%', height: size.skeletonThumb + space.sm, borderRadius: radius.md, backgroundColor: color.muted },
   placeholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.orangeSoft },
   cardText: { gap: space.xxs },
-  cardActions: { flexDirection: 'row', justifyContent: 'flex-end' },
+  tags: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  cardActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   waiting: { ...type.callout, color: color.textSecondary, textAlign: 'center', paddingVertical: space.sm },
 });

@@ -20,13 +20,20 @@ export const suggestionKeys = {
     ['rounds', viewerId, roundId, 'suggestions', windowId, filters] as const,
 };
 
-/** One price filter chip. The server takes the discovery filters; the chips are the price buckets it supports. */
+/** The chip row: All, then the kinds (decision PL1), then the price buckets the server takes. Kind and price combine. */
+export type KindFilter = NonNullable<SuggestionFilters['kind']>;
 export type PriceFilter = NonNullable<SuggestionFilters['price']>;
-export const PRICE_CHIPS: { value: PriceFilter; label: string }[] = [
-  { value: 'any', label: 'All' }, { value: 'free', label: 'Free' }, { value: 'under25', label: 'Under $25' },
-  { value: 'under50', label: 'Under $50' },
+export type ChipFilters = { kind: KindFilter; price: PriceFilter };
+export const ALL_FILTERS: ChipFilters = { kind: 'all', price: 'any' };
+export const KIND_CHIPS: { value: Exclude<KindFilter, 'all'>; label: string }[] = [
+  { value: 'event', label: 'Events' }, { value: 'place', label: 'Places' }, { value: 'experience', label: 'Experiences' },
 ];
-export const filtersFor = (price: PriceFilter): SuggestionFilters => (price === 'any' ? {} : { price });
+export const PRICE_CHIPS: { value: Exclude<PriceFilter, 'any'>; label: string }[] = [
+  { value: 'free', label: 'Free' }, { value: 'under25', label: 'Under $25' }, { value: 'under50', label: 'Under $50' },
+];
+export const filtersFor = ({ kind, price }: ChipFilters): SuggestionFilters => ({
+  ...(kind === 'all' ? {} : { kind }), ...(price === 'any' ? {} : { price }),
+});
 
 const PAGE = 20;
 
