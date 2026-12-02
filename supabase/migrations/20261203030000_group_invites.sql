@@ -1,4 +1,4 @@
--- TEC-173 (A4 backend 1 of 2): group invites. One row says "this person was invited to this group". The lobby's
+-- TEC-173 (A4 backend 1 of 3): group invites. One row says "this person was invited to this group". The lobby's
 -- "Not joined yet" list reads it and Remind (next migration) acts on it. It holds ids, a status and times only:
 -- no contact details, names or codes (rule 8), and nothing is read from a phone's contact list.
 -- group_invites is named in the Figo handoff's data-model table; the spec's own table list does not have it, so the
@@ -24,6 +24,8 @@ create table public.group_invites (
 -- can be invited again later.
 create unique index group_invites_one_pending on public.group_invites(group_id, recipient_id) where status = 'pending';
 create index group_invites_pending_recipient on public.group_invites(recipient_id) where status = 'pending';
+-- Invite history of one person in one group: the re-invite cooldown and the 24-hour reminder limit read it.
+create index group_invites_group_recipient on public.group_invites(group_id, recipient_id);
 
 alter table public.group_invites enable row level security;
 revoke all on table public.group_invites from public, anon, authenticated;
@@ -34,15 +36,23 @@ create policy read_group_invites on public.group_invites for select to authentic
 
 -- Invites a person to a group. Any current member may invite; the recipient must be someone the caller may already
 -- see (get_profile_cards: shares a group or a sent plan with them), so a stray id learns nothing and nobody can be
--- invited by guessing ids. They must not already be in the group or removed from it. A second tap, a retry with the
--- same client_key, or an invite for someone already pending returns the existing pending invite and creates nothing.
--- The same key for a different person or group is refused. The invitee gets an Activity item (rule 8: ids only).
+-- invited by guessing ids. A retry with the same client_key returns that invite and creates nothing; the same key
+-- for a different person or group is refused. Results:
+--   {invite_id, status}            a new pending invite (or the caller's own key replayed)
+--   {status: 'already_pending'}    someone already has a pending invite for this person. invite_id is included only
+--                                  when the caller may manage it (they sent it, or they own the group).
+-- Errors: already_member (a current member: every member can see the roster), recipient_blocked (group owner only;
+-- anyone else gets recipient_not_found, so a member cannot probe who the owner blocked), and invite_cooldown: a
+-- person whose earlier invite to this group was revoked or declined in the last 24 hours cannot be invited again
+-- yet, so revoke + re-invite cannot be used to re-notify or reset the reminder limit. The invitee gets an Activity
+-- item per new invite (rule 8: ids only); the cooldown bounds how many.
 create function public.invite_to_group(group_id uuid, recipient_id uuid, client_key uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := public.require_profile();
   inv public.group_invites;
   m public.group_members;
+  is_owner boolean;
 begin
   if invite_to_group.client_key is null or invite_to_group.recipient_id is null then
     raise exception 'invalid_request' using errcode = '22023';
@@ -66,14 +76,27 @@ begin
   if not exists (select 1 from public.get_profile_cards(array[invite_to_group.recipient_id]) c where c.display_name is not null) then
     raise exception 'recipient_not_found' using errcode = 'P0001';
   end if;
+  is_owner := exists (select 1 from public.groups g where g.id = invite_to_group.group_id and g.owner_id = uid);
   select * into m from public.group_members gm
     where gm.group_id = invite_to_group.group_id and gm.user_id = invite_to_group.recipient_id;
-  if found and m.blocked then raise exception 'recipient_blocked' using errcode = 'P0001'; end if;
+  if found and m.blocked then
+    raise exception using message = case when is_owner then 'recipient_blocked' else 'recipient_not_found' end, errcode = 'P0001';
+  end if;
   if found and m.removed_at is null then raise exception 'already_member' using errcode = 'P0001'; end if;
 
   select * into inv from public.group_invites i
     where i.group_id = invite_to_group.group_id and i.recipient_id = invite_to_group.recipient_id and i.status = 'pending';
-  if found then return jsonb_build_object('invite_id', inv.id, 'status', inv.status); end if;
+  if found then
+    return jsonb_build_object('status', 'already_pending')
+      || case when inv.inviter_id = uid or is_owner then jsonb_build_object('invite_id', inv.id) else '{}'::jsonb end;
+  end if;
+
+  -- Any inviter's earlier invite counts, so the limit follows the person, not one invite row.
+  if exists (select 1 from public.group_invites i
+      where i.group_id = invite_to_group.group_id and i.recipient_id = invite_to_group.recipient_id
+        and i.status in ('revoked', 'declined') and i.responded_at > now() - interval '24 hours') then
+    raise exception 'invite_cooldown' using errcode = 'P0001';
+  end if;
 
   -- Bounds how many people one group can have waiting at once (the group holds at most 30 members).
   if (select count(*) from public.group_invites i where i.group_id = invite_to_group.group_id and i.status = 'pending') >= 50 then
@@ -90,8 +113,9 @@ end $$;
 revoke all on function public.invite_to_group(uuid, uuid, uuid) from public, anon;
 grant execute on function public.invite_to_group(uuid, uuid, uuid) to authenticated;
 
--- The inviter or the group's owner takes a pending invite back. Only a pending invite can be revoked, and
--- doing it twice changes nothing.
+-- The group's owner, or the inviter while they are still a current member in good standing, takes a pending invite
+-- back. Someone who left, was removed or was blocked can no longer manage what they sent. Only a pending invite
+-- can be revoked, and doing it twice changes nothing.
 create function public.revoke_group_invite(invite_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -99,7 +123,7 @@ declare
   inv public.group_invites;
 begin
   select * into inv from public.group_invites i where i.id = revoke_group_invite.invite_id for update;
-  if not found or not (inv.inviter_id = uid or exists (
+  if not found or not ((inv.inviter_id = uid and private.is_group_member(inv.group_id)) or exists (
       select 1 from public.groups g where g.id = inv.group_id and g.owner_id = uid)) then
     raise exception 'invite_not_found' using errcode = 'P0001';
   end if;
@@ -153,7 +177,9 @@ create function public.list_group_invites(group_id uuid) returns table (
   last_reminded_at timestamptz, can_remind boolean
 )
 language sql stable security definer set search_path = '' as $$
-  select i.id, i.recipient_id, p.display_name, p.avatar_path, i.created_at, i.last_reminded_at,
+  select i.id, i.recipient_id, p.display_name, p.avatar_path, i.created_at,
+    -- The latest reminder to this person in this group, from any of their invites: that is what the 24-hour limit reads.
+    (select max(o.last_reminded_at) from public.group_invites o where o.group_id = i.group_id and o.recipient_id = i.recipient_id),
     (i.inviter_id = (select auth.uid()) or g.owner_id = (select auth.uid()))
   from public.group_invites i
   join public.groups g on g.id = i.group_id and g.archived_at is null

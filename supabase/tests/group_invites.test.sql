@@ -3,11 +3,14 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 select no_plan();
 create function pg_temp.id(text) returns uuid language sql immutable as 'select md5($1)::uuid';
+-- Moves a person's answered invites back in time, standing in for 25 hours passing. Runs as the table owner.
+create function pg_temp.age_answered(who text) returns void language sql security definer as $$
+  update public.group_invites set responded_at = now() - interval '25 hours' where recipient_id = pg_temp.id(who) and status <> 'pending' $$;
 create function pg_temp.as_user(u text, anon boolean default false) returns void language sql as $$
   select set_config('request.jwt.claim.sub', pg_temp.id(u)::text, true),
          set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.id(u), 'is_anonymous', anon)::text, true) $$;
 
-insert into auth.users (id) select pg_temp.id(n) from unnest(array['owner','member','outsider','sam','priya','alex','lee','blocked','stranger','boss2']) n;
+insert into auth.users (id) select pg_temp.id(n) from unnest(array['owner','member','outsider','sam','priya','alex','lee','blocked','stranger','boss2','rowan','rita']) n;
 update profiles set display_name = initcap(replace(id::text, '-', '')) ;
 update profiles set display_name = n.name from (values (pg_temp.id('sam'), 'Sam Patel'), (pg_temp.id('priya'), 'Priya Nair')) n(id, name)
   where profiles.id = n.id;
@@ -21,7 +24,7 @@ insert into join_codes (code, group_id, expires_at) values ('AAA234', pg_temp.id
 -- boss2 owns it, owner and member of g are also in it, and it will hold invites of its own for cross-group checks.
 insert into groups (id, name, owner_id, client_key) values (pg_temp.id('h'), 'Sunday Crew', pg_temp.id('boss2'), pg_temp.id('h-key'));
 insert into group_members (group_id, user_id, role) select pg_temp.id('h'), pg_temp.id(n), case when n = 'boss2' then 'owner' else 'member' end
-  from unnest(array['boss2','owner','sam','priya','alex','lee','member']) n;
+  from unnest(array['boss2','owner','sam','priya','alex','lee','member','rowan','rita']) n;
 
 select has_function('public', 'invite_to_group', array['uuid', 'uuid', 'uuid'], 'invite_to_group exists');
 select has_function('public', 'remind_recipients', array['uuid', 'text', 'uuid[]', 'boolean', 'uuid'], 'remind_recipients exists');
@@ -36,7 +39,8 @@ set local role authenticated;
 select pg_temp.as_user('owner');
 select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('sam'), pg_temp.id('k-sam'))$$, 'Owner invites Sam');
 select is((select public.invite_to_group(pg_temp.id('g'), pg_temp.id('sam'), pg_temp.id('k-sam')) ->> 'status'), 'pending', 'Retry with the same key returns the same invite');
-select is((select public.invite_to_group(pg_temp.id('g'), pg_temp.id('sam'), pg_temp.id('k-sam-2')) ->> 'status'), 'pending', 'A second key for a pending person returns the pending invite');
+select is((select public.invite_to_group(pg_temp.id('g'), pg_temp.id('sam'), pg_temp.id('k-sam-2')) ->> 'status'), 'already_pending', 'A second key for a pending person says already_pending');
+select is((select public.invite_to_group(pg_temp.id('g'), pg_temp.id('sam'), pg_temp.id('k-sam-2')) ->> 'invite_id')::uuid, (select id from public.group_invites where recipient_id = pg_temp.id('sam')), 'The group owner gets the invite id back');
 select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('priya'), pg_temp.id('k-priya'))$$, 'Owner invites Priya');
 select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('alex'), pg_temp.id('k-alex'))$$, 'Owner invites Alex');
 select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('lee'), pg_temp.id('k-lee'))$$, 'Owner invites Lee');
@@ -62,8 +66,13 @@ select is((select array_agg(display_name order by display_name) filter (where di
 select is((select count(*) from public.list_group_invites(pg_temp.id('g')) where can_remind), 0::bigint, 'A member did not send these, so cannot remind them');
 select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('sam')], false, pg_temp.id('r0'))),
   '{"sent_count": 0, "skipped_count": 1}'::jsonb, 'A member cannot remind an invite they did not send: skipped');
+select is((select public.invite_to_group(pg_temp.id('g'), pg_temp.id('sam'), pg_temp.id('k-sam-m')) ->> 'status'), 'already_pending', 'A member inviting someone the owner already invited is told it is pending');
+select is((select public.invite_to_group(pg_temp.id('g'), pg_temp.id('sam'), pg_temp.id('k-sam-m')) ? 'invite_id'), false, 'and is not handed an invite id they cannot manage');
+select throws_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('blocked'), pg_temp.id('k-blk-m'))$$, 'P0001', 'recipient_not_found', 'A member cannot tell who the owner blocked: same answer as an unknown person');
+select throws_ok($$select public.revoke_group_invite((select id from public.group_invites where recipient_id = pg_temp.id('sam')))$$, 'P0001', 'invite_not_found', 'A member cannot revoke an invite the owner sent');
 reset role;
 select is((select last_reminded_at from group_invites where recipient_id = pg_temp.id('sam')), null, 'Nothing was recorded for that skipped reminder');
+select is((select count(*) from private.remind_requests where client_key = pg_temp.id('r0')), 0::bigint, 'A call that managed nobody is not stored');
 
 -- Remind one
 set local role authenticated;
@@ -82,6 +91,8 @@ select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', arra
   '{"sent_count": 0, "skipped_count": 1}'::jsonb, 'A new tap within 24 hours is rate limited and skipped');
 reset role;
 select is((select remind_count from group_invites where recipient_id = pg_temp.id('sam')), 1, 'Neither the retry nor the new tap reminded Sam again');
+select is((select count(*) from private.remind_requests where client_key = pg_temp.id('r1')), 1::bigint, 'The call that reminded Sam is stored for replay');
+select is((select count(*) from private.remind_requests where client_key = pg_temp.id('r2')), 0::bigint, 'The rate-limited call is not stored');
 
 -- Answered invites cannot be reminded
 set local role authenticated;
@@ -111,7 +122,12 @@ select is((select count(*) from group_invites where recipient_id in (pg_temp.id(
 -- Declined people can be invited again
 set local role authenticated;
 select pg_temp.as_user('owner');
-select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('priya'), pg_temp.id('k-priya-2'))$$, 'A declined person can be invited again');
+select throws_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('priya'), pg_temp.id('k-priya-2'))$$, 'P0001', 'invite_cooldown', 'Someone who just declined cannot be invited again straight away');
+reset role;
+select pg_temp.age_answered('priya');
+set local role authenticated;
+select pg_temp.as_user('owner');
+select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('priya'), pg_temp.id('k-priya-2'))$$, 'A declined person can be invited again after a day');
 select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', null, true, pg_temp.id('r4'))),
   '{"sent_count": 1, "skipped_count": 1}'::jsonb, 'Remind all returns the actual count: Priya reminded, Sam rate limited');
 select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', null, true, pg_temp.id('r4'))),
@@ -146,7 +162,12 @@ reset role;
 -- Member invites Alex-like person 'lee' in g; member then loses membership.
 set local role authenticated;
 select pg_temp.as_user('member');
-select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('lee'), pg_temp.id('k-lee-m'))$$, 'A member invites Lee');
+select throws_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('lee'), pg_temp.id('k-lee-m'))$$, 'P0001', 'invite_cooldown', 'A different member cannot re-invite someone the owner just revoked');
+reset role;
+select pg_temp.age_answered('lee');
+set local role authenticated;
+select pg_temp.as_user('member');
+select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('lee'), pg_temp.id('k-lee-m'))$$, 'A member invites Lee a day after the revoke');
 select is((select count(*) from public.list_group_invites(pg_temp.id('g')) where can_remind), 1::bigint, 'The member can remind only the invite they sent');
 select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('lee')], false, pg_temp.id('r10'))),
   '{"sent_count": 1, "skipped_count": 0}'::jsonb, 'An inviting member can remind their own invite');
@@ -168,6 +189,53 @@ select is((select count(*) from public.list_group_invites(pg_temp.id('g'))), 0::
 reset role;
 select is((select remind_count from group_invites where group_id = pg_temp.id('g') and recipient_id = pg_temp.id('lee') and status = 'pending'), 1, 'Lee was reminded exactly once');
 
+-- Invite, remind and revoke in a loop (F1). Rowan: the loop is repeated five times, with a day passing between
+-- rounds so the invite cooldown does not stop it; the 24-hour reminder limit must still hold across the invites.
+set local role authenticated;
+select pg_temp.as_user('owner');
+do $$ declare i int; begin
+  for i in 1..5 loop
+    perform public.invite_to_group(pg_temp.id('g'), pg_temp.id('rowan'), gen_random_uuid());
+    perform public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('rowan')], false, gen_random_uuid());
+    perform public.revoke_group_invite((select id from public.group_invites where recipient_id = pg_temp.id('rowan') and status = 'pending'));
+    perform pg_temp.age_answered('rowan');
+  end loop;
+end $$;
+reset role;
+select is((select count(*) from group_invites where recipient_id = pg_temp.id('rowan')), 5::bigint, 'Five invites for Rowan, one per round');
+select is((select coalesce(sum(remind_count), 0) from group_invites where recipient_id = pg_temp.id('rowan')), 1::bigint, 'Five rounds of invite, remind, revoke reminded Rowan once');
+select is((select count(*) from activity_items where kind = 'group_invite_reminder' and recipient_id = pg_temp.id('rowan')), 1::bigint, 'Rowan has one reminder item');
+-- A different member inviting and reminding the same person within the day is held to the same limit
+set local role authenticated;
+select pg_temp.as_user('member');
+select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('rowan'), pg_temp.id('k-rowan-m'))$$, 'Another member invites Rowan a day after the last revoke');
+select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('rowan')], false, pg_temp.id('r20'))),
+  '{"sent_count": 0, "skipped_count": 1}'::jsonb, 'and cannot remind Rowan: someone else reminded them today');
+select is((select last_reminded_at is not null from public.list_group_invites(pg_temp.id('g')) where recipient_id = pg_temp.id('rowan')), true, 'The lobby shows the reminder from the earlier invite');
+reset role;
+select is((select count(*) from private.remind_requests where client_key = pg_temp.id('r20')), 0::bigint, 'The limited call was not stored');
+
+-- Without the days passing: Rita is invited once, and the rapid loop gets the cooldown error instead of new invites and items
+set local role authenticated;
+select pg_temp.as_user('owner');
+do $$ declare i int; n int := 0; begin
+  for i in 1..5 loop
+    begin
+      perform public.invite_to_group(pg_temp.id('g'), pg_temp.id('rita'), gen_random_uuid());
+      perform public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('rita')], false, gen_random_uuid());
+      perform public.revoke_group_invite((select id from public.group_invites where recipient_id = pg_temp.id('rita') and status = 'pending'));
+    exception when others then
+      if sqlerrm = 'invite_cooldown' then n := n + 1; else raise; end if;
+    end;
+  end loop;
+  perform set_config('test.cooldown_hits', n::text, true);
+end $$;
+reset role;
+select is(current_setting('test.cooldown_hits')::int, 4, 'Rapid re-invites after a revoke are refused with invite_cooldown');
+select is((select count(*) from group_invites where recipient_id = pg_temp.id('rita')), 1::bigint, 'Rita has one invite row');
+select is((select count(*) from activity_items where recipient_id = pg_temp.id('rita') and kind = 'group_invite'), 1::bigint, 'and one invite item: re-invite spam makes no new Activity items');
+select is((select count(*) from activity_items where recipient_id = pg_temp.id('rita') and kind = 'group_invite_reminder'), 1::bigint, 'and one reminder item');
+
 -- Removed member: the invite stays pending, but its inviter can no longer manage it
 update group_members set removed_at = now() where group_id = pg_temp.id('g') and user_id = pg_temp.id('member');
 set local role authenticated;
@@ -175,13 +243,19 @@ select pg_temp.as_user('member');
 select throws_ok($$select public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('lee')], false, pg_temp.id('r13'))$$,
   '42501', 'not_member', 'A removed member cannot remind');
 select is((select count(*) from public.list_group_invites(pg_temp.id('g'))), 0::bigint, 'A removed member sees no invites');
+select throws_ok($$select public.revoke_group_invite((select id from public.group_invites where recipient_id = pg_temp.id('lee') and status = 'pending'))$$,
+  'P0001', 'invite_not_found', 'A removed member can no longer revoke what they sent');
 select pg_temp.as_user('owner');
 select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('lee')], false, pg_temp.id('r14'))),
   '{"sent_count": 0, "skipped_count": 1}'::jsonb, 'The owner can manage it, but it was reminded a minute ago: rate limited');
 reset role;
 
 -- The rate limit lifts after 24 hours
-update group_invites set last_reminded_at = now() - interval '25 hours' where recipient_id = pg_temp.id('lee') and status = 'pending';
+update group_invites set last_reminded_at = now() - interval '25 hours' where recipient_id = pg_temp.id('lee') and last_reminded_at is not null;
+-- A stale remembered call from 8 days ago, under the key about to be used again, and another nobody reuses
+insert into private.remind_requests (actor_id, client_key, context_id, request, result, created_at) values
+  (pg_temp.id('owner'), pg_temp.id('r15'), pg_temp.id('g'), '{}', '{"sent_count": 99, "skipped_count": 0}', now() - interval '8 days'),
+  (pg_temp.id('owner'), pg_temp.id('r-old'), pg_temp.id('g'), '{}', '{}', now() - interval '9 days');
 set local role authenticated;
 select pg_temp.as_user('owner');
 select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', array[pg_temp.id('lee')], false, pg_temp.id('r15'))),
@@ -189,6 +263,8 @@ select is((select public.remind_recipients(pg_temp.id('g'), 'group_invite', arra
 select throws_ok($$select public.remind_recipients(pg_temp.id('g'), 'group_invite', '{}', false, pg_temp.id('r16'))$$,
   '22023', 'invalid_recipients', 'An empty list is refused, not answered with zero');
 reset role;
+select is((select count(*) from private.remind_requests where client_key = pg_temp.id('r-old')), 0::bigint, 'Remembered calls older than 7 days are purged by the next call that reminds someone');
+select is((select (result ->> 'sent_count')::int from private.remind_requests where client_key = pg_temp.id('r15')), 1, 'A stale remembered call is not replayed; the key now holds the new answer');
 
 -- Delivery: Activity items are ids only and one per reminder
 select is((select count(*) from activity_items where kind = 'group_invite' and recipient_id = pg_temp.id('lee')), 2::bigint, 'Lee has one item per invite (the owner''s revoked one and the member''s)');
@@ -212,7 +288,12 @@ reset role;
 -- Blocking or removing someone revokes their pending invite; the lobby stops listing them
 set local role authenticated;
 select pg_temp.as_user('owner');
-select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('lee'), pg_temp.id('k-lee-3'))$$, 'Lee is invited again after declining');
+select throws_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('lee'), pg_temp.id('k-lee-3'))$$, 'P0001', 'invite_cooldown', 'Lee cannot be invited again the moment they decline');
+reset role;
+select pg_temp.age_answered('lee');
+set local role authenticated;
+select pg_temp.as_user('owner');
+select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('lee'), pg_temp.id('k-lee-3'))$$, 'Lee is invited again a day after declining');
 reset role;
 insert into group_members (group_id, user_id, role, blocked, removed_at) values (pg_temp.id('g'), pg_temp.id('lee'), 'member', true, now())
   on conflict (group_id, user_id) do update set blocked = true, removed_at = now();
