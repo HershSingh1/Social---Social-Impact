@@ -4,7 +4,7 @@
 - The rules above live in `AGENTS.md` so Codex and other agents read the same ones. Edit them there, not here.
 - Linear is connected through MCP: read the issue (`get_issue`) before starting, and post the verification comment there when done.
 - Figma is connected through MCP: use the frame named in the issue for exact spacing, colors and copy.
-- Text another person will read (PR descriptions, commit messages, Linear comments, docs): draft it, then run `/anthropic-skills:declauding` on the draft before committing, posting or opening the PR.
+- Text another person will read (PR descriptions, commit messages, Linear comments, docs): draft it, then run `/declauding` on the draft before committing, posting or opening the PR. The skill is checked in at `.claude/skills/declauding/`.
 - Code you write or change: run `/unslop-code` on it before committing. The skill is checked in at `.claude/skills/unslop-code/`.
 
 ## Figo engineering context
