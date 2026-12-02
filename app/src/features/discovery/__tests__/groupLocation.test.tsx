@@ -25,7 +25,7 @@ jest.mock('expo-location', () => ({
 
 const ME = 'me';
 const GROUPS = [{ id: 'g1', name: 'Friday Crew' }, { id: 'g2', name: 'Climbers' }];
-const permission = Location.requestForegroundPermissionsAsync as jest.Mock<() => Promise<{ status: string }>>;
+const permission = Location.requestForegroundPermissionsAsync as unknown as jest.Mock<() => Promise<{ status: string }>>;
 
 function client(shares: { groupId: string; expiresAt: string }[] | null = [], groups: unknown = GROUPS) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
