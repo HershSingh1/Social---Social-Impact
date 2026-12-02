@@ -56,7 +56,7 @@ export type RoundErrorCode =
   | 'round_not_found' | 'not_collecting' | 'collection_closed' | 'stale_answer'
   | 'invalid_answers' | 'activity_not_in_round' | 'quiz_incomplete'
   | 'invalid_changes' | 'too_many_changes' | 'slot_not_in_round' | 'invalid_source' | 'calendar_share_off'
-  | 'invalid_window';
+  | 'invalid_window' | 'not_organizer' | 'selection_closed' | 'stale_round';
 
 export const ROUND_LIMITS = {
   maxDays: 14,
@@ -120,6 +120,15 @@ export type PlanningRoundRow = {
   id: Id; group_id: Id; organizer_id: Id; contract_version: number; mode: RoundMode; title: string; description: string | null;
   start_date: LocalDate; end_date: LocalDate; time_zone: string; duration_min: number; day_start_hour: number; day_end_hour: number;
   collect_by: Instant; vote_by: Instant; repeat_rule: RepeatRule | null; stage: Stage; version: number; overlap_version: number;
-  selected_start_at: Instant | null; selected_end_at: Instant | null; pick_id: Id | null; plan_id: Id | null; created_at: Instant;
+  selected_start_at: Instant | null; selected_end_at: Instant | null; selected_window_id: Id | null; pick_id: Id | null; plan_id: Id | null; created_at: Instant;
 };
+/** rpc('select_round_window'). Organizer only, while collecting or shortlisting. The window must be duration_min long
+ * and made of the round's own cells (invalid_window). expected_version is the round `version`; a mismatch fails with
+ * stale_round and the current version in `details`. Re-committing the committed window returns it at any version.
+ * Committing moves the round to shortlisting. Answer changes never move the committed window; they only change its count. */
+export type SelectRoundWindowArgs = { round_id: Id; start_at: Instant; end_at: Instant; expected_version: number };
+/** window_id is stable per interval: committing the same interval again returns the same id. selected is counted now. */
+export type SelectRoundWindowResult = { window_id: Id; round_version: number; selected: OverlapWindow };
+
+export type RoundWindowRow = { id: Id; round_id: Id; start_at: Instant; end_at: Instant; created_by: Id; created_at: Instant };
 export type RoundSlotRow = { id: Id; round_id: Id; start_at: Instant; end_at: Instant };
