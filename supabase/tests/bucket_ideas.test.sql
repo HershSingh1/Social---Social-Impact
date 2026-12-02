@@ -105,6 +105,9 @@ select isnt((select done_at from bucket_ideas where title = 'Kayak'), null, 'Don
 select is((select (public.set_bucket_idea(pg_temp.id('k6'), null, null, null, null, null, null, null,
     (select id from bucket_ideas where title = 'Kayak'), null, true) ->> 'version')::int), 2,
   'Marking done again changes nothing, not even the version');
+select is((select (public.set_bucket_idea(pg_temp.id('k6b'), null, null, null, null, null, null, null,
+    (select id from bucket_ideas where title = 'Kayak'), 1, true) ->> 'version')::int), 2,
+  'Marking done from a list that has not seen it yet succeeds without changing anything');
 select is((public.list_bucket_ideas('group', pg_temp.id('g1')) -> 'items' -> 1 ->> 'title'), 'Kayak', 'A done idea sorts after To do');
 select throws_ok($$select public.set_bucket_idea(pg_temp.id('k7'), null, null, null, null, null, null, null,
     (select id from bucket_ideas where title = 'Pumpkin patch'), 7, true)$$, 'P0001', 'version_conflict', 'A stale version is refused');
@@ -206,6 +209,14 @@ select is((select count(*) from collection_items where collection_id = pg_temp.i
 select is((select count(*) from collections where id = pg_temp.id('c-expired')), 0::bigint, 'An expired collection is not readable');
 select is((select count(*) from collection_items where collection_id = pg_temp.id('c-expired')), 0::bigint, 'An expired collection''s items are not readable');
 select is((select count(*) from collections where id = pg_temp.id('c-future')), 0::bigint, 'A collection that has not started is not readable');
+
+-- Deleting an account detaches the creator from group ideas and removes only their own Mine.
+select pg_temp.as_user('bob');
+select lives_ok($$select public.delete_account()$$, 'A creator can delete their account');
+reset role;
+select is((select count(*) from bucket_ideas where title = 'Bob''s idea' and group_id = pg_temp.id('g1') and created_by is null),
+  1::bigint, 'A group idea outlives its creator');
+select is((select count(*) from bucket_ideas where title = 'Kayak'), 1::bigint, 'Other group ideas are untouched');
 
 select * from finish();
 rollback;

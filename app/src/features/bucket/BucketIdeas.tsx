@@ -81,8 +81,11 @@ function IdeaRow({ idea, groupId, onChanged }: { idea: BucketIdea; groupId: stri
         errorMessage={ideaErrorMessage}
         onPress={async () => {
           if (doneKey.current?.version !== idea.version) doneKey.current = { version: idea.version, key: randomUUID() };
-          await markIdeaDone(idea, doneKey.current.key);
-          await onChanged();
+          try {
+            await markIdeaDone(idea, doneKey.current.key);
+          } finally {
+            await onChanged();  // a stale list refreshes even when the server refused
+          }
         }} />
     </View>}
   </View>;

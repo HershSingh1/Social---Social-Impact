@@ -9,7 +9,8 @@ create table public.bucket_ideas (
   -- Scope: exactly one of owner_id (Mine) or group_id (group list).
   owner_id uuid references public.profiles(id) on delete cascade,
   group_id uuid references public.groups(id) on delete cascade,
-  created_by uuid not null references public.profiles(id) on delete cascade,
+  -- Detach, not delete: a group idea outlives its creator (Mine rows go with their owner via owner_id).
+  created_by uuid references public.profiles(id) on delete set null,
   -- Catalog activity, or null for a free-text idea. The title is always kept (a snapshot for catalog ideas), so
   -- the idea survives its listing being removed.
   experience_id uuid references public.experiences(id) on delete set null,
@@ -23,7 +24,7 @@ create table public.bucket_ideas (
   version integer not null default 1 check (version >= 1),
   created_at timestamptz not null default now(),
   constraint bucket_ideas_one_scope check ((owner_id is not null) <> (group_id is not null)),
-  constraint bucket_ideas_personal_owner check (owner_id is null or owner_id = created_by),
+  constraint bucket_ideas_personal_owner check (owner_id is null or created_by is null or owner_id = created_by),
   constraint bucket_ideas_progress_pair check ((progress_done is null) = (progress_total is null)
     and (progress_done is null or progress_done <= progress_total)),
   constraint bucket_ideas_one_detail check (
@@ -154,8 +155,8 @@ begin
         -- repeat a value, so step past the newest idea already in this list instead of trusting the clock alone.
         greatest(clock_timestamp(), coalesce((
           select max(b.created_at) + interval '1 microsecond' from public.bucket_ideas b
-          where b.owner_id is not distinct from (case when set_bucket_idea.group_id is null then uid end)
-            and b.group_id is not distinct from set_bucket_idea.group_id), '-infinity')))
+          where case when set_bucket_idea.group_id is null then b.owner_id = uid
+                     else b.group_id = set_bucket_idea.group_id end), '-infinity')))
       returning * into out_row;
   else
     -- Change. A missing idea and one the caller cannot see look the same, so ids never leak across scopes.
@@ -163,11 +164,11 @@ begin
     if not found or not (coalesce(cur.owner_id = uid, false)
         or (cur.group_id is not null and private.is_group_member(cur.group_id))) then
       raise exception 'idea_not_found' using errcode = 'P0001'; end if;
-    if set_bucket_idea.expected_version is not null and set_bucket_idea.expected_version <> cur.version then
-      raise exception 'version_conflict' using errcode = 'P0001'; end if;
     if set_bucket_idea.done and cur.done_at is not null and clean is null and details = 0 then
-      out_row := cur;  -- already done: nothing changes
+      out_row := cur;  -- already done: nothing changes, even from a list that has not seen it yet
     else
+      if set_bucket_idea.expected_version is not null and set_bucket_idea.expected_version <> cur.version then
+        raise exception 'version_conflict' using errcode = 'P0001'; end if;
       if cur.done_at is not null and (clean is not null or details > 0) then
         raise exception 'idea_done' using errcode = 'P0001'; end if;
       update public.bucket_ideas i set
