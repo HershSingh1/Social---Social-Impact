@@ -123,7 +123,7 @@ test('a round opens the step it is on', () => {
   expect(roundStep({ stage: 'collecting', mode: 'quiz' }, false)).toBe('quiz');
   expect(roundStep({ stage: 'collecting', mode: 'quiz' }, true)).toBe('availability');
   expect(roundStep({ stage: 'collecting', mode: 'find_time' }, false)).toBe('availability');
-  expect(roundStep({ stage: 'shortlisting', mode: 'quiz' }, true)).toBe('best-times');
+  expect(roundStep({ stage: 'shortlisting', mode: 'quiz' }, true)).toBe('suggestions');
   expect(roundStep({ stage: 'voting', mode: 'quiz' }, true)).toBe('overview');
 });
 
