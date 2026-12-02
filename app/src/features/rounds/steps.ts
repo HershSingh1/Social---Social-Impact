@@ -13,3 +13,6 @@ export function roundStep(round: Pick<PlanningRoundRow, 'stage' | 'mode'>, quizS
 }
 
 export const roundStepHref = (roundId: string, step: Exclude<RoundStep, 'overview'>) => `/round/${roundId}/${step}`;
+
+/** 3.7, the plan a confirmed round's vote made (PLAN-6). The vote's frozen result links here with See plan. */
+export const roundPlanHref = (roundId: string) => `/round/${roundId}/plan`;
