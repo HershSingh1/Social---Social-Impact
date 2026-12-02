@@ -1,6 +1,6 @@
 // Figma: 4046:3700 PRO-15 Suggest an activity and the review queue
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
 import { useAuth } from '../auth';
@@ -51,7 +51,10 @@ export default function SuggestionScreen() {
     try { const url = await chooseListingPhoto(userId); if (url) { setDraft(d => ({ ...d, imageUrl: url, photoConfirmed: false })); setErrors(e => ({ ...e, imageUrl: undefined, photoConfirmed: undefined })); } }
     catch (error) { if (error instanceof PhotoPermissionDenied) { setPhotoNote('Photos are off for Sidequest. Turn them on in iPhone Settings. You can still send without a photo.'); return; } throw error; }
   }
-  function edit(item: Submission) { setKind(item.kind); setEditing(undefined); setDraft(draftFrom(item)); setResubmitting(item.id); setKey(newSuggestionKey()); setErrors({}); setMode('form'); }
+  function edit(item: Submission) {
+    if (item.kind === 'event') { router.push({ pathname: '/publish', params: { resubmit: item.id } } as Href); return; }
+    setKind(item.kind); setEditing(undefined); setDraft(draftFrom(item)); setResubmitting(item.id); setKey(newSuggestionKey()); setErrors({}); setMode('form');
+  }
 
   if (mode === 'mine') return <Screen>
     <View style={styles.titleRow}><Label accessibilityRole="header" style={type.title1}>Your suggestions</Label>
@@ -61,7 +64,7 @@ export default function SuggestionScreen() {
       : !mine.data?.length ? <Empty title="No suggestions yet" description="Add an Austin activity and a reviewer will check it." />
         : mine.data.map(item => <Card key={item.id}>
           <View style={styles.titleRow}><Label style={type.bodyStrong}>{String(item.payload.name ?? 'Untitled suggestion')}</Label>
-            <View style={styles.tags}>{item.kind === 'local_spot' && <Tag label="Local spot" variant="outline" />}<Tag label={status[item.state]} variant={item.state === 'approved' ? 'dark' : 'neutral'} /></View></View>
+            <View style={styles.tags}>{item.kind === 'local_spot' && <Tag label="Local spot" variant="outline" />}{item.kind === 'event' && <Tag label="Event" variant="outline" />}<Tag label={status[item.state]} variant={item.state === 'approved' ? 'dark' : 'neutral'} /></View></View>
           {item.reason && <Label>Reviewer: {item.reason}</Label>}
           {item.state === 'needs_changes' && <Button label="Edit and resend" variant="secondary" size="small" onPress={() => edit(item)} />}
         </Card>)}
