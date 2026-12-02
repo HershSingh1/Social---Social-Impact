@@ -80,7 +80,7 @@ export async function closeVote(roundId: Id): Promise<CloseRoundVoteResult> {
 /** Reminds every eligible member who hasn't voted. The same client_key after a lost reply returns the first count. */
 export async function remindPending(roundId: Id, clientKey: Id): Promise<RemindRecipientsResult> {
   const { data, error } = await supabase.rpc('remind_recipients',
-    { context_id: roundId, kind: 'round_vote', client_key: clientKey, all_pending: true });
+    { context_id: roundId, kind: 'round_vote', recipient_ids: null, all_pending: true, client_key: clientKey });
   if (error) throw toCommandError(error);
   return data as RemindRecipientsResult;
 }

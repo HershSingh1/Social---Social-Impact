@@ -18,7 +18,7 @@ create function pg_temp.cst(d date, h integer) returns timestamptz language sql 
 create function pg_temp.time_id(rid integer, ord integer) returns uuid language sql as
   $$ select c.id from round_time_candidates c where c.round_id = pg_temp.fx(rid) and c.ordinal = ord $$;
 create function pg_temp.remind(k integer, ids uuid[], pending boolean) returns jsonb language sql as
-  $$ select public.remind_recipients(pg_temp.fx(20), 'round_vote', pg_temp.fx(k), ids, pending) $$;
+  $$ select public.remind_recipients(pg_temp.fx(20), 'round_vote', ids, pending, pg_temp.fx(k)) $$;
 
 insert into auth.users (id) select pg_temp.fx(n) from generate_series(1, 6) n;
 update profiles p set display_name = 'Member ' || n from generate_series(1, 6) n where p.id = pg_temp.fx(n);
@@ -57,7 +57,7 @@ insert into round_availability (round_id, slot_id, user_id, status)
   select s.round_id, s.id, pg_temp.fx(6), 'free' from round_slots s
   where s.round_id = pg_temp.fx(23) and s.start_at >= pg_temp.cst('2026-12-11', 18) and s.end_at <= pg_temp.cst('2026-12-11', 22);
 
-select ok(not exists (select 1 from unnest(array['public.remind_recipients(uuid,text,uuid,uuid[],boolean)',
+select ok(not exists (select 1 from unnest(array['public.remind_recipients(uuid,text,uuid[],boolean,uuid)',
     'public.restart_round(uuid,uuid)', 'public.cancel_round(uuid)']) f
   where has_function_privilege('anon', f, 'EXECUTE') or not has_function_privilege('authenticated', f, 'EXECUTE')),
   'The new RPCs are for signed-in users only');
@@ -92,12 +92,12 @@ select throws_ok($$select pg_temp.remind(90, null, true)$$, '42501', 'not_organi
 select pg_temp.as_user(4);
 select throws_ok($$select pg_temp.remind(90, null, true)$$, '42501', 'not_a_member', 'An outsider cannot remind');
 select pg_temp.as_user(1);
-select throws_ok($$select public.remind_recipients(pg_temp.fx(20), 'group_invite', pg_temp.fx(90), null, true)$$,
-  'P0001', 'unsupported_kind', 'Only the round vote context exists so far');
+select throws_ok($$select public.remind_recipients(pg_temp.fx(20), 'plan', null, true, pg_temp.fx(90))$$,
+  'P0001', 'unsupported_kind', 'Unknown kinds are refused');
 select throws_ok(format($$select pg_temp.remind(90, array[%L]::uuid[], true)$$, pg_temp.fx(3)), 'P0001',
   'invalid_recipients', 'Recipients or all pending, not both');
 select throws_ok($$select pg_temp.remind(90, null, false)$$, 'P0001', 'invalid_recipients', 'One of them is required');
-select throws_ok($$select public.remind_recipients(pg_temp.fx(20), 'round_vote', null, null, true)$$, 'P0001',
+select throws_ok($$select public.remind_recipients(pg_temp.fx(20), 'round_vote', null, true, null)$$, 'P0001',
   'client_key_required', 'client_key is required');
 select is(pg_temp.remind(90, null, true), '{"sent_count": 1, "skipped_count": 0}'::jsonb,
   'Remind all reaches Cy, the one member without a ballot (never the organizer)');

@@ -213,7 +213,7 @@ describe('3.6 Vote', () => {
     await show(ORGANIZER);
     await press('Remind everyone who hasn’t voted');
     expect(mockRpc).toHaveBeenCalledWith('remind_recipients',
-      { context_id: 'round-1', kind: 'round_vote', client_key: 'mutation-1', all_pending: true });
+      { context_id: 'round-1', kind: 'round_vote', recipient_ids: null, all_pending: true, client_key: 'mutation-1' });
     expect(screen.getByText('Reminder sent to 2 people')).toBeTruthy();
   });
 

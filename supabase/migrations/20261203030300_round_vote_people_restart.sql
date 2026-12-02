@@ -54,34 +54,33 @@ begin
     'replaced_by', r.replaced_by);
 end $$;
 
--- Reminders. kind names the context: 'round_vote' (context_id is a round) is the only one so far; group invites
--- (A4) and other contexts add their kinds here. Exactly one of recipient_ids and all_pending. People who aren't
+-- Round vote reminders, reached through public.remind_recipients with kind 'round_vote' (context_id is a round).
+-- Exactly one of recipient_ids and all_pending. People who aren't
 -- pending, were reminded about this vote in the last 3 hours or turned nudges off are skipped. A retry with the same
 -- client_key writes nothing new and returns the first call's sent count.
-create function public.remind_recipients(context_id uuid, kind text, client_key uuid, recipient_ids uuid[] default null,
-  all_pending boolean default false) returns jsonb
+create function private.remind_round_vote(context_id uuid, client_key uuid, recipient_ids uuid[], all_pending boolean)
+returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := public.require_profile();
   r public.planning_rounds; event text; pending uuid[]; asked uuid[]; sent integer;
 begin
-  if remind_recipients.kind is distinct from 'round_vote' then raise exception 'unsupported_kind' using errcode = 'P0001'; end if;
-  if remind_recipients.client_key is null then raise exception 'client_key_required' using errcode = 'P0001'; end if;
-  if coalesce(remind_recipients.all_pending, false) = (remind_recipients.recipient_ids is not null) then
+  if remind_round_vote.client_key is null then raise exception 'client_key_required' using errcode = 'P0001'; end if;
+  if coalesce(remind_round_vote.all_pending, false) = (remind_round_vote.recipient_ids is not null) then
     raise exception 'invalid_recipients' using errcode = 'P0001';
   end if;
-  select * into r from public.planning_rounds p where p.id = remind_recipients.context_id for update;
+  select * into r from public.planning_rounds p where p.id = remind_round_vote.context_id for update;
   if not found then raise exception 'round_not_found' using errcode = 'P0001'; end if;
   if not private.is_round_member(r.id) then raise exception 'not_a_member' using errcode = '42501'; end if;
   if r.organizer_id <> uid then raise exception 'not_organizer' using errcode = '42501'; end if;
   if r.stage <> 'voting' or r.vote_by <= now() then raise exception 'voting_closed' using errcode = 'P0001'; end if;
 
-  event := 'round_remind:' || r.id || ':' || remind_recipients.client_key;
+  event := 'round_remind:' || r.id || ':' || remind_round_vote.client_key;
   pending := array(select u from unnest(private.round_eligible(r.id)) u
                    where u <> uid and not exists (select 1 from public.round_ballots b
                                                   where b.round_id = r.id and b.user_id = u));
-  asked := case when remind_recipients.all_pending then pending
-                else array(select distinct x from unnest(remind_recipients.recipient_ids) x where x is not null) end;
+  asked := case when remind_round_vote.all_pending then pending
+                else array(select distinct x from unnest(remind_round_vote.recipient_ids) x where x is not null) end;
   perform private.write_notifications(event, 'organizer_nudge',
     array(select u from unnest(asked) u
           where u = any (pending)
@@ -92,8 +91,7 @@ begin
   sent := (select count(*) from public.notification_log l where l.event_key = event);
   return jsonb_build_object('sent_count', sent, 'skipped_count', greatest(cardinality(asked) - sent, 0));
 end $$;
-revoke all on function public.remind_recipients(uuid, text, uuid, uuid[], boolean) from public, anon;
-grant execute on function public.remind_recipients(uuid, text, uuid, uuid[], boolean) to authenticated;
+revoke all on function private.remind_round_vote(uuid, uuid, uuid[], boolean) from public, anon, authenticated;
 
 -- Locks a round for an organizer write.
 create function private.round_for_organizer(rid uuid) returns public.planning_rounds
@@ -200,5 +198,124 @@ begin
 end $$;
 revoke all on function public.cancel_round(uuid) from public, anon;
 grant execute on function public.cancel_round(uuid) to authenticated;
+
+-- remind_recipients is one shared RPC (TEC-173 added it for group invites). It now dispatches on kind. The group
+-- invite path below is TEC-173's body unchanged apart from its name; the signature and its errors stay the same.
+create function private.remind_group_invite(
+  context_id uuid, kind text, recipient_ids uuid[], all_pending boolean, client_key uuid
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := public.require_profile();
+  everyone boolean := coalesce(remind_group_invite.all_pending, false);
+  named uuid[];
+  req jsonb;
+  prior_req jsonb;
+  prior jsonb;
+  wanted uuid[];
+  reminded uuid[];
+  sent integer;
+  total integer;
+  result jsonb;
+begin
+  if remind_group_invite.client_key is null or remind_group_invite.context_id is null then
+    raise exception 'invalid_request' using errcode = '22023';
+  end if;
+  if remind_group_invite.kind is distinct from 'group_invite' then raise exception 'unsupported_kind' using errcode = 'P0001'; end if;
+  if (remind_group_invite.recipient_ids is null) <> everyone
+     or (not everyone and cardinality(remind_group_invite.recipient_ids) not between 1 and 100) then
+    raise exception 'invalid_recipients' using errcode = '22023';
+  end if;
+  select coalesce(array_agg(distinct x order by x), '{}') into named from unnest(remind_group_invite.recipient_ids) x where x is not null;
+  if not everyone and cardinality(named) = 0 then raise exception 'invalid_recipients' using errcode = '22023'; end if;
+  req := jsonb_build_object('kind', remind_group_invite.kind, 'context_id', remind_group_invite.context_id,
+    'all_pending', everyone, 'recipient_ids', case when everyone then null else to_jsonb(named) end);
+
+  perform 1 from public.groups g where g.id = remind_group_invite.context_id and g.archived_at is null;
+  if not found or not private.is_group_member(remind_group_invite.context_id) then
+    raise exception 'not_member' using errcode = '42501';
+  end if;
+
+  -- A repeat of a call that reminded someone returns that answer (looked up again under the lock below).
+  select r.request, r.result into prior_req, prior from private.remind_requests r
+    where r.actor_id = uid and r.client_key = remind_group_invite.client_key and r.created_at > now() - interval '7 days';
+  if found then
+    if prior_req is distinct from req then raise exception 'client_key_reused' using errcode = 'P0001'; end if;
+    return prior;
+  end if;
+
+  -- Pending invites in this group that this person manages, and that were asked for. Nothing to do: answer without
+  -- locking or storing anything.
+  if not exists (
+    select 1 from public.group_invites i
+      where i.group_id = remind_group_invite.context_id and i.status = 'pending'
+        and (everyone or i.recipient_id = any (named))
+        and (i.inviter_id = uid or exists (select 1 from public.groups g where g.id = i.group_id and g.owner_id = uid))) then
+    return jsonb_build_object('sent_count', 0, 'skipped_count', case when everyone then 0 else cardinality(named) end);
+  end if;
+
+  -- Overlapping taps wait here, so the stored answer below is visible to the second one and each person is reminded once.
+  perform 1 from public.groups g where g.id = remind_group_invite.context_id and g.archived_at is null for update;
+  if not found or not private.is_group_member(remind_group_invite.context_id) then
+    raise exception 'not_member' using errcode = '42501';
+  end if;
+  delete from private.remind_requests r where (r.actor_id, r.client_key) in (
+    select o.actor_id, o.client_key from private.remind_requests o where o.created_at <= now() - interval '7 days'
+      order by o.created_at limit 200);
+  select r.request, r.result into prior_req, prior from private.remind_requests r
+    where r.actor_id = uid and r.client_key = remind_group_invite.client_key;
+  if found then
+    if prior_req is distinct from req then raise exception 'client_key_reused' using errcode = 'P0001'; end if;
+    return prior;
+  end if;
+
+  select coalesce(array_agg(i.id order by i.id), '{}') into wanted
+    from public.group_invites i
+    where i.group_id = remind_group_invite.context_id and i.status = 'pending'
+      and (everyone or i.recipient_id = any (named))
+      and (i.inviter_id = uid or exists (select 1 from public.groups g where g.id = i.group_id and g.owner_id = uid));
+
+  -- Locked in id order, rechecked under the lock, then stamped. Due means nobody reminded this person in this group
+  -- in the last 24 hours, through this invite or any earlier one.
+  with due as (
+    select i.id from public.group_invites i
+      where i.id = any (wanted) and i.status = 'pending'
+        and not exists (select 1 from public.group_invites o
+          where o.group_id = i.group_id and o.recipient_id = i.recipient_id and o.last_reminded_at > now() - interval '24 hours')
+      order by i.id for update
+  ), upd as (
+    update public.group_invites i set last_reminded_at = now(), remind_count = i.remind_count + 1
+      from due where i.id = due.id returning i.id
+  )
+  select coalesce(array_agg(u.id), '{}') into reminded from upd u;
+  sent := cardinality(reminded);
+  if sent > 0 then perform private.enqueue_group_invite_reminders(reminded, uid); end if;
+
+  -- Everyone asked for who was not reminded is skipped, whatever the reason. "All pending" asks for the pending
+  -- invites the caller manages, so the two numbers always add up to the people the tap was meant for.
+  total := case when everyone then cardinality(wanted) else cardinality(named) end;
+  result := jsonb_build_object('sent_count', sent, 'skipped_count', total - sent);
+  if sent > 0 then
+    insert into private.remind_requests (actor_id, client_key, context_id, request, result)
+      values (uid, remind_group_invite.client_key, remind_group_invite.context_id, req, result)
+      on conflict on constraint remind_requests_pkey do update
+        set context_id = excluded.context_id, request = excluded.request, result = excluded.result, created_at = now();
+  end if;
+  return result;
+end $$;
+revoke all on function private.remind_group_invite(uuid, text, uuid[], boolean, uuid) from public, anon, authenticated;
+
+create or replace function public.remind_recipients(
+  context_id uuid, kind text, recipient_ids uuid[], all_pending boolean, client_key uuid
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if remind_recipients.kind = 'round_vote' then
+    return private.remind_round_vote(remind_recipients.context_id, remind_recipients.client_key,
+      remind_recipients.recipient_ids, remind_recipients.all_pending);
+  end if;
+  return private.remind_group_invite(remind_recipients.context_id, remind_recipients.kind,
+    remind_recipients.recipient_ids, remind_recipients.all_pending, remind_recipients.client_key);
+end $$;
 
 commit;
