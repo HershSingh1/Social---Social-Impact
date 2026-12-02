@@ -13,6 +13,7 @@ import { formatCode, rosterKey, shareText, spokenCode } from './api';
 import { ManageSheet, type Action } from './GroupManage';
 import { MemberRow, NO_LONGER_IN_GROUP } from './GroupRosterScreen';
 import { InviteFromContacts } from '../invites/InviteFromContacts';
+import { InviteMembers } from '../invites/InviteMembers';
 import { NotJoinedCard } from '../invites/NotJoinedCard';
 import { inviteMessage } from '../invites/message';
 import {
@@ -107,6 +108,7 @@ export function GroupLobbyScreen({ groupId, userId, onStartPlan, onBack }: Props
         {copied && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">Code copied</Label>}
         <InviteFromContacts message={inviteMessage(groupName, code.code)} code={code.code} />
       </> : <Label style={styles.secondary}>{isOwner ? 'No active code. Make a new one when you want more people to join.' : 'No active code. The owner can make a new one.'}</Label>}
+      <InviteMembers groupId={groupId} userId={userId} />
       {isOwner && <View style={styles.actions}>
         {code && <Button label="Revoke" accessibilityLabel="Revoke group code" variant="secondary" size="small"
           onPress={() => setAction({ kind: 'revoke', code: code.code })} />}

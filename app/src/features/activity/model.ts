@@ -21,6 +21,7 @@ export type Row = {
   href: string | null;
   action: RowAction | null;
   age: string;
+  pendingInviteId?: string;
 };
 
 const MINUTE = 60_000;
@@ -65,6 +66,10 @@ export function toRow(item: ActivityItem, now: number): Row {
   const row = { ...base, available: true, href: href === '/' ? null : href };
 
   switch (item.kind) {
+    case 'group_invite':
+    case 'group_invite_reminder':
+      return { ...row, title: `${who} invited you to ${group ?? 'a group'}`, icon: 'mail', person: who,
+        detail: item.pending_invite_id ? 'Invitation pending' : 'Group invitation', pendingInviteId: item.pending_invite_id };
     case 'plan_sent': {
       const waiting = item.my_status === 'awaiting' && item.target_state === 'sent';
       return { ...row, title: `${who} invited you: ${subject}`, detail: join(group, when, !waiting && replyLabel(item.my_status)),
@@ -122,6 +127,6 @@ export function sections(rows: Row[]): { title: 'New' | 'Earlier'; rows: Row[] }
 
 export const EMPTY_COPY = {
   all: { title: 'No activity yet', description: 'Invites, votes and reminders from your groups show up here.' },
-  invites: { title: 'No invites', description: 'When someone invites you to a plan, it shows up here.' },
+  invites: { title: 'No invites', description: 'Group and plan invitations show up here.' },
   reminders: { title: 'No reminders', description: 'Voting deadlines and replies people are waiting on show up here.' },
 } as const;
