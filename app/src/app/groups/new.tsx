@@ -4,5 +4,5 @@ import { CreateGroupSheet } from '../../features/groups';
 export default function NewGroupRoute() {
   const router = useRouter();
   return <CreateGroupSheet visible onClose={() => router.back()}
-    onViewGroup={groupId => router.replace({ pathname: '/groups/[id]', params: { id: groupId } })} />;
+    onViewGroup={groupId => router.replace({ pathname: '/groups/[id]/lobby', params: { id: groupId } })} />;
 }

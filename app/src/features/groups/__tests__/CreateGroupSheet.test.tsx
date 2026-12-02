@@ -20,7 +20,7 @@ beforeEach(() => { mockRpc.mockReset(); mockUuid = 0; jest.mocked(Clipboard.setS
 test('an empty name shows the error under the field and calls nothing', async () => {
   await render(<CreateGroupSheet visible onClose={() => {}} onViewGroup={() => {}} />);
   await tapCreate();
-  expect(screen.getByText('Enter a group name.')).toBeTruthy();
+  expect(screen.getByText('Give your group a name.')).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalled();
 });
 

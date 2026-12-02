@@ -1,3 +1,5 @@
+// Figma: 4169:19 2.2 New group, 4192:2755 name missing, 4192:2878 Share code (file 2kbelG2zUMSgjLrSy0YLUF).
+// Contacts and the photo are A4; the code appears only once the server has issued it on create.
 import * as Clipboard from 'expo-clipboard';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';

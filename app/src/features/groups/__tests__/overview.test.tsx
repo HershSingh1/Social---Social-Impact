@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { FriendsScreen } from '../FriendsScreen';
-import { GroupDetailScreen } from '../GroupDetailScreen';
+import { GroupHubScreen } from '../GroupHubScreen';
 import { fetchMyGroups, nextItem } from '../overview';
 
 type Result = { data: unknown; error: unknown };
@@ -43,6 +43,7 @@ beforeEach(() => {
     plans: ok([{ id: 'p1', group_id: 'g1', experience_name: 'Barton Springs', current_revision: 2 }]),
     plan_revisions: ok([{ plan_id: 'p1', revision: 1, start_at: '2026-11-14T15:00:00Z' }, { plan_id: 'p1', revision: 2, start_at: '2026-11-15T16:00:00Z' }]),
     join_codes: ok({ code: 'K7Q2MX', expires_at: '2026-11-24T18:00:00Z' }),
+    planning_rounds: ok([]),
   };
 });
 
@@ -87,15 +88,20 @@ test('Friends: an error offers Try again, and the retry shows the groups', async
   expect(onOpenGroup).toHaveBeenCalledWith('g1');
 });
 
-test('Group page: members, join code, no open vote, the invited plan and the hidden-plans note', async () => {
+test('Group hub: member count, no plan going, the invited plan and the hidden-plans note', async () => {
   mockTables.groups = ok({ name: 'Saturday crew' });
   mockTables.group_members = ok([{ user_id: 'maya', role: 'owner' }, { user_id: 'jordan', role: 'member' }]);
-  const onOpenPlan = jest.fn();
-  await render(wrap(<GroupDetailScreen groupId="g1" userId="jordan" onOpenPick={() => {}} onOpenPlan={onOpenPlan} onBack={() => {}} />));
+  const onOpen = jest.fn();
+  await render(wrap(<GroupHubScreen groupId="g1" userId="jordan" onOpen={onOpen} onBack={() => {}} />));
   expect(await screen.findByText('2 members')).toBeTruthy();
-  expect(screen.getByText('K7Q 2MX')).toBeTruthy();
-  expect(screen.getByText('No vote open right now.')).toBeTruthy();
+  expect(screen.getByText('Nothing being planned')).toBeTruthy();
   expect(screen.getByText('Plans you weren’t invited to stay hidden.')).toBeTruthy();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: /^Barton Springs/ })));
-  expect(onOpenPlan).toHaveBeenCalledWith('p1');
+  expect(onOpen).toHaveBeenCalledWith('/plan/p1');
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Start a plan' })));
+  expect(onOpen).toHaveBeenLastCalledWith('/round/new?group=g1');
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Members and group code' })));
+  expect(onOpen).toHaveBeenLastCalledWith('/groups/g1/lobby');
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Create, new plan or new group' })));
+  expect(onOpen).toHaveBeenLastCalledWith('/create?group=g1');
 });

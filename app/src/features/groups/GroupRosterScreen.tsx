@@ -9,11 +9,11 @@ import { useGroupRoster } from './useGroupRoster';
 
 export const NO_LONGER_IN_GROUP = 'You left or were removed, so its members, ideas and votes are hidden. Plans you were invited to stay in the Plans tab.';
 
-export function MemberRow({ member, children }: { member: Member; children?: ReactNode }) {
+export function MemberRow({ member, you = false, children }: { member: Member; you?: boolean; children?: ReactNode }) {
   return <View style={styles.row}>
     <Avatar name={member.name} uri={avatarUrl(member.avatarPath)} />
-    <Label style={[type.bodyStrong, styles.name]}>{member.name}</Label>
-    {member.isOwner && <Tag label="Owner" variant="dark" />}
+    <Label style={[type.bodyStrong, styles.name]}>{you ? `${member.name} (you)` : member.name}</Label>
+    {member.isOwner && <Tag label="Organizer" variant="dark" />}
     {children}
   </View>;
 }

@@ -73,8 +73,15 @@ test('Empty: no plans, nothing waiting, no groups', async () => {
   expect(screen.getByText('No plan coming up')).toBeTruthy();
   expect(screen.getByText(/all caught up/)).toBeTruthy();
   expect(screen.getByText('No groups yet')).toBeTruthy();
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Create a group' })));
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'New group' })));
   expect(mockPush).toHaveBeenCalledWith('/groups/new');
+});
+
+test('the bell opens Activity and says how many things wait on you', async () => {
+  mockHub = query({ data: { plans: [plan({ id: 'p2', viewerStatus: 'awaiting' })], picks: [] } });
+  await show();
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Activity, 1 waiting on you' })));
+  expect(mockNavigate).toHaveBeenCalledWith('/activity');
 });
 
 test('Loading shows progress in words', async () => {

@@ -1,7 +1,7 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { GroupDetailScreen } from '../GroupDetailScreen';
+import { GroupLobbyScreen } from '../GroupLobbyScreen';
 import { confirmCopy } from '../GroupManage';
 import { leaveGroup, manageMessage, removeMember } from '../manage';
 
@@ -44,7 +44,7 @@ beforeEach(() => {
 function renderAs(userId: string, onBack = () => {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return render(<QueryClientProvider client={client}>
-    <GroupDetailScreen groupId="g1" userId={userId} onOpenPick={() => {}} onOpenPlan={() => {}} onBack={onBack} />
+    <GroupLobbyScreen groupId="g1" userId={userId} onStartPlan={() => {}} onBack={onBack} />
   </QueryClientProvider>);
 }
 const press = (name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
