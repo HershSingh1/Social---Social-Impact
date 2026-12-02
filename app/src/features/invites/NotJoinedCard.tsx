@@ -3,20 +3,22 @@
 // decides who can be reminded; a person's Remind button only shows when the server says the viewer may use it.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
 import { Avatar, Button, Card, Label, Loading, RefreshNotice } from '../../ui';
 import { color, minTap, space, type } from '../../ui/theme';
-import { fetchPendingInvites, invitedAgo, invitesKey, reminderNotice, remindRecipients, type PendingInvite } from './remind';
+import { fetchPendingInvites, invitedAgo, invitesKey, reminderNotice, remindRecipients, remindedAgo, type PendingInvite } from './remind';
+
+// A key outlives a lost response for this long. After that a new tap is a new request.
+const KEY_TTL_MS = 2 * 60_000;
 
 export function NotJoinedCard({ groupId, onNotice }: { groupId: string; onNotice: (message: string) => void }) {
   const queryClient = useQueryClient();
   const invites = useQuery({ queryKey: invitesKey(groupId), queryFn: () => fetchPendingInvites(groupId), refetchInterval: 30_000 });
   // One key per target, kept until that reminder succeeds, so a retry after a lost response never reminds twice.
-  const keys = useRef(new Map<string, string>());
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { if (invites.dataUpdatedAt) setNow(Date.now()); }, [invites.dataUpdatedAt]);
+  const keys = useRef(new Map<string, { key: string; at: number }>());
+  const now = invites.dataUpdatedAt; // "x hours ago" is measured from the last refresh
 
   if (invites.isPending) return <Card><Loading label="Loading invitations…" variant="skeleton" rows={2} /></Card>;
   const list = invites.data;
@@ -28,9 +30,10 @@ export function NotJoinedCard({ groupId, onNotice }: { groupId: string; onNotice
 
   async function remind(target: string[] | 'all', names: string[]) {
     const id = target === 'all' ? 'all' : target.join(',');
-    const clientKey = keys.current.get(id) ?? randomUUID();
-    keys.current.set(id, clientKey);
-    const result = await remindRecipients(groupId, target, clientKey);
+    const held = keys.current.get(id);
+    const entry = held && Date.now() - held.at < KEY_TTL_MS ? held : { key: randomUUID(), at: Date.now() };
+    keys.current.set(id, entry);
+    const result = await remindRecipients(groupId, target, entry.key);
     keys.current.delete(id);
     onNotice(reminderNotice(result, names));
     await queryClient.invalidateQueries({ queryKey: invitesKey(groupId) });
@@ -55,6 +58,7 @@ function InviteRow({ invite, now, onRemind }: { invite: PendingInvite; now: numb
     <View style={styles.flex}>
       <Label style={type.bodyStrong}>{invite.name}</Label>
       <Label style={styles.caption}>{invitedAgo(invite.invitedAt, now)}</Label>
+      {invite.lastRemindedAt && <Label style={styles.caption}>{remindedAgo(invite.lastRemindedAt, now)}</Label>}
     </View>
     {invite.canRemind && <Button label="Remind" accessibilityLabel={`Remind ${invite.name}`} variant="secondary" size="small"
       errorMessage="Couldn’t send the reminder. Try again." onPress={onRemind} />}

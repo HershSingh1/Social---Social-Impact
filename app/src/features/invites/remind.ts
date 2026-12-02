@@ -2,10 +2,10 @@
 // may be reminded and how often (one reminder per invite per 24 hours). Nothing here touches the phone's contacts.
 import { supabase } from '../../lib/supabase';
 
-export type PendingInvite = { inviteId: string; recipientId: string; name: string; avatarPath: string | null; invitedAt: string; canRemind: boolean };
+export type PendingInvite = { inviteId: string; recipientId: string; name: string; avatarPath: string | null; invitedAt: string; lastRemindedAt: string | null; canRemind: boolean };
 export type Reminded = { sent: number; skipped: number };
 
-type InviteRow = { invite_id: string; recipient_id: string; display_name: string | null; avatar_path: string | null; invited_at: string; can_remind: boolean };
+type InviteRow = { invite_id: string; recipient_id: string; display_name: string | null; avatar_path: string | null; invited_at: string; last_reminded_at: string | null; can_remind: boolean };
 
 export const invitesKey = (groupId: string) => ['group-invites', groupId] as const;
 
@@ -14,7 +14,7 @@ export async function fetchPendingInvites(groupId: string): Promise<PendingInvit
   if (error) throw error;
   return ((data ?? []) as InviteRow[]).map(row => ({
     inviteId: row.invite_id, recipientId: row.recipient_id, name: row.display_name?.trim() || 'Someone',
-    avatarPath: row.avatar_path, invitedAt: row.invited_at, canRemind: row.can_remind,
+    avatarPath: row.avatar_path, invitedAt: row.invited_at, lastRemindedAt: row.last_reminded_at, canRemind: row.can_remind,
   }));
 }
 
@@ -36,6 +36,11 @@ export function invitedAgo(iso: string, now = Date.now()): string {
   if (hours < 24) return `Invited ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
   const days = Math.floor(hours / 24);
   return `Invited ${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
+/** "Reminded just now", "Reminded 3 hours ago", "Reminded 1 day ago". */
+export function remindedAgo(iso: string, now = Date.now()): string {
+  return invitedAgo(iso, now).replace('Invited', 'Reminded');
 }
 
 /** The toast after Remind (Figma 4192:3149 "Reminder sent to Sam", 4225:10074 "Reminder sent to 2 people"). Skipped people are said in words. */
