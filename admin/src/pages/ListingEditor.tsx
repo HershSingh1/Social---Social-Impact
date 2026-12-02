@@ -7,6 +7,7 @@ import { fieldMessages, parseFieldErrors } from '../lib/errors';
 import { CATEGORIES, EMPTY_FORM, buildPayload, formFromExperience, validateForm, type ListingForm } from '../lib/listingForm';
 import { needsChecking } from '../lib/checking';
 import { StatusBadge } from './Catalog';
+import { AppPreview } from '../components/AppPreview';
 
 type SettableStatus = 'draft' | 'published' | 'hidden';
 
@@ -102,6 +103,7 @@ function Editor({ existing }: { existing: Experience | null }) {
   const reasons = existing ? needsChecking(buildPayload(form)) : [];
 
   return (
+    <div className="editor">
     <form onSubmit={submit} noValidate aria-label={existing ? 'Edit listing' : 'New listing'}>
       <PageHead title={existing ? existing.name : 'New listing'}>
         {existing && <StatusBadge status={existing.status} />}
@@ -222,5 +224,7 @@ function Editor({ existing }: { existing: Experience | null }) {
         <Link to="/catalog" className="btn">Cancel</Link>
       </div>
     </form>
+    <AppPreview form={form} />
+    </div>
   );
 }
