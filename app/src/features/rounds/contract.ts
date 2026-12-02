@@ -150,13 +150,16 @@ export type RoundSlotRow = { id: Id; round_id: Id; start_at: Instant; end_at: In
 
 /** The discovery filters, applied on the server. Omitted keys mean any; include_unknown_prices defaults to true. */
 export type SuggestionFilters = {
+  /** event: catalog listing with set sessions; place: catalog listing with open hours; experience: Community local spot. */
+  kind?: 'all' | ListingKind;
   activity?: string;
   price?: 'any' | 'free' | 'under25' | 'under50';
   include_unknown_prices?: boolean;
 };
 /** rpc('list_round_suggestions'). Any active round member. window_id is one of this round's committed windows. Only
  * listings that fit the window come back: a fixed listing with a session wholly inside it, or a flexible one open on
- * every local day it touches and no longer than it. Unknown timing never fits. The group budget floor (N5) applies. */
+ * every local day it touches and no longer than it. Unknown timing never fits. The group budget floor (N5) applies.
+ * Order: the round's own activities, then match_pct (null last), then name (decision PL1). */
 export type ListRoundSuggestionsArgs = {
   round_id: Id;
   window_id: Id;
@@ -166,9 +169,15 @@ export type ListRoundSuggestionsArgs = {
   /** 1 to 50, default 20. */
   limit?: number;
 };
-/** One suggestion. There is no score or percentage on purpose. */
+export type ListingKind = 'event' | 'place' | 'experience';
+/** One suggestion (decision PL1). */
 export type RoundSuggestion = {
-  experience_id: Id; name: string; category: string; area: string | null; image_url: string | null;
+  experience_id: Id; name: string; category: string; kind: ListingKind; area: string | null; image_url: string | null;
+  /** Map position, for miles from the device; null when the listing has none. */
+  lat: number | null; lng: number | null;
+  /** 0 to 100: the mean of eligible members' quiz answers on it, else their interests in its category. null when fewer
+   * than 3 members have either, so a card never reveals one person's private interests. */
+  match_pct: number | null;
   price_kind: 'exact' | 'estimated' | 'free' | 'unknown'; price_min: number | null; price_max: number | null;
   timing_kind: 'fixed' | 'flexible'; duration_min: number | null;
   /** For a fixed listing, the earliest session inside the window; null for flexible. */

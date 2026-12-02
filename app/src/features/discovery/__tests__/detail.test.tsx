@@ -19,6 +19,10 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/features/auth', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('@/features/bucket/WantToDo', () => ({ WantToDo: () => null }));
+jest.mock('@/features/reviews', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { PublicReviews: ({ experienceId }: { experienceId: string }) => <Text>{`public reviews for ${experienceId}`}</Text> };
+});
 jest.mock('../SaveSheet', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { SaveSheet: ({ visible }: { visible: boolean }) => (visible ? <Text>save sheet open</Text> : null) };
@@ -60,6 +64,22 @@ test('Detail has About, location with directions, price, tickets, Save and Plan 
   await press('Save');
   expect(screen.getByText('save sheet open')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Plan this' })).toBeTruthy();
+});
+
+test('Reviews sit under About for a signed-in reader, and only on a live listing', async () => {
+  await show();
+  expect(screen.getByText('public reviews for e1')).toBeTruthy();
+});
+
+test('signed out, the reviews section is not requested', async () => {
+  await show({}, null);
+  expect(screen.queryByText('public reviews for e1')).toBeNull();
+});
+
+test('a removed listing shows no reviews', async () => {
+  await show({ status: 'archived' });
+  expect(screen.getByText('This listing was removed')).toBeTruthy();
+  expect(screen.queryByText('public reviews for e1')).toBeNull();
 });
 
 test('without an address, Directions is hidden and the row says why', async () => {

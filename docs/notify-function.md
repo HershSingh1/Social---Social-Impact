@@ -16,6 +16,9 @@ Each run:
 1. `claim_notifications(100)` takes unsent rows oldest first, in one statement with `for update skip locked`,
    and leases them for 10 minutes, so two runs never take the same row. Rows older than 24 hours are no
    longer sent. A person with no push token is settled without sending (the Plans hub still shows everything).
+   Rows whose owner is inside their quiet hours (`quiet_hours`, TEC-174) are left unclaimed and go out after the
+   window closes. A one-hour pick reminder whose pick has closed or passed its deadline is settled without sending.
+   Neither case touches the Activity feed: the feed row (`activity_items`) is written with the outbox row.
 2. Messages go to Expo in requests of at most 100, a row never split across two.
 3. After each request, rows where at least one device was accepted get `sent_at` (`mark_notifications_sent`),
    and tokens Expo calls `DeviceNotRegistered` are deleted (`remove_invalid_push_tokens`).
