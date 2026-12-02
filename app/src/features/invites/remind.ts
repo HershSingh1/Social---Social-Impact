@@ -1,0 +1,50 @@
+// Pending group invites and reminders for the lobby (A4). Reads and writes go through RPCs; the server decides who
+// may be reminded and how often (one reminder per invite per 24 hours). Nothing here touches the phone's contacts.
+import { supabase } from '../../lib/supabase';
+
+export type PendingInvite = { inviteId: string; recipientId: string; name: string; avatarPath: string | null; invitedAt: string; canRemind: boolean };
+export type Reminded = { sent: number; skipped: number };
+
+type InviteRow = { invite_id: string; recipient_id: string; display_name: string | null; avatar_path: string | null; invited_at: string; can_remind: boolean };
+
+export const invitesKey = (groupId: string) => ['group-invites', groupId] as const;
+
+export async function fetchPendingInvites(groupId: string): Promise<PendingInvite[]> {
+  const { data, error } = await supabase.rpc('list_group_invites', { group_id: groupId });
+  if (error) throw error;
+  return ((data ?? []) as InviteRow[]).map(row => ({
+    inviteId: row.invite_id, recipientId: row.recipient_id, name: row.display_name?.trim() || 'Someone',
+    avatarPath: row.avatar_path, invitedAt: row.invited_at, canRemind: row.can_remind,
+  }));
+}
+
+/** Pass the people to remind, or `'all'` for every pending invite. Retrying with the same `clientKey` reminds nobody twice. */
+export async function remindRecipients(groupId: string, who: string[] | 'all', clientKey: string): Promise<Reminded> {
+  const { data, error } = await supabase.rpc('remind_recipients', {
+    context_id: groupId, kind: 'group_invite', recipient_ids: who === 'all' ? null : who, all_pending: who === 'all', client_key: clientKey,
+  });
+  if (error) throw error;
+  const result = data as { sent_count: number; skipped_count: number };
+  return { sent: result.sent_count, skipped: result.skipped_count };
+}
+
+/** "Invited just now", "Invited 14 hours ago", "Invited 2 days ago". */
+export function invitedAgo(iso: string, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (minutes < 60) return 'Invited just now';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Invited ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.floor(hours / 24);
+  return `Invited ${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
+/** The toast after Remind (Figma 4192:3149 "Reminder sent to Sam", 4225:10074 "Reminder sent to 2 people"). Skipped people are said in words. */
+export function reminderNotice(result: Reminded, names: string[]): string {
+  if (result.sent === 0) {
+    return names.length === 1
+      ? `${names[0]} was already reminded in the last 24 hours. You can remind them again tomorrow.`
+      : 'Everyone was already reminded in the last 24 hours. You can remind them again tomorrow.';
+  }
+  const sent = names.length === 1 ? `Reminder sent to ${names[0]}` : `Reminder sent to ${result.sent} ${result.sent === 1 ? 'person' : 'people'}`;
+  return result.skipped > 0 ? `${sent}. ${result.skipped} already reminded today.` : sent;
+}
