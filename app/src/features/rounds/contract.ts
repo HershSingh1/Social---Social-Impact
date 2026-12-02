@@ -136,6 +136,7 @@ export type PlanningRoundRow = {
   selected_start_at: Instant | null; selected_end_at: Instant | null; selected_window_id: Id | null; pick_id: Id | null; plan_id: Id | null; created_at: Instant;
   vote_client_key?: Id | null; vote_opened_at?: Instant | null; vote_rules_version?: number | null;
   totals_version?: number; closed_at?: Instant | null; close_result?: CloseRoundVoteResult | null;
+  replaced_by?: Id | null; cancelled_at?: Instant | null;
 };
 /** rpc('select_round_window'). Organizer only, while collecting or shortlisting. The window must be duration_min long
  * and made of the round's own cells (invalid_window). expected_version is the round `version`; a mismatch fails with
@@ -244,12 +245,38 @@ export type GetRoundVoteResult = {
   vote_by: Instant;
   eligible: number;
   voted: number;
-  activities: { experience_id: Id; approvals: number }[];
-  times: (Interval & { time_id: Id; ordinal: number; experience_ids: Id[]; votes: number })[];
+  /** voter_ids: the members who approved the activity, earliest ballot first (decision PL2). */
+  activities: { experience_id: Id; approvals: number; voter_ids: Id[] }[];
+  /** votes stay a count. free_count: eligible members free for the whole time, null when it isn't whole hour cells.
+   * sessions: for each fixed listing paired with the time, its session inside it. */
+  times: (Interval & { time_id: Id; ordinal: number; experience_ids: Id[]; votes: number; free_count: number | null;
+    sessions: (Interval & { experience_id: Id })[] })[];
   totals_version: number;
   version: number;
   result: CloseRoundVoteResult | null;
+  /** The round restart_round made from this one, if any. */
+  replaced_by: Id | null;
 };
+
+/** rpc('remind_recipients'). Shared reminder contract; kind 'round_vote' (context_id is a round) is the only one so far
+ * (unsupported_kind). Organizer only, while voting. Exactly one of recipient_ids and all_pending (invalid_recipients).
+ * Pending: eligible members without a ballot, never the caller. Each person at most once per 3 hours per vote. The same
+ * client_key returns the first call's sent_count. */
+export type RemindRecipientsArgs = {
+  context_id: Id; kind: 'round_vote'; client_key: Id; recipient_ids?: Id[] | null; all_pending?: boolean;
+};
+export type RemindRecipientsResult = { sent_count: number; skipped_count: number };
+
+/** rpc('restart_round'). Organizer only, from no_votes (not_restartable). A new round in shortlisting with the same
+ * members, answers, committed time and shortlist; its vote_by keeps the last vote's length and ends before the time
+ * starts (window_passed under an hour). Same client_key returns the same round; another key gets already_restarted. */
+export type RestartRoundArgs = { round_id: Id; client_key: Id };
+export type RestartRoundResult = { round_id: Id; stage: Stage; version: number };
+
+/** rpc('cancel_round'). Organizer only, from collecting, shortlisting or no_votes (not_cancellable). Repeating it
+ * returns the same state; a restarted round is refused (already_restarted). */
+export type CancelRoundArgs = { round_id: Id };
+export type CancelRoundResult = { stage: Stage; version: number };
 
 /** Why the winner beat the runner-up: more approvals, an earlier compatible start, or shortlist order. */
 export type TieReason = 'most_approvals' | 'earliest_start' | 'insertion_order';
