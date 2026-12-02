@@ -13,6 +13,7 @@ type Props = {
   onClose: () => void;
   onNewGroup: () => void;
   onNewPlan: (groupId: string) => void;
+  onPostEvent: () => void;
 };
 
 function MenuRow({ icon, label, onPress }: { icon: ComponentProps<typeof Feather>['name']; label: string; onPress: () => void }) {
@@ -52,12 +53,14 @@ function GroupPicker({ userId, onClose, onNewGroup, onPick }: {
   </Sheet>;
 }
 
-export function CreateSheet({ userId, groupId, onClose, onNewGroup, onNewPlan }: Props) {
+export function CreateSheet({ userId, groupId, onClose, onNewGroup, onNewPlan, onPostEvent }: Props) {
   const [picking, setPicking] = useState(false);
   if (picking) return <GroupPicker userId={userId} onClose={onClose} onNewGroup={onNewGroup} onPick={onNewPlan} />;
   return <Sheet title="Create" visible onClose={onClose}>
     <MenuRow icon="calendar" label="New plan" onPress={() => (groupId ? onNewPlan(groupId) : setPicking(true))} />
     <MenuRow icon="users" label="New group" onPress={onNewGroup} />
+    {/* Not in 4192:1785; 4.6 Post an Event (4223:6111) has no other way in. */}
+    <MenuRow icon="edit-3" label="Post an event" onPress={onPostEvent} />
   </Sheet>;
 }
 

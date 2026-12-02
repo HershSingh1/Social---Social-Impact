@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthGate, AuthProvider, useAuth } from '../features/auth';
+import { ClearCacheOnSignOut } from '../features/auth/ClearCacheOnSignOut';
 import { NotificationHost } from '../features/notifications';
 import { useAppFonts } from '../ui/fonts';
 
@@ -17,6 +18,7 @@ export default function RootLayout() {
         <AuthProvider>
           <AuthGate>
             {status => <>
+              <ClearCacheOnSignOut status={status} />
               {status === 'ready' && <SignedInHost />}
               <Stack screenOptions={{ headerShown: false }}>
               {/* Nothing works signed out (D1). New signed-in routes go in the last group. */}
@@ -34,12 +36,14 @@ export default function RootLayout() {
                 <Stack.Screen name="groups" />
                 <Stack.Screen name="join" />
                 <Stack.Screen name="plan" />
+                <Stack.Screen name="album/[id]" />
                 <Stack.Screen name="plan-link" />
                 <Stack.Screen name="round" />
                 <Stack.Screen name="pick/new" />
                 <Stack.Screen name="pick/[id]" />
                 <Stack.Screen name="suggest" />
                 <Stack.Screen name="settings" />
+                <Stack.Screen name="bucket" />
                 <Stack.Screen name="calendar-settings" />
                 <Stack.Screen name="notification-settings" />
                 <Stack.Screen name="profile-defaults" />

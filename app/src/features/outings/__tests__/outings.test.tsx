@@ -161,6 +161,19 @@ test('Past outings: loading, then rows newest first with the happened count, can
   expect(mockRpc).toHaveBeenCalledWith('group_history', { group_id: 'g1' });
 });
 
+test('Past outings: Open album opens that outing’s album; a cancelled outing has none', async () => {
+  mockHistory = history([
+    h({ plan_id: 'a', activity_name: 'Sketch and stroll' }),
+    h({ plan_id: 'c', activity_name: 'Gallery night', cancelled: true }),
+  ]);
+  const open = jest.fn();
+  await render(wrap(<PastOutings groupId="g1" onOpenAlbum={open} />));
+  expect(await screen.findByText('Sketch and stroll')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: /^Open album/ })).toHaveLength(1);
+  await press(/^Open album for Sketch and stroll/);
+  expect(open).toHaveBeenCalledWith('a');
+});
+
 test('Past outings: empty state', async () => {
   await render(wrap(<PastOutings groupId="g1" />));
   expect(await screen.findByText('No past outings yet')).toBeTruthy();

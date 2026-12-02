@@ -50,3 +50,15 @@ export const formatDate = (day: string) => shortDate.format(new Date(`${day}T00:
 /** "Fall in Austin · picked by Ana · through Dec 1. Reviewed Nov 17." */
 export const collectionLine = (c: Collection) =>
   `${c.name} · picked by ${c.curatorName} · through ${formatDate(c.endsOn)}. Reviewed ${formatDate(c.reviewOn)}.`;
+
+export type CollectionState = 'valid' | 'empty' | 'expired' | 'upcoming';
+/**
+ * What Discover does with a collection today. valid: in season with something to do. empty: in season but every
+ * activity is gone or past. expired: after its end date (the server stops returning it at midnight Austin time,
+ * this covers a phone holding a cached list). upcoming: not started yet. Only valid ones are offered.
+ */
+export function collectionState(collection: Collection, catalog: readonly Experience[], today = chicagoToday()): CollectionState {
+  if (today > collection.endsOn) return 'expired';
+  if (today < collection.startsOn) return 'upcoming';
+  return seasonalIds(collection, catalog, today).size > 0 ? 'valid' : 'empty';
+}

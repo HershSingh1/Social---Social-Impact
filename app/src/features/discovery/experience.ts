@@ -25,6 +25,8 @@ export type Experience = {
   status: string;
   origin?: 'catalog' | 'local_spot';
   added_by?: string | null;
+  /** The person who posted a personal event (D24); set only when a reviewer approves it. */
+  host_id?: string | null;
 };
 
 const dollars = new Intl.NumberFormat('en-US', {

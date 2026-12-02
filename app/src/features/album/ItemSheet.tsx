@@ -8,8 +8,9 @@ import { albumError, deleteItem, reportItem, shareItem, type AlbumItem } from '.
 
 type Step = 'view' | 'share' | 'report' | 'delete';
 
-export function ItemSheet({ item, mine, by, audience, groupName, canShare, onClose, onChanged }: {
-  item: AlbumItem; mine: boolean; by: string; audience: string; groupName: string | null; canShare: boolean;
+// `hideMedia`: the photo viewer already shows the photo, so it opens this sheet without repeating it.
+export function ItemSheet({ item, mine, by, audience, groupName, canShare, hideMedia = false, onClose, onChanged }: {
+  item: AlbumItem; hideMedia?: boolean; mine: boolean; by: string; audience: string; groupName: string | null; canShare: boolean;
   onClose: () => void; onChanged: (notice?: string) => void | Promise<void>;
 }) {
   const [step, setStep] = useState<Step>('view');
@@ -20,7 +21,7 @@ export function ItemSheet({ item, mine, by, audience, groupName, canShare, onClo
 
   return <Sheet title={title} visible onClose={onClose}>
     {step === 'view' && <>
-      {item.kind === 'photo' && (item.url
+      {item.kind === 'photo' && !hideMedia && (item.url
         ? <Image source={{ uri: item.url }} style={styles.photo} accessibilityLabel={`Photo added by ${by}`} />
         : <Label style={styles.muted}>This photo couldn’t be loaded. Close this and try again in a moment.</Label>)}
       {item.note && <Label>{item.note}</Label>}

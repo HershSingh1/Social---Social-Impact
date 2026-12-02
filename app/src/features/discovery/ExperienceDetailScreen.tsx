@@ -10,6 +10,7 @@ import { Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
 import { color, inset, minTap, radius, shadow, space, type } from '@/ui/theme';
 import { useAuth } from '@/features/auth';
 import { WantToDo } from '@/features/bucket/WantToDo';
+import { HostRow } from '@/features/publish/HostRow';
 import { PublicReviews } from '@/features/reviews';
 import { logEvent } from '@/lib/analytics';
 import { formatDuration, formatMoney, joinMeta } from '@/lib/format';
@@ -26,7 +27,7 @@ import {
   type Experience, formatCheckedOn, formatLocation, formatPrice, formatTiming, sourceUrl,
 } from './experience';
 
-const selection = 'id,name,category,description,area,image_url,address,provider_name,price_kind,price_min,price_max,timing_kind,sessions,hours_text,duration_min,meeting_point,booking_required,booking_url,source,checked_on,status,origin,added_by';
+const selection = 'id,name,category,description,area,image_url,address,provider_name,price_kind,price_min,price_max,timing_kind,sessions,hours_text,duration_min,meeting_point,booking_required,booking_url,source,checked_on,status,origin,added_by,host_id';
 
 async function loadExperience(id: string) {
   const { data, error } = await supabase.from('experiences').select(selection).eq('id', id).maybeSingle();
@@ -126,6 +127,7 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
           detail={directions ? `Meeting point: ${meetingPoint}` : 'Directions open once the address is checked.'}
           action={directions ? { label: 'Directions', onPress: () => { void Linking.openURL(directions); } } : undefined} />
         <InfoRow icon="$" title={price.row} detail={`Duration: ${formatDuration(experience.duration_min) ?? 'varies'}`} />
+        {experience.host_id && <HostRow hostId={experience.host_id} />}
         {userId && <WantToDo experienceId={experience.id} experienceName={experience.name} userId={userId} />}
 
         <Card variant="default"><Label style={type.headline}>About</Label><Label>{experience.description.trim() || 'Description being checked.'}</Label></Card>

@@ -9,12 +9,16 @@ import { color, space, type } from '../../ui/theme';
 import { canReview, loadRemovalRequests, loadReviewQueue, removalRequestsKey, removeLocalSpot, reviewerCapabilityKey, reviewSuggestion, type Submission } from './suggestions';
 
 const checks = ['In Austin', 'Location and timing are usable', 'Price label is honest', 'Source link works', 'Not a duplicate'];
+// A personal event has no source link to check.
+const checksFor = (kind: Submission['kind']) => (kind === 'event' ? checks.filter(item => item !== 'Source link works') : checks);
 
 export default function ReviewQueueScreen() {
   const { session } = useAuth();
   const userId = session?.user.id;
   return <ReviewQueue key={userId} userId={userId} />;
 }
+
+const startOf = (payload: Record<string, unknown>) => String((Array.isArray(payload.sessions) ? payload.sessions[0]?.start_local : undefined) ?? 'unknown').replace('T', ' ');
 
 function ReviewQueue({ userId }: { userId: string | undefined }) {
   const queueKey = ['listing-review-queue', userId] as const;
@@ -25,7 +29,7 @@ function ReviewQueue({ userId }: { userId: string | undefined }) {
   const client = useQueryClient(); const [selected, setSelected] = useState<Submission>();
   const [checked, setChecked] = useState<string[]>([]); const [reason, setReason] = useState('');
   async function decide(decision: 'approve' | 'needs_changes' | 'reject') {
-    if (decision === 'approve' && checked.length < checks.length) throw new Error('checks_required');
+    if (decision === 'approve' && checked.length < checksFor(selected!.kind).length) throw new Error('checks_required');
     if (decision !== 'approve' && !reason.trim()) throw new Error('reason_required');
     await reviewSuggestion(selected!.id, decision, reason); await client.invalidateQueries({ queryKey: queueKey }); setSelected(undefined); setChecked([]); setReason('');
   }
@@ -36,13 +40,13 @@ function ReviewQueue({ userId }: { userId: string | undefined }) {
   if (!queue.data) return <Screen><ErrorState message="Couldn’t load the review queue." onRetry={async () => { await queue.refetch(); }} /></Screen>;
   if (selected) { const p = selected.payload; return <Screen>
     <Label accessibilityRole="header" style={type.title1}>Review</Label><Label style={styles.caption}>1 of {queue.data.submissions.length} waiting</Label>
-    <Card>{selected.kind === 'local_spot' && <Tag label="Local spot" variant="outline" />}<Label style={type.title2}>{String(p.name ?? 'Untitled suggestion')}</Label><Label>{String(p.description ?? '')}</Label>
+    <Card>{selected.kind === 'local_spot' && <Tag label="Local spot" variant="outline" />}{selected.kind === 'event' && <Tag label="Personal event" variant="outline" />}<Label style={type.title2}>{String(p.name ?? 'Untitled suggestion')}</Label><Label>{String(p.description ?? '')}</Label>
       <Label>{String(p.address ?? p.meeting_point ?? '')}</Label><Label>{String(p.timing_kind ?? '')} · {String(p.duration_min ?? '')} minutes</Label>
-      <Label>{String(p.source ?? '')}</Label></Card>
-    <View style={styles.checks}>{checks.map(item => <Chip key={item} label={item} selected={checked.includes(item)}
+      {selected.kind === 'event' ? <Label>Starts {startOf(p)} (Austin time)</Label> : <Label>{String(p.source ?? '')}</Label>}</Card>
+    <View style={styles.checks}>{checksFor(selected.kind).map(item => <Chip key={item} label={item} selected={checked.includes(item)}
       onPress={() => setChecked(current => current.includes(item) ? current.filter(value => value !== item) : [...current, item])} />)}</View>
     <TextField label="Reason (sent if you send it back or don’t approve)" value={reason} onChangeText={setReason} multiline />
-    <Button label="Approve" disabled={checked.length < checks.length} onPress={() => decide('approve')} />
+    <Button label="Approve" disabled={checked.length < checksFor(selected.kind).length} onPress={() => decide('approve')} />
     <View style={styles.row}><View style={styles.flex}><Button label="Send back" variant="secondary" onPress={() => decide('needs_changes')}
       errorMessage="Add a reason before sending this back." /></View><View style={styles.flex}><Button label="Don’t approve" variant="secondary" onPress={() => decide('reject')}
         errorMessage="Add a reason before deciding not to approve." /></View></View>
@@ -53,6 +57,7 @@ function ReviewQueue({ userId }: { userId: string | undefined }) {
     {!queue.data.submissions.length ? <Empty title="Nothing waiting" description="New suggestions will appear here." /> : queue.data.submissions.map(item =>
       <Card key={item.id}><View style={styles.row}><View style={styles.flex}><Label style={type.bodyStrong}>{String(item.payload.name ?? 'Untitled')}</Label>
         {item.kind === 'local_spot' && <Tag label="Local spot" variant="outline" />}
+        {item.kind === 'event' && <Tag label="Personal event" variant="outline" />}
         <Label style={styles.caption}>Waiting for review</Label></View><Button label="Review" accessibilityLabel={`Review ${String(item.payload.name ?? 'suggestion')}`}
           variant="text" size="small" onPress={() => setSelected(item)} /></View></Card>)}
     <Card><View style={styles.row}><Label style={[type.bodyStrong, styles.flex]}>Local spot removal requests</Label><Tag label={String(removals.data?.length ?? 0)} variant="dark" /></View>

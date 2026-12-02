@@ -3,8 +3,8 @@ import { supabase } from '../../lib/supabase';
 
 export const CATEGORIES = ['Art and walks', 'Make something', 'Outdoors', 'Food and drink', 'Games and trivia', 'Music and film', 'Active'] as const;
 export type SubmissionState = 'pending' | 'approved' | 'needs_changes' | 'rejected';
-/** A plain suggestion, or a lesser-known place a person adds themselves (P2-11). */
-export type SuggestionKind = 'listing' | 'local_spot';
+/** A plain suggestion, a lesser-known place a person adds themselves (P2-11), or a personal event (D24). */
+export type SuggestionKind = 'listing' | 'local_spot' | 'event';
 export type SuggestionDraft = {
   name: string; description: string; category: string; location: string;
   timingKind: 'fixed' | 'flexible'; sessions: string; hours: string; duration: string;
@@ -25,6 +25,7 @@ export const reviewerCapabilityKey = (userId: string | undefined) => ['can-revie
 
 const errorText: Record<string, string> = {
   required: 'This field is required.', too_short: 'Write at least 20 characters.', too_long: 'This is too long.', invalid: 'Check this value.',
+  in_the_past: 'Pick a time in the future.', no_such_time: 'That time doesn’t exist on the clock that day. Pick another.',
 };
 
 export function parseSessions(value: string) {
@@ -77,12 +78,19 @@ export class SuggestionError extends Error { constructor(public fields: DraftErr
 export async function submitSuggestion(draft: SuggestionDraft, key: string, submissionId?: string, kind: SuggestionKind = 'listing', experienceId?: string) {
   const { data, error } = await supabase.rpc('submit_listing', { client_key: key, payload: payload(draft, submissionId, kind, experienceId), ...(kind === 'local_spot' ? { kind } : {}) });
   if (!error) return data as string;
-  if (error.message.includes('invalid_listing')) {
-    let raw: Record<string, string> = {}; try { raw = JSON.parse(error.details ?? '{}') as Record<string, string>; } catch {}
-    const aliases: Record<string, keyof SuggestionDraft> = { location: 'location', sessions: 'sessions', hours_text: 'hours', duration_min: 'duration', price: 'priceMin', source: 'source', image_url: 'imageUrl', photo_confirmed: 'photoConfirmed', name: 'name', description: 'description', category: 'category' };
-    throw new SuggestionError(Object.fromEntries(Object.entries(raw).map(([field, code]) => [aliases[field] ?? field, errorText[code] ?? 'Check this value.'])) as DraftErrors);
-  }
-  throw error;
+  throw listingFailure(error);
+}
+
+/** The server's `invalid_listing` answer as a field map keyed by the server's field names, with the text to show under each. */
+export function listingFieldErrors(error: { message: string; details?: string | null }): Record<string, string> | null {
+  if (!error.message.includes('invalid_listing')) return null;
+  let raw: Record<string, string> = {}; try { raw = JSON.parse(error.details ?? '{}') as Record<string, string>; } catch {}
+  return Object.fromEntries(Object.entries(raw).map(([field, code]) => [field, errorText[code] ?? 'Check this value.']));
+}
+const aliases: Record<string, keyof SuggestionDraft> = { location: 'location', sessions: 'sessions', hours_text: 'hours', duration_min: 'duration', price: 'priceMin', source: 'source', image_url: 'imageUrl', photo_confirmed: 'photoConfirmed', name: 'name', description: 'description', category: 'category' };
+function listingFailure(error: { message: string; details?: string | null }) {
+  const fields = listingFieldErrors(error);
+  return fields ? new SuggestionError(Object.fromEntries(Object.entries(fields).map(([field, text]) => [aliases[field] ?? field, text])) as DraftErrors) : error;
 }
 
 const row = (r: { id: string; author_id: string | null; kind?: SuggestionKind; payload: Record<string, unknown>; state: SubmissionState; reason: string | null; created_at: string; updated_at: string }): Submission =>

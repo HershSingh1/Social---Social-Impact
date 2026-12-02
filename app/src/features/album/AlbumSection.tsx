@@ -1,17 +1,18 @@
-// Frame: `TEC-152 · Shared album (P2-02) · draft`, boards A and C. "Photos and notes" on a past plan. The audience line
-// is always first. A photo that fails to upload stays here as a draft, never as posted, with Retry. No public reviews (N8).
+// Frame: `TEC-152 · Shared album (P2-02) · draft`, boards A and C, and 6.2 Album · revised 4208:5370 (fidelity to 4208:5370 unverified:
+// Figma was rate-limited). "Photos and notes" on a past plan. The audience line is always first. A photo that fails to upload
+// stays here as a draft, never as posted, with Retry for that photo. A photo opens the swipe viewer (4198:4490). No public reviews here (N8).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Tag } from '../../ui';
 import { color, minTap, radius, space, type } from '../../ui/theme';
 import { answersKey, fetchMyAnswers } from '../outings/outings';
 import { AddSheet, type NewPost } from './AddSheet';
-import { albumKey, addNote, fetchAlbum, newKey, postPhoto, type AlbumItem } from './api';
+import { albumKey, ALBUM_REFRESH_MS, addNote, fetchAlbum, newKey, type AlbumItem } from './api';
 import { ItemSheet } from './ItemSheet';
-import type { Picked } from './photo';
-
-type Draft = Picked & { key: string; status: 'uploading' | 'failed' };
+import { PhotoViewer } from './PhotoViewer';
+import { UploadTray } from './UploadTray';
+import { useUploads } from './useUploads';
 
 export const audienceLine = (count: number) => `Visible to the ${count} ${count === 1 ? 'person' : 'people'} on this plan`;
 
@@ -19,44 +20,38 @@ export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: 
   planId: string; userId: string; invitees: { userId: string; name: string }[]; groupName: string | null; hasGroup: boolean;
 }) {
   const queryClient = useQueryClient();
-  const album = useQuery({ queryKey: albumKey(planId), queryFn: () => fetchAlbum(planId) });
+  // Photo links last five minutes, so a screen left open reads the album again before they lapse.
+  const album = useQuery({ queryKey: albumKey(planId), queryFn: () => fetchAlbum(planId), refetchInterval: ALBUM_REFRESH_MS });
   const went = useQuery({ queryKey: answersKey(planId, userId), queryFn: () => fetchMyAnswers(planId, userId, false) });
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<AlbumItem | null>(null);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [more, setMore] = useState<AlbumItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const busy = useRef(false);
 
   const audience = audienceLine(invitees.length);
   const nameOf = (id: string) => id === userId ? 'You' : invitees.find(i => i.userId === id)?.name ?? 'Someone';
   const canAdd = went.data?.attended === 'yes';
   const items = album.data ?? [];
-  const mineCount = items.filter(i => i.userId === userId && i.kind === 'photo').length;
+  const photos = items.filter(i => i.kind === 'photo');
+  const mineCount = photos.filter(i => i.userId === userId).length;
   const refresh = () => queryClient.invalidateQueries({ queryKey: albumKey(planId) });
-  const failed = drafts.filter(d => d.status === 'failed');
+  const uploads = useUploads(planId, async count => {
+    setNotice(`${count} ${count === 1 ? 'photo' : 'photos'} added.`);
+    await refresh();
+  });
+  const drafts = uploads.drafts;
+  const failed = drafts.filter(d => d.stage === 'failed');
+  const audienceOf = (i: AlbumItem) => i.audience === 'group' ? `Shared with ${groupName ?? 'the group'}` : audience;
+  const sheetFor = (item: AlbumItem, hideMedia: boolean) => <ItemSheet item={item} hideMedia={hideMedia} mine={item.userId === userId} by={nameOf(item.userId)}
+    groupName={groupName} canShare={hasGroup} audience={item.audience === 'group' ? `shared with ${groupName ?? 'the group'}` : audience.toLowerCase()}
+    onClose={() => { setOpen(null); setMore(null); }}
+    onChanged={async n => { setNotice(n ?? null); setViewing(null); await refresh(); }} />;
 
-  // One draft at a time through the same steps; a failure keeps the draft (and its key) for Retry.
-  async function upload(list: Draft[]) {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      for (const d of list) {
-        setDrafts(cur => cur.map(x => x.key === d.key ? { ...x, status: 'uploading' } : x));
-        try {
-          await postPhoto(planId, d.key, d.uri, d.width, d.height);
-          setDrafts(cur => cur.filter(x => x.key !== d.key));
-        } catch { setDrafts(cur => cur.map(x => x.key === d.key ? { ...x, status: 'failed' } : x)); }
-      }
-      await refresh();
-    } finally { busy.current = false; }
-  }
-
-  async function add({ photos, note }: NewPost) {
-    const fresh: Draft[] = photos.map(p => ({ ...p, key: newKey(), status: 'uploading' }));
-    setDrafts(cur => [...cur, ...fresh]);
+  async function add({ photos: picked, note }: NewPost) {
     if (note) await addNote(planId, newKey(), note); // throws to the button, which shows the error and keeps the sheet
     await refresh();
-    void upload(fresh);
+    uploads.add(picked);
   }
 
   return <Card>
@@ -73,22 +68,20 @@ export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: 
         {failed.length > 0 && <>
           <Label accessibilityRole="alert" style={styles.warn}>{failed.length} {failed.length === 1 ? 'photo' : 'photos'} didn’t upload. They’re saved here as drafts and aren’t posted. Nobody else can see them.</Label>
           <View style={styles.actions}>
-            <Button label="Retry" size="small" onPress={async () => { void upload(failed); }} />
-            <Button label="Remove drafts" size="small" variant="secondary" onPress={async () => setDrafts(cur => cur.filter(d => d.status !== 'failed'))} />
+            {failed.some(d => d.canRetry !== false) && <Button label="Retry" size="small" onPress={async () => uploads.retryAll()} />}
+            <Button label="Remove drafts" size="small" variant="secondary" onPress={async () => uploads.removeFailed()} />
           </View>
         </>}
+        <UploadTray drafts={drafts} onRetry={uploads.retry} onRemove={uploads.remove} />
         {items.length === 0 && drafts.length === 0
           ? <Empty title="No photos yet" description={canAdd ? 'Add the first one.' : 'Only people who went can add photos.'} />
-          : <View style={styles.grid}>
-            {items.filter(i => i.kind === 'photo').map(i => <Pressable key={i.id} accessibilityRole="button" onPress={() => setOpen(i)}
+          : photos.length > 0 && <View style={styles.grid}>
+            {photos.map((i, index) => <Pressable key={i.id} accessibilityRole="button" onPress={() => setViewing(i.id)}
+              accessibilityHint={`Opens the photo viewer. Photo ${index + 1} of ${photos.length}`}
               accessibilityLabel={`Photo added by ${nameOf(i.userId)}${i.audience === 'group' ? ', shared with group' : ''}`} style={styles.tileBox}>
               {i.url ? <Image source={{ uri: i.url }} style={styles.tile} accessible={false} /> : <View style={styles.tile} />}
               {i.audience === 'group' && <View style={styles.tag}><Tag label="Shared with group" variant="dark" /></View>}
             </Pressable>)}
-            {drafts.map(d => <View key={d.key} style={styles.tileBox} accessible accessibilityLabel={d.status === 'failed' ? 'Photo not posted' : 'Photo uploading'}>
-              <Image source={{ uri: d.uri }} style={[styles.tile, styles.dim]} accessible={false} />
-              <View style={styles.tag}><Tag label={d.status === 'failed' ? 'Not posted' : 'Uploading…'} variant="outline" /></View>
-            </View>)}
           </View>}
         {items.filter(i => i.kind === 'note').map(i => <Pressable key={i.id} accessibilityRole="button" onPress={() => setOpen(i)}
           accessibilityLabel={`Note from ${nameOf(i.userId)}: ${i.note}`} style={styles.note}>
@@ -98,9 +91,11 @@ export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: 
         </Pressable>)}
       </>}
     <AddSheet visible={adding} audience={audience} have={mineCount} onClose={() => setAdding(false)} onAdd={add} />
-    {open && <ItemSheet item={open} mine={open.userId === userId} by={nameOf(open.userId)} groupName={groupName} canShare={hasGroup}
-      audience={open.audience === 'group' ? `shared with ${groupName ?? 'the group'}` : audience.toLowerCase()}
-      onClose={() => setOpen(null)} onChanged={async n => { setNotice(n ?? null); await refresh(); }} />}
+    {open && sheetFor(open, false)}
+    {viewing && <PhotoViewer photos={photos} startId={viewing} nameOf={nameOf} audienceOf={audienceOf}
+      onMore={setMore} onClose={() => { setViewing(null); setMore(null); }} onStale={() => { void refresh(); }}>
+      {more && sheetFor(more, true)}
+    </PhotoViewer>}
   </Card>;
 }
 
@@ -112,7 +107,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tileBox: { width: '31%', aspectRatio: 1, minHeight: minTap },
   tile: { width: '100%', height: '100%', borderRadius: radius.sm, backgroundColor: color.surface },
-  dim: { opacity: 0.55 },
   tag: { position: 'absolute', left: space.xs, bottom: space.xs },
   note: { gap: space.xs, padding: space.md, borderRadius: radius.lg, backgroundColor: color.surface, minHeight: minTap },
 });

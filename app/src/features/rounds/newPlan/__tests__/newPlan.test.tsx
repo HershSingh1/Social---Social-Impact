@@ -116,6 +116,8 @@ test('each mode sends the right request', () => {
     .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}` });
   expect(planAction(draft({ mode: 'saved', experienceIds: [CATALOG.flexiblePlace.id] })))
     .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.flexiblePlace.id}` });
+  expect(planAction(draft({ mode: 'idea', timing: 'fixed', experienceIds: [CATALOG.compatibleShow.id], repeat: 'monthly' })))
+    .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}&repeat=monthly` });
   expect(planAction(draft({ mode: 'saved', experienceIds: quizIds }))).toEqual({ kind: 'start_round', mode: 'quiz', experienceIds: quizIds });
 });
 
@@ -124,10 +126,11 @@ test('a round opens the step it is on', () => {
   expect(roundStep({ stage: 'collecting', mode: 'quiz' }, true)).toBe('availability');
   expect(roundStep({ stage: 'collecting', mode: 'find_time' }, false)).toBe('availability');
   expect(roundStep({ stage: 'shortlisting', mode: 'quiz' }, true)).toBe('suggestions');
-  expect(roundStep({ stage: 'voting', mode: 'quiz' }, true)).toBe('overview');
+  expect(roundStep({ stage: 'voting', mode: 'quiz' }, true)).toBe('vote');
+  expect(roundStep({ stage: 'cancelled', mode: 'quiz' }, true)).toBe('vote');
 });
 
-async function renderScreen(props: { experienceId?: string } = {}) {
+async function renderScreen(props: { experienceId?: string; ideaTitle?: string } = {}) {
   const onStarted = jest.fn(); const onOpen = jest.fn();
   mockTables.groups = { name: 'Friday Crew' };
   mockTables.group_members = [{ user_id: ana }, { user_id: ben }];
@@ -156,4 +159,11 @@ test('an own idea at a set time opens the send_plan draft, not start_round', asy
   await fireEvent.press(screen.getByText('Send to 1 member'));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(`/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}`));
   expect(mockRpc.mock.calls.some(([fn]) => fn === 'start_round')).toBe(false);
+});
+
+test('Plan this on a free-text bucket-list idea opens I already have an idea with the title filled in', async () => {
+  fakeServer();
+  await renderScreen({ ideaTitle: 'Learn to surf' });
+  expect(await screen.findByDisplayValue('Learn to surf')).toBeTruthy();
+  expect(screen.getByText('What’s the idea?')).toBeTruthy();
 });

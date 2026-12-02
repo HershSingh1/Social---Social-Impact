@@ -7,6 +7,7 @@ import { listedSessions, newDraft, validateDraft, type PlanDraft } from '../draf
 
 type Result = { data: unknown; error: { message: string } | null };
 const mockSend = jest.fn<(args: Record<string, unknown>) => Promise<Result>>();
+const mockSetRepeat = jest.fn<(args: Record<string, unknown>) => Promise<Result>>();
 function mockBuilder(result: Result) {
   const b: Record<string, unknown> = {};
   for (const m of ['select', 'eq', 'is', 'order']) b[m] = () => b;
@@ -22,6 +23,7 @@ jest.mock('../../../lib/supabase', () => ({ supabase: {
     ? { data: mockExperience, error: null }
     : { data: [{ user_id: 'maya' }, { user_id: 'jordan' }, { user_id: 'sam' }], error: null }),
   rpc: (fn: string, args: Record<string, unknown>) => fn === 'send_plan' ? mockSend(args)
+    : fn === 'set_repeat' ? mockSetRepeat(args)
     : Promise.resolve({ data: [{ user_id: 'jordan', display_name: 'Jordan' }, { user_id: 'sam', display_name: 'Sam' }], error: null }),
 } }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories can't use import
@@ -39,7 +41,7 @@ const draft = (change: Partial<PlanDraft> = {}): PlanDraft => ({
   ...newDraft(source, { start: new Date('2026-11-14T16:00:00Z'), durationMin: 120, meetingPoint: 'South gate', recipients: ['jordan'] }), ...change,
 });
 
-beforeEach(async () => { mockSend.mockReset(); mockKey = 0; mockExperience = flexible; await AsyncStorage.clear(); });
+beforeEach(async () => { mockSend.mockReset(); mockSetRepeat.mockReset(); mockKey = 0; mockExperience = flexible; await AsyncStorage.clear(); });
 
 test('validation: past start, end before start, a skipped DST hour, and field lengths', () => {
   expect(validateDraft(draft(), NOW)).toEqual({});
@@ -126,6 +128,23 @@ test('a set-time activity shows its sessions as hints and Review still works for
   expect(screen.getByRole('button', { name: 'Review' }).props.accessibilityState.disabled).toBe(false);
   await tap('Review');
   expect(screen.getByText('Review your plan')).toBeTruthy();
+});
+
+test('a repeat chosen on New plan is applied after the send, and a failed set_repeat retries with the same key', async () => {
+  mockOnSent.mockClear();
+  mockSend.mockResolvedValue({ data: 'plan-1', error: null });
+  mockSetRepeat.mockResolvedValueOnce({ data: null, error: { message: 'offline' } }).mockResolvedValueOnce({ data: null, error: null });
+  await render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <PlanDraftScreen source={source} organizerId="maya" proposedStart="2099-11-14T16:00:00Z" repeatRule="every_2_weeks" onSent={mockOnSent} />
+  </QueryClientProvider>);
+  expect(await screen.findByText('Repeats every 2 weeks once you send it')).toBeTruthy();
+  await tap('Review');
+  await tap('Send invitation');
+  expect(mockOnSent).not.toHaveBeenCalled();
+  await tap('Retry');
+  expect(mockSend.mock.calls.map(call => call[0].client_key)).toEqual(['key-1', 'key-1']);
+  expect(mockSetRepeat).toHaveBeenLastCalledWith({ plan_id: 'plan-1', rule: 'every_2_weeks' });
+  expect(mockOnSent).toHaveBeenCalledWith('plan-1');
 });
 
 test('known price and booking: no checkbox, and acknowledged is sent as false', async () => {

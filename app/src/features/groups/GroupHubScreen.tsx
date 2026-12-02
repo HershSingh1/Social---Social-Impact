@@ -1,5 +1,6 @@
 // Figma: 4223:5309 2.4 Group Hub (file 2kbelG2zUMSgjLrSy0YLUF). Plans: the active round's steps and its next step,
 // the open vote and upcoming plans. Ideas: saved ideas and the bucket list. Memories: past outings.
+// 4192:3722 adds the repeating rows and their stop-repeating sheet under Upcoming (RepeatingPlans).
 // The members line opens the lobby (code, roster, owner controls). The + opens the Create sheet for this group.
 import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
@@ -8,19 +9,21 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { closesIn, formatWhen } from '../../lib/time';
+import { BucketIdeas } from '../bucket/BucketIdeas';
 import { BucketList } from '../bucket/BucketList';
 import { PastOutings } from '../outings/PastOutings';
 import { GroupHeader } from './GroupLobbyScreen';
 import { NO_LONGER_IN_GROUP } from './GroupRosterScreen';
 import { activeRoundKey, fetchActiveRound, roundCard, type RoundCard, type StepState } from './hub';
 import { fetchGroupExtras, groupExtrasKey } from './overview';
+import { RepeatingPlans } from './RepeatingPlans';
 import { SavedIdeas } from './SavedIdeas';
 import { useGroupRoster } from './useGroupRoster';
 
 type Props = {
   groupId: string;
   userId: string;
-  /** Every destination is a route: round steps, /round/new, /pick, /plan, /experience, the lobby and the Create sheet. */
+  /** Every destination is a route: round steps, /round/new, /pick, /plan, /album, /experience, the lobby and the Create sheet. */
   onOpen: (href: string) => void;
   onBack: () => void;
 };
@@ -116,6 +119,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
           : plans.map(plan => <LinkRow key={plan.id} title={plan.name} detail={formatWhen(plan.startAt)} onPress={() => onOpen(`/plan/${plan.id}`)} />)}
         <Label style={styles.caption}>Plans you weren’t invited to stay hidden.</Label>
       </Card>
+      <RepeatingPlans groupId={groupId} userId={userId} />
     </>}
 
     {tab === 'Ideas' && <>
@@ -123,10 +127,11 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
         <Label accessibilityRole="header" style={type.title2}>Saved ideas</Label>
         <SavedIdeas groupId={groupId} userId={userId} onOpenExperience={id => onOpen(`/experience/${id}`)} />
       </Card>
+      <BucketIdeas userId={userId} scope={{ kind: 'group', groupId }} listName="Group bucket list" />
       <BucketList groupId={groupId} userId={userId} />
     </>}
 
-    {tab === 'Memories' && <PastOutings groupId={groupId} />}
+    {tab === 'Memories' && <PastOutings groupId={groupId} onOpenAlbum={planId => onOpen(`/album/${planId}`)} />}
   </Screen>;
 }
 
