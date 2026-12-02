@@ -19,13 +19,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const noon = (day: string) => fromChicagoLocal(`${day}T12:00`) ?? new Date();
 
 // The picked day. iOS shows a compact date field in the sheet; Android opens its date dialog, then offers "Change date".
-function DayPicker({ day, onChange }: { day: string; onChange: (day: string) => void }) {
+export function DayPicker({ day, onChange, label = 'Date' }: { day: string; onChange: (day: string) => void; label?: string }) {
   const [open, setOpen] = useState(true);
   const today = chicagoToday();
   return <View style={styles.picker}>
     {/* The picker runs in Austin time whatever the phone's zone is (rule 4). */}
     {(open || Platform.OS === 'ios') && <DateTimePicker value={noon(day)} minimumDate={noon(today)} mode="date"
-      display={Platform.OS === 'ios' ? 'compact' : 'default'} timeZoneName={PLAN_TIME_ZONE} accessibilityLabel="Date"
+      display={Platform.OS === 'ios' ? 'compact' : 'default'} timeZoneName={PLAN_TIME_ZONE} accessibilityLabel={label}
       onChange={(event, picked) => {
         if (Platform.OS === 'android') setOpen(false);
         if (picked && event.type !== 'dismissed') onChange(toChicagoLocal(picked).slice(0, 10));

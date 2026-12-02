@@ -46,17 +46,33 @@ export type IdeaDetail =
   | { kind: 'progress'; done: number; total: number }
   | { kind: 'end_date'; day: string };
 
-export type NewIdea = { clientKey: string; scope: IdeaScope; title: string; detail: IdeaDetail };
+export type NewIdea = { clientKey: string; scope: IdeaScope; title: string; detail: IdeaDetail; experienceId?: string };
 
 /** Creates an idea. The same clientKey with the same fields returns the same idea, so a retry never duplicates. */
 export async function addIdea(input: NewIdea): Promise<BucketIdea> {
-  const d = input.detail;
   const { data, error } = await supabase.rpc('set_bucket_idea', {
     client_key: input.clientKey, group_id: input.scope.kind === 'group' ? input.scope.groupId : null,
     title: input.title.trim(),
+    ...(input.experienceId ? { experience_id: input.experienceId } : {}),
+    ...detailArgs(input.detail),
+  });
+  if (error) throw error;
+  return fromRow(data as Row);
+}
+
+function detailArgs(d: IdeaDetail) {
+  return {
     cost_cents: d.kind === 'cost' ? d.cents : null,
-    progress_done: d.kind === 'progress' ? d.done : null, progress_total: d.kind === 'progress' ? d.total : null,
+    progress_done: d.kind === 'progress' ? d.done : null,
+    progress_total: d.kind === 'progress' ? d.total : null,
     ends_on: d.kind === 'end_date' ? d.day : null,
+  };
+}
+
+export async function editIdea(idea: BucketIdea, clientKey: string, title: string, detail: IdeaDetail): Promise<BucketIdea> {
+  const { data, error } = await supabase.rpc('edit_bucket_idea', {
+    idea_id: idea.id, expected_version: idea.version, client_key: clientKey, title,
+    ...detailArgs(detail),
   });
   if (error) throw error;
   return fromRow(data as Row);
@@ -79,9 +95,23 @@ export type IdeaForm = {
   cost: string; done: string; total: string; endsOn: string;
 };
 export const emptyIdeaForm = (): IdeaForm => ({ title: '', detail: 'none', cost: '', done: '', total: '', endsOn: '' });
+export function ideaFormFor(idea?: BucketIdea): IdeaForm {
+  const form = emptyIdeaForm();
+  if (!idea) return form;
+  form.title = idea.title;
+  if (idea.costCents !== null) return { ...form, detail: 'cost', cost: String(idea.costCents / 100) };
+  if (idea.progressTotal !== null) return {
+    ...form, detail: 'progress', done: String(idea.progressDone ?? 0), total: String(idea.progressTotal),
+  };
+  return idea.endsOn ? { ...form, detail: 'end_date', endsOn: idea.endsOn } : form;
+}
 export type IdeaFormErrors = Partial<Record<'title' | 'detail', string>>;
 
-const isRealDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+function isRealDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const date = new Date(`${day}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
 
 /** Field errors, or the cleaned idea. Nothing is cleared: the caller keeps the form as typed. */
 export function checkIdeaForm(form: IdeaForm, today = chicagoToday()): { errors: IdeaFormErrors } | { detail: IdeaDetail; title: string } {

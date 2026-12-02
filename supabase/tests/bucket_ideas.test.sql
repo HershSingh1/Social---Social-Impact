@@ -218,5 +218,22 @@ select is((select count(*) from bucket_ideas where title = 'Bob''s idea' and gro
   1::bigint, 'A group idea outlives its creator');
 select is((select count(*) from bucket_ideas where title = 'Kayak'), 1::bigint, 'Other group ideas are untouched');
 
+-- Replace or clear a detail. A lost response must not erase the next editor's change.
+set local role authenticated;
+select pg_temp.as_user('alice');
+select set_config('test.bucket_edit_id', public.set_bucket_idea(pg_temp.id('edit-create'), null, 'Edit me', null, 1500) ->> 'id', true);
+select is(public.edit_bucket_idea(current_setting('test.bucket_edit_id')::uuid, pg_temp.id('edit-clear'), 1, 'Renamed') -> 'cost_cents',
+  'null'::jsonb, 'An edit can clear the prior detail');
+select is(public.edit_bucket_idea(current_setting('test.bucket_edit_id')::uuid, pg_temp.id('edit-progress'), 2, 'Renamed', null, 1, 4) ->> 'progress_total',
+  '4', 'A later edit adds progress');
+select is(public.edit_bucket_idea(current_setting('test.bucket_edit_id')::uuid, pg_temp.id('edit-clear'), 1, 'Renamed') ->> 'progress_total',
+  '4', 'Retrying the clear preserves a later edit');
+select throws_ok($$select public.edit_bucket_idea(current_setting('test.bucket_edit_id')::uuid, pg_temp.id('edit-stale'), 1, 'Stale')$$,
+  'P0001', 'version_conflict', 'Stale edits cannot overwrite a new title or detail');
+select pg_temp.as_user('outsider');
+select throws_ok($$select public.edit_bucket_idea(current_setting('test.bucket_edit_id')::uuid, pg_temp.id('edit-foreign'), 3, 'Foreign edit')$$,
+  'P0001', 'idea_not_found', 'Another account cannot edit a private idea');
+reset role;
+
 select * from finish();
 rollback;

@@ -28,6 +28,7 @@ export function BucketListScreen({ userId, initialGroupId }: Props) {
     {waiting ? <Loading variant="skeleton" label="Loading the bucket list…" />
       : group ? <BucketIdeas key={group.id} userId={userId} scope={{ kind: 'group', groupId: group.id }} listName={group.name} />
         : <BucketIdeas key="mine" userId={userId} scope={{ kind: 'mine' }} listName="Mine" />}
+    <Button label="Seasonal ideas" variant="secondary" onPress={() => router.push('/seasonal' as never)} />
     <Button label="Back" variant="text" onPress={() => router.back()} />
   </Screen>;
 }

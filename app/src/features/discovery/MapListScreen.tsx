@@ -3,6 +3,7 @@
 // follows those; D1 brought the card text, list/map parity, Clear filters and the city choice to the new frames.
 // Map and List share the same filtered results; search, filters and the selected pin are kept when switching.
 import * as Location from 'expo-location';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { FlatList, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
@@ -10,7 +11,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, Chip, Empty, ErrorState, Label, Loading, Tag, TextField } from '../../ui';
 import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
-import { collectionLine, seasonalIds, useCollections, type Collection } from '../bucket/collections';
+import { collectionLine, collectionState, seasonalIds, useCollections, type Collection } from '../bucket/collections';
 import { useBudgetHidden } from '../budget/budget';
 import { useMyGroups } from '../groups/useMyGroups';
 import { CommunityCard, CommunityControls, DiscoverSegments, PremiumInformation } from './Community';
@@ -149,6 +150,7 @@ function Chips({ userId, context, groups, areaApplied, collections, collectionId
       {filters.date !== 'any' && <Chip label={dateFilterLabel(filters.date)} selected onPress={() => setDate('any')} />}
       {!filters.includeUnknownPrices && <Chip label="Known prices only" selected onPress={() => setIncludeUnknownPrices(true)} />}
       {areaApplied && <Chip label="In this area" selected onPress={onClearArea} />}
+      {userId && collections.length > 0 && <Chip label="Seasonal ideas" onPress={() => router.push('/seasonal' as never)} />}
       {collections.map(c => <Chip key={c.id} label={c.name} selected={collectionId === c.id}
         onPress={() => onCollection(collectionId === c.id ? undefined : c.id)} />)}
     </ScrollView>
@@ -194,7 +196,8 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
   const collections = useCollections();
   const today = chicagoToday();
   const seasonal = useMemo(() => (collections.data ?? [])
-    .map(collection => ({ collection, ids: seasonalIds(collection, catalog ?? [], today) })).filter(s => s.ids.size > 0),
+    .filter(collection => collectionState(collection, catalog ?? [], today) === 'valid')
+    .map(collection => ({ collection, ids: seasonalIds(collection, catalog ?? [], today) })),
   [collections.data, catalog, today]);
   const activeCollection = seasonal.find(s => s.collection.id === collectionId);
   const inCollection = activeCollection
