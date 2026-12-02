@@ -59,7 +59,11 @@ export type RoundErrorCode =
   | 'invalid_window' | 'not_organizer' | 'selection_closed' | 'stale_round'
   | 'window_not_found' | 'invalid_filters' | 'invalid_cursor' | 'invalid_limit' | 'shortlist_closed' | 'invalid_shortlist'
   | 'not_compatible' | 'shortlist_full' | 'invalid_shortlist_size' | 'shortlist_incompatible' | 'vote_deadline_passed'
-  | 'open_pick_exists';
+  | 'open_pick_exists'
+  | 'mutation_id_required' | 'voting_closed' | 'invalid_ballot' | 'activity_not_in_vote' | 'time_not_in_vote'
+  | 'incompatible_choice' | 'stale_ballot' | 'too_many_times' | 'not_voting' | 'round_ballot_required'
+  | 'invalid_status' | 'not_invited' | 'plan_cancelled' | 'answers_locked' | 'stale_revision'
+  | 'organizer_cannot_decline' | 'maybe_not_supported';
 
 export const ROUND_LIMITS = {
   maxDays: 14,
@@ -75,6 +79,8 @@ export const ROUND_LIMITS = {
   maxShortlist: 5,
   defaultSuggestionPage: 20,
   maxSuggestionPage: 50,
+  maxBallotActivities: 5,
+  maxTimeCandidates: 10,
 } as const;
 
 /** rpc('start_round'). Same key and same request returns the original round; same key, different request fails. */
@@ -129,6 +135,7 @@ export type PlanningRoundRow = {
   collect_by: Instant; vote_by: Instant; repeat_rule: RepeatRule | null; stage: Stage; version: number; overlap_version: number;
   selected_start_at: Instant | null; selected_end_at: Instant | null; selected_window_id: Id | null; pick_id: Id | null; plan_id: Id | null; created_at: Instant;
   vote_client_key?: Id | null; vote_opened_at?: Instant | null; vote_rules_version?: number | null;
+  totals_version?: number; closed_at?: Instant | null; close_result?: CloseRoundVoteResult | null;
 };
 /** rpc('select_round_window'). Organizer only, while collecting or shortlisting. The window must be duration_min long
  * and made of the round's own cells (invalid_window). expected_version is the round `version`; a mismatch fails with
@@ -197,5 +204,60 @@ export type RoundShortlistRow = {
 };
 export type RoundTimeCandidateRow = {
   id: Id; round_id: Id; window_id: Id | null; start_at: Instant; end_at: Instant; ordinal: number; created_by: Id | null;
-  created_at: Instant;
+  created_at: Instant; client_key?: Id | null;
 };
+
+export type RoundTimePairRow = { round_id: Id; time_id: Id; experience_id: Id };
+/** The caller's own ballot. RLS returns no one else's. */
+export type RoundBallotRow = {
+  round_id: Id; user_id: Id; time_id: Id; ballot_version: number; last_mutation_id: Id; submitted_at: Instant;
+};
+export type RoundBallotActivityRow = { round_id: Id; user_id: Id; experience_id: Id };
+
+/** rpc('submit_round_ballot'). Replaces the caller's ballot: 1 to 5 shortlisted activities and one time that fits at
+ * least one of them (incompatible_choice). expected_ballot_version is 0 before the first submit; a mismatch fails with
+ * stale_ballot and the current version in `details`. Resending the same mutation_id returns the stored result, even
+ * after the cutoff. After the cutoff or the close a change fails with voting_closed. */
+export type SubmitRoundBallotArgs = {
+  round_id: Id; activity_ids: Id[]; time_id: Id; expected_ballot_version: number; mutation_id: Id;
+};
+export type SubmitRoundBallotResult = { ballot_version: number; submitted_at: Instant; totals_version: number };
+
+/** rpc('propose_round_time'). Any active voter while voting. duration_min long, made of the round's cells, still ahead,
+ * and fitting at least one shortlisted activity (not_compatible). An interval already offered returns its id. */
+export type ProposeRoundTimeArgs = { round_id: Id; start_at: Instant; end_at: Instant; client_key: Id };
+export type ProposeRoundTimeResult = { time_id: Id; ordinal: number; version: number };
+
+/** rpc('get_round_vote'). Counts only; never who chose what. */
+export type GetRoundVoteArgs = { round_id: Id };
+export type GetRoundVoteResult = {
+  stage: Stage;
+  vote_by: Instant;
+  eligible: number;
+  voted: number;
+  activities: { experience_id: Id; approvals: number }[];
+  times: (Interval & { time_id: Id; ordinal: number; experience_ids: Id[]; votes: number })[];
+  totals_version: number;
+  version: number;
+  result: CloseRoundVoteResult | null;
+};
+
+/** Why the winner beat the runner-up: more approvals, an earlier compatible start, or shortlist order. */
+export type TieReason = 'most_approvals' | 'earliest_start' | 'insertion_order';
+/** rpc('close_round_vote'). The organizer any time while voting; any active member after vote_by. A repeated or racing
+ * close returns the same frozen result. confirmed creates exactly one sent plan with RSVPs. */
+export type CloseRoundVoteArgs = { round_id: Id };
+export type CloseRoundVoteResult =
+  | {
+      outcome: 'confirmed'; plan_id: Id; winner: { experience_id: Id; time_id: Id }; tie_reason: TieReason;
+      counts: { ballots: number; eligible: number; approvals: number; time_votes: number }; rules_version: 2;
+    }
+  | {
+      outcome: 'no_votes'; plan_id: null; winner: null; tie_reason: null;
+      counts: { ballots: number; eligible: number }; rules_version: 2;
+    };
+
+/** rpc('respond_v2'). Maybe only on a plan a round created (maybe_not_supported); the organizer stays Going. A stale
+ * revision fails with stale_revision and the current revision in `details`; refetch before answering again. */
+export type RespondV2Args = { plan_id: Id; revision: number; status: 'going' | 'maybe' | 'cant_go' };
+export type RespondV2Result = { revision: number; counts: CountsV2 };
