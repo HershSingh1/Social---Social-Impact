@@ -147,7 +147,7 @@ function RsvpEdit({ id, plan }: { id: string; plan: Row }) {
       )}</Field>
       {selected && <div className="actions">
         {ANSWERS.filter(a => round || a.status !== 'maybe').map(a => (
-          <ConfirmButton key={a.status} label={round ? a.roundLabel : a.legacyLabel}
+          <ConfirmButton key={`${invitee}-${a.status}`} label={round ? a.roundLabel : a.legacyLabel}
             prompt={`Change ${s(selected, 'display_name') || 'this invitee'}’s RSVP to ${round ? a.roundLabel : a.legacyLabel}?`}
             confirmLabel="Change RSVP" danger={false} busy={change.isPending || s(selected, 'status') === a.status}
             onConfirm={() => { setMessage(''); change.mutate(a.status); }} />

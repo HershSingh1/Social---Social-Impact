@@ -8,12 +8,12 @@ import { PbaIcon } from './pbaIcons';
 // Bucket List (4223:6286) and the list picker (4171:1955) in Drafts · Claude.
 const MAX_ROWS = 5;
 
-function Nav() {
+function Nav({ canAdd }: { canAdd: boolean }) {
   return (
     <div className="ph-nav">
       <span className="ph-nav-side"><span className="ph-pba-iconbtn"><Icon name="chevron-left" size={24} /></span></span>
       <div className="ph-nav-title"><div className="ph-headline">Bucket list</div></div>
-      <span className="ph-nav-side right"><span className="ph-pba-iconbtn"><Icon name="plus" size={24} /></span></span>
+      <span className="ph-nav-side right">{canAdd && <span className="ph-pba-iconbtn"><Icon name="plus" size={24} /></span>}</span>
     </div>
   );
 }
@@ -57,7 +57,7 @@ export function BucketPhone({ data, userName, groups, sheet, scale }: {
         </>
       ) : undefined}
     >
-      <Nav />
+      <Nav canAdd={hasAccess} />
       <div className="ph-content ph-pba-bucket">
         <span className="ph-pba-pill"><span className="ph-pba-pillavatar">{initials(userName)}</span><span className="ph-pba-pilllabel">{label}</span><PbaIcon name="chevron-down" size={14} color="#fff" /></span>
         {hasAccess ? <>

@@ -28,7 +28,9 @@ export function PlanPhone({ plan, experience, viewerId, sheet, scale }: {
   const answers = round ? ['Yes', 'Maybe', 'No'] : ['Going', 'Can’t go'];
   const answer = round ? choice : choice === 'Yes' ? 'Going' : choice === 'No' ? 'Can’t go' : '';
   const organizer = viewerId === s(plan, 'organizer_id');
-  const canAnswer = state === 'sent' && Date.parse(s(rev, 'start_at')) > Date.now() &&
+  const now = Date.now();
+  const ended = state === 'sent' && Date.parse(s(rev, 'end_at')) <= now;
+  const canAnswer = state === 'sent' && Date.parse(s(rev, 'start_at')) > now &&
     rsvps.some(row => s(row, 'user_id') === viewerId && !row.removed_at);
   const ticket = experience?.booking_url;
 
@@ -62,7 +64,7 @@ export function PlanPhone({ plan, experience, viewerId, sheet, scale }: {
         </div>
         <div className="ph-detail">
           <div className="ph-stack" style={{ gap: 6, alignItems: 'flex-start' }}>
-            <Tag tone={tag.tone}>{round && state === 'sent' ? 'Confirmed by group vote' : tag.label}</Tag>
+            {(round || state === 'cancelled' || ended) && <Tag tone={tag.tone}>{round && state === 'sent' ? 'Confirmed by group vote' : ended ? 'Ended' : tag.label}</Tag>}
             <div className="ph-title1">{name}</div>
             {state === 'cancelled' && s(plan, 'cancel_reason') && <div className="ph-callout">Cancelled: {s(plan, 'cancel_reason')}</div>}
           </div>
