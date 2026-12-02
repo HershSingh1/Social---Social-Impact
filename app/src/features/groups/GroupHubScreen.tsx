@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { closesIn, formatWhen } from '../../lib/time';
+import { BucketIdeas } from '../bucket/BucketIdeas';
 import { BucketList } from '../bucket/BucketList';
 import { PastOutings } from '../outings/PastOutings';
 import { GroupHeader } from './GroupLobbyScreen';
@@ -123,6 +124,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
         <Label accessibilityRole="header" style={type.title2}>Saved ideas</Label>
         <SavedIdeas groupId={groupId} userId={userId} onOpenExperience={id => onOpen(`/experience/${id}`)} />
       </Card>
+      <BucketIdeas userId={userId} scope={{ kind: 'group', groupId }} listName="Group bucket list" />
       <BucketList groupId={groupId} userId={userId} />
     </>}
 

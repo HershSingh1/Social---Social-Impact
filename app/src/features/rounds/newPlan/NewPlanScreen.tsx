@@ -18,6 +18,8 @@ import { sendRound } from './send';
 
 type Props = {
   userId: string; groupId: string; experienceId?: string;
+  /** A bucket-list idea in words (no catalog activity): opens I already have an idea with the title filled in. */
+  ideaTitle?: string;
   onClose: () => void; onStarted: (round: StartRoundResult) => void; onOpen: (href: string) => void;
 };
 type View3 = 'choose' | 'idea' | 'saved';
@@ -30,7 +32,7 @@ const MODES: { mode: NewPlanMode; icon: Feathers; title: string; line: string }[
   { mode: 'saved', icon: 'bookmark', title: 'Pick from saved ideas', line: 'Choose from the group’s bucket list' },
 ];
 
-export function NewPlanScreen({ userId, groupId, experienceId, onClose, onStarted, onOpen }: Props) {
+export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClose, onStarted, onOpen }: Props) {
   const context = useQuery({ queryKey: newPlanKey(userId, groupId), queryFn: () => fetchNewPlanContext(groupId, userId) });
   const [draft, setDraft] = useState<NewPlanDraft | null>(null);
   const [view, setView] = useState<View3>('choose');
@@ -40,8 +42,12 @@ export function NewPlanScreen({ userId, groupId, experienceId, onClose, onStarte
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    void loadPlanDraft(userId, groupId).then(saved => setDraft(saved ?? newPlanDraft(groupId, experienceId ? [experienceId] : [])));
-  }, [userId, groupId, experienceId]);
+    void loadPlanDraft(userId, groupId).then(saved => {
+      const base = saved ?? newPlanDraft(groupId, experienceId ? [experienceId] : []);
+      // Plan this on a bucket-list idea: start from I already have an idea with its title.
+      if (ideaTitle) { setDraft({ ...base, mode: 'idea', title: ideaTitle.slice(0, 80) }); setView('idea'); } else setDraft(base);
+    });
+  }, [userId, groupId, experienceId, ideaTitle]);
   useEffect(() => { if (draft) void savePlanDraft(userId, draft); }, [draft, userId]);
 
   if (!draft || context.isLoading) return <Screen><Loading label="Loading new plan…" /></Screen>;

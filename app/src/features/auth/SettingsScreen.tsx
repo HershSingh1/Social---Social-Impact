@@ -21,6 +21,7 @@ const PREFERENCES: LinkRow[] = [
   { icon: 'sliders', label: 'Preferences', href: '/preferences' },
   { icon: 'dollar-sign', label: 'Budget and getting around', href: '/profile-defaults' },
   { icon: 'help-circle', label: 'Activity quiz', href: '/quiz' },
+  { icon: 'list', label: 'Bucket list', href: '/bucket' },
 ];
 
 export function SettingsScreen() {
