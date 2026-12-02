@@ -39,8 +39,8 @@ export function SubmittedView({ draft, submission, onEdit }: { draft: EventDraft
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', gap: space.md, paddingTop: space.xxl },
-  tile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   card: { alignSelf: 'stretch', marginTop: space.md },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },

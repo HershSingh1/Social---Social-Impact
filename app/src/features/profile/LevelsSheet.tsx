@@ -31,8 +31,8 @@ const styles = StyleSheet.create({
   secondary: { ...type.callout, color: color.textSecondary },
   list: { gap: space.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.xs },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },
 });

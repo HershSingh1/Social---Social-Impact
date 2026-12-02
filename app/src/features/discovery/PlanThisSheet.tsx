@@ -81,5 +81,5 @@ const styles = StyleSheet.create({
   ring: { width: size.mapIcon + space.xs, height: size.mapIcon + space.xs, borderRadius: size.mapIcon, borderWidth: 1.5, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },
   ringOn: { borderColor: color.primary, backgroundColor: color.primary },
   dot: { width: space.sm, height: space.sm, borderRadius: space.xs, backgroundColor: color.onPrimary },
-  plus: { width: size.mapIcon + space.sm, height: size.mapIcon + space.sm, borderRadius: radius.xs, backgroundColor: color.orangeSoft, borderWidth: 1, borderColor: color.orange, alignItems: 'center', justifyContent: 'center' },
+  plus: { width: size.mapIcon + space.sm, height: size.mapIcon + space.sm, borderRadius: radius.xs, backgroundColor: color.tileFill, borderWidth: 1, borderColor: color.tileBorder, alignItems: 'center', justifyContent: 'center' },
 });

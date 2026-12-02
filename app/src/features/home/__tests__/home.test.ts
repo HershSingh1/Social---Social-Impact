@@ -16,6 +16,7 @@ const pick = (overrides: Partial<HubPick>): HubPick => ({
 test('the date line and greeting come from Austin time and the profile name', () => {
   expect(todayLine(now)).toBe('Friday, Nov 13');
   expect(greeting('  Hersh ')).toBe('Hi, Hersh');
+  expect(greeting('Hersh Singh')).toBe('Hi, Hersh');
   expect(greeting(null)).toBe('Hi there');
 });
 

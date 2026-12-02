@@ -25,7 +25,7 @@ export function HostRow({ hostId }: { hostId: string }) {
 
 const styles = StyleSheet.create({
   row: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
-    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: space.xxs },
 });

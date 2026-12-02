@@ -3,11 +3,12 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
 import { router, type Href, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useContext, useEffect, useState, type ComponentProps } from 'react';
+import Feather from '@expo/vector-icons/Feather';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
-import { color, inset, minTap, radius, shadow, space, type } from '@/ui/theme';
+import { color, inset, minTap, radius, screenGradient, shadow, size, space, type } from '@/ui/theme';
 import { useAuth } from '@/features/auth';
 import { WantToDo } from '@/features/bucket/WantToDo';
 import { HostRow } from '@/features/publish/HostRow';
@@ -28,6 +29,8 @@ import {
   type Experience, formatCheckedOn, formatLocation, formatPrice, formatTiming, sourceUrl,
 } from './experience';
 
+const HERO_HEIGHT = 186; // photo below the status bar in 4169:333 (233 pt tall with the 47 pt bar)
+
 const selection = 'id,name,category,description,area,image_url,address,provider_name,price_kind,price_min,price_max,timing_kind,sessions,hours_text,duration_min,meeting_point,booking_required,booking_url,source,checked_on,status,origin,added_by,host_id';
 
 async function loadExperience(id: string) {
@@ -46,10 +49,12 @@ function priceTexts(experience: Experience) {
   return { tag: money, row: money === 'Free' ? money : `${money} per person` };
 }
 
-function InfoRow({ icon, title, detail, action }: { icon: string; title: string; detail: string; action?: { label: string; onPress: () => void } }) {
+type FeatherName = ComponentProps<typeof Feather>['name'];
+
+function InfoRow({ icon, title, detail, action }: { icon: FeatherName; title: string; detail: string; action?: { label: string; onPress: () => void } }) {
   return <View style={styles.infoRow}>
     <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Text maxFontSizeMultiplier={1} style={styles.icon}>{icon}</Text>
+      <Feather name={icon} size={size.menuIcon} color={color.text} />
     </View>
     <View style={styles.infoText}><Label style={type.subhead}>{title}</Label><Label style={type.caption}>{detail}</Label></View>
     {action && <Button label={action.label} variant="text" size="compact" onPress={action.onPress} />}
@@ -69,16 +74,19 @@ export function goBack() {
   else router.replace('/discover' as Href);
 }
 
-function BackButton() {
-  return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.backHit}>
-    <View style={styles.backCircle}><Label style={type.title2}>‹</Label></View>
+function BackButton({ top = 56 }: { top?: number }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={[styles.backHit, { top }]}>
+    <View style={styles.backCircle}><Feather name="chevron-left" size={size.tabIcon} color={color.text} /></View>
   </Pressable>;
 }
 
-function SaveButton({ saved, onPress }: { saved: boolean; onPress: () => void }) {
+// Bookmark on the photo (4169:333); filled once saved (4196:4495).
+function SaveButton({ saved, onPress, top }: { saved: boolean; onPress: () => void; top: number }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Saved. Change where this is saved' : 'Save this activity'}
-    onPress={onPress} style={styles.saveHit}>
-    <View style={styles.backCircle}><Label style={type.title2}>{saved ? '★' : '☆'}</Label></View>
+    onPress={onPress} style={[styles.saveHit, { top }]}>
+    <View style={[styles.backCircle, saved && styles.savedCircle]}>
+      <Feather name="bookmark" size={size.tabIcon - 2} color={saved ? color.onPrimary : color.text} />
+    </View>
   </Pressable>;
 }
 
@@ -87,6 +95,9 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
   const [reportOpen, setReportOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
+  // Read from context so the screen still renders where no provider is mounted (unit tests); the top is then 0.
+  const topInset = useContext(SafeAreaInsetsContext)?.top ?? 0;
+  const buttonTop = topInset + space.xs;
   const saves = useSaves(userId);
   const saved = !!userId && !!saves.data && isSavedAnywhere(saves.data, userId, experience.id);
   useEffect(() => {
@@ -106,7 +117,8 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
 
   return <View style={styles.flex}>
     <ScrollView contentContainerStyle={styles.content}>
-      <View style={styles.hero}>
+      {/* The photo runs under the status bar, as in 4169:333. */}
+      <View style={[styles.hero, { height: HERO_HEIGHT + topInset }]}>
         {experience.image_url && !imageFailed
           ? <Image source={{ uri: experience.image_url }} resizeMode="cover" style={styles.heroImage}
             accessibilityLabel={`${experience.name} photo`} onError={() => setImageFailed(true)} />
@@ -114,8 +126,8 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
             accessibilityLabel={`${experience.category} placeholder image`}>
             <Label style={type.title1}>{experience.category}</Label>
           </View>}
-        <BackButton />
-        {userId && <SaveButton saved={saved} onPress={() => setSaveOpen(true)} />}
+        <BackButton top={buttonTop} />
+        {userId && <SaveButton saved={saved} onPress={() => setSaveOpen(true)} top={buttonTop} />}
       </View>
 
       <View style={styles.body}>
@@ -123,17 +135,21 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
         <LocalSpotTags item={experience} />
         {experience.origin === 'local_spot' && <Tag label="Premium" variant="outline" />}
         <Label accessibilityRole="header" style={type.title1}>{experience.name}</Label>
-        <InfoRow icon="◷" title={timing.label} detail={timing.detail} />
+        <InfoRow icon="calendar" title={timing.label} detail={timing.detail} />
         {timing.sessions.length > 0 && <View style={styles.tags}>{timing.sessions.map(session => <Tag key={session} label={session} />)}</View>}
-        <InfoRow icon="⌖" title={location}
+        <InfoRow icon="map-pin" title={location}
           detail={directions ? `Meeting point: ${meetingPoint}` : 'Directions open once the address is checked.'}
           action={directions ? { label: 'Directions', onPress: () => { void Linking.openURL(directions); } } : undefined} />
-        <InfoRow icon="$" title={price.row} detail={`Duration: ${formatDuration(experience.duration_min) ?? 'varies'}`} />
+        <InfoRow icon="dollar-sign" title={price.row} detail={`Duration: ${formatDuration(experience.duration_min) ?? 'varies'}`} />
         {experience.host_id && <HostRow hostId={experience.host_id} />}
+        {/* About comes before the interest row and reviews, as in 4169:333. */}
+        <View style={styles.about}>
+          <Label accessibilityRole="header" style={type.headline}>About</Label>
+          <Label style={styles.aboutText}>{experience.description.trim() || 'Description being checked.'}</Label>
+        </View>
         {userId && <InterestRoster experienceId={experience.id} userId={userId} />}
         {userId && <WantToDo experienceId={experience.id} experienceName={experience.name} userId={userId} />}
 
-        <Card variant="default"><Label style={type.headline}>About</Label><Label>{experience.description.trim() || 'Description being checked.'}</Label></Card>
         {userId && <PublicReviews experienceId={experience.id} />}
         <BookingNotice required={experience.booking_required} providerName={experience.provider_name}
           url={experience.booking_url || url} />
@@ -167,7 +183,8 @@ export default function ExperienceDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const query = useQuery({ queryKey: ['experience', id], enabled: Boolean(id), queryFn: () => loadExperience(id!) });
-  return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+  // The top edge is left to each view: the photo runs under the status bar and the removed state pads itself.
+  return <SafeAreaView style={styles.screen} edges={['bottom']}>
     {!id ? <ErrorState message="This activity link is incomplete." onRetry={goBack} />
       : query.isLoading ? <Loading label="Loading activity…" />
         : query.error ? <ErrorState message="Couldn’t load this activity." onRetry={async () => { await query.refetch(); }} />
@@ -177,20 +194,21 @@ export default function ExperienceDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 }, screen: { flex: 1, backgroundColor: color.surface },
-  content: { paddingBottom: space.xl }, hero: { height: 210, backgroundColor: color.muted },
+  flex: { flex: 1 }, screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
+  content: { paddingBottom: space.xl }, hero: { backgroundColor: color.muted },
   heroImage: { width: '100%', height: '100%' },
   heroPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: inset.screen, backgroundColor: color.orangeSoft },
-  backHit: { position: 'absolute', top: space.md, left: space.lg, minWidth: minTap, minHeight: minTap, justifyContent: 'center' },
-  saveHit: { position: 'absolute', top: space.md, right: space.lg, minWidth: minTap, minHeight: minTap, alignItems: 'flex-end', justifyContent: 'center' },
+  backHit: { position: 'absolute', left: space.lg, minWidth: minTap, minHeight: minTap, justifyContent: 'center' },
+  saveHit: { position: 'absolute', right: space.lg, minWidth: minTap, minHeight: minTap, alignItems: 'flex-end', justifyContent: 'center' },
   backCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.bg, alignItems: 'center', justifyContent: 'center', boxShadow: [...shadow.card] },
   body: { paddingHorizontal: inset.screen, paddingTop: space.md, gap: space.md },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   infoRow: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  iconTile: { width: 36, height: 36, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange, backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
-  icon: { ...type.headline, color: color.text }, infoText: { flex: 1, gap: space.xxs },
+  iconTile: { width: 36, height: 36, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder, backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
+  savedCircle: { backgroundColor: color.primary }, infoText: { flex: 1, gap: space.xxs },
+  about: { gap: space.xs }, aboutText: { ...type.callout, color: color.textSecondary },
   inlineButton: { alignSelf: 'flex-start' },
   footer: { flexDirection: 'row', gap: space.sm, paddingHorizontal: inset.screen, paddingTop: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.bg },
   action: { flex: 1 },
-  removed: { flex: 1, paddingHorizontal: inset.screen, paddingTop: 80, gap: space.lg, backgroundColor: color.surface },
+  removed: { flex: 1, paddingHorizontal: inset.screen, paddingTop: 120, gap: space.lg, backgroundColor: color.surface },
 });

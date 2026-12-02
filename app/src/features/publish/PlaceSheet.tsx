@@ -84,8 +84,8 @@ export function PlaceSheet({ visible, onPick, onClose }: { visible: boolean; onP
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: space.xs },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, backgroundColor: color.orangeSoft,
-    borderWidth: 1, borderColor: color.orange, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, backgroundColor: color.tileFill,
+    borderWidth: 1, borderColor: color.tileBorder, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: space.xxs },
   detail: { ...type.caption, color: color.textSecondary },
   note: { ...type.callout, backgroundColor: color.orangeSoft, color: color.orangeInk, padding: space.md },
