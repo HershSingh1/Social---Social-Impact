@@ -10,7 +10,7 @@ create function pg_temp.as_user(u text, anon boolean default false) returns void
   select set_config('request.jwt.claim.sub', pg_temp.id(u)::text, true),
          set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.id(u), 'is_anonymous', anon)::text, true) $$;
 
-insert into auth.users (id) select pg_temp.id(n) from unnest(array['owner','member','outsider','sam','priya','alex','lee','blocked','stranger','boss2','rowan','rita']) n;
+insert into auth.users (id) select pg_temp.id(n) from unnest(array['owner','member','outsider','sam','priya','alex','lee','blocked','stranger','boss2','rowan','rita','join-target','decline-target']) n;
 update profiles set display_name = initcap(replace(id::text, '-', '')) ;
 update profiles set display_name = n.name from (values (pg_temp.id('sam'), 'Sam Patel'), (pg_temp.id('priya'), 'Priya Nair')) n(id, name)
   where profiles.id = n.id;
@@ -24,7 +24,7 @@ insert into join_codes (code, group_id, expires_at) values ('AAA234', pg_temp.id
 -- boss2 owns it, owner and member of g are also in it, and it will hold invites of its own for cross-group checks.
 insert into groups (id, name, owner_id, client_key) values (pg_temp.id('h'), 'Sunday Crew', pg_temp.id('boss2'), pg_temp.id('h-key'));
 insert into group_members (group_id, user_id, role) select pg_temp.id('h'), pg_temp.id(n), case when n = 'boss2' then 'owner' else 'member' end
-  from unnest(array['boss2','owner','sam','priya','alex','lee','member','rowan','rita']) n;
+  from unnest(array['boss2','owner','sam','priya','alex','lee','member','rowan','rita','join-target','decline-target']) n;
 
 select has_function('public', 'invite_to_group', array['uuid', 'uuid', 'uuid'], 'invite_to_group exists');
 select has_function('public', 'remind_recipients', array['uuid', 'text', 'uuid[]', 'boolean', 'uuid'], 'remind_recipients exists');
@@ -306,6 +306,27 @@ select is((select count(*) from information_schema.role_table_grants where table
   and grantee in ('anon', 'authenticated', 'public')), 0::bigint, 'Clients hold no privilege on remind_requests');
 select is((select has_function_privilege('anon', 'public.remind_recipients(uuid,text,uuid[],boolean,uuid)', 'execute')), false, 'anon cannot run remind_recipients');
 select is((select has_function_privilege('authenticated', 'private.enqueue_group_invite_reminders(uuid[],uuid)', 'execute')), false, 'Clients cannot call the delivery function');
+
+-- Native Activity responses attach only the invited account. Both operations are safe to retry.
+set local role authenticated;
+select pg_temp.as_user('owner');
+select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('join-target'), pg_temp.id('native-join'))$$, 'Create the native Join fixture');
+select lives_ok($$select public.invite_to_group(pg_temp.id('g'), pg_temp.id('decline-target'), pg_temp.id('native-decline'))$$, 'Create the native Decline fixture');
+select set_config('test.join_invite', (select id::text from public.group_invites where client_key = pg_temp.id('native-join')), true);
+select set_config('test.decline_invite', (select id::text from public.group_invites where client_key = pg_temp.id('native-decline')), true);
+select pg_temp.as_user('outsider');
+select throws_ok($$select public.act_on_invite(current_setting('test.join_invite')::uuid, true)$$,
+  'P0001', 'invite_not_found', 'Outsider cannot join with another person’s invitation');
+select pg_temp.as_user('join-target');
+select is(public.act_on_invite(current_setting('test.join_invite')::uuid, true), pg_temp.id('g'), 'Recipient joins directly from Activity');
+select is(public.act_on_invite(current_setting('test.join_invite')::uuid, true), pg_temp.id('g'), 'Join can be retried');
+select pg_temp.as_user('decline-target');
+select is(public.act_on_invite(current_setting('test.decline_invite')::uuid, false), pg_temp.id('g'), 'Recipient declines from Activity');
+select is(public.act_on_invite(current_setting('test.decline_invite')::uuid, false), pg_temp.id('g'), 'Decline can be retried');
+reset role;
+select is((select status from public.group_invites where id = current_setting('test.join_invite')::uuid), 'accepted', 'Join settles the invite');
+select is((select status from public.group_invites where id = current_setting('test.decline_invite')::uuid), 'declined', 'Decline settles the invite');
+select ok(not exists (select 1 from public.group_members where group_id = pg_temp.id('g') and user_id = pg_temp.id('decline-target')), 'Declining adds no membership');
 
 select * from finish();
 rollback;

@@ -1,15 +1,17 @@
 // Figma: 6.1 Activity 4223:6160 (All), Activity → Invites 4198:3841, Activity → Reminders 4198:4042, Empty · Activity
 // 4175:1518 (file 2kbelG2zUMSgjLrSy0YLUF). Rows open through routeFor, the same guarded destinations a push tap uses.
 // Left out of the frames and added: "Mark all read", the no-longer-available sheet, and a Show more button for older items.
-// Not built: the Join button on a group invitation (group invites arrive with A4, TEC-173).
+// TEC-173: Join and Decline are shown on pending group invitations (4263:7244).
 import Feather from '@expo/vector-icons/Feather';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Button, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Sheet } from '@/ui';
 import { color, inset, minTap, radius, size, space, type } from '@/ui/theme';
-import type { ActivityFilter } from './api';
+import { activityKey, answerGroupInvite, type ActivityFilter } from './api';
+import { myGroupsKey } from '../groups/overview';
 import { EMPTY_COPY, sections, toRow, type Row } from './model';
 import { useActivity, useMarkRead } from './useActivity';
 
@@ -36,9 +38,16 @@ function Lead({ row }: { row: Row }) {
   </View>;
 }
 
-function FeedRow({ row, divider, onOpen, onAction }: {
-  row: Row; divider: boolean; onOpen: (row: Row) => void; onAction: (href: string) => void;
+function FeedRow({ row, divider, onOpen, onAction, onAnswer }: {
+  row: Row; divider: boolean; onOpen: (row: Row) => void; onAction: (href: string) => void; onAnswer: (id: string, accept: boolean) => Promise<void>;
 }) {
+  const [answering, setAnswering] = useState(false);
+  const id = row.pendingInviteId;
+  async function answer(accept: boolean) {
+    if (!id || answering) return;
+    setAnswering(true);
+    try { await onAnswer(id, accept); } finally { setAnswering(false); }
+  }
   const status = row.unread ? 'New. ' : '';
   return <View style={[styles.row, divider && styles.divider]}>
     <Pressable accessibilityRole="button" accessibilityLabel={`${status}${row.title}. ${row.detail}. ${row.age}`}
@@ -49,6 +58,12 @@ function FeedRow({ row, divider, onOpen, onAction }: {
         <Label style={[type.caption, styles.secondary]}>{row.detail ? `${row.detail} · ${row.age}` : row.age}</Label>
       </View>
     </Pressable>
+    {id && <View style={{ gap: space.xs }}>
+      <Button label="Join" size="small" disabled={answering} errorMessage="Couldn’t join. Refresh the invitation and try again."
+        onPress={() => answer(true)} />
+      <Button label="Decline" size="small" variant="text" disabled={answering} errorMessage="Couldn’t decline. Try again."
+        onPress={() => answer(false)} />
+    </View>}
     {row.action && <Button label={row.action.label} accessibilityLabel={`${row.action.label}: ${row.title}`}
       variant={row.action.label === 'Vote' ? 'secondary' : 'primary'} size="small"
       onPress={() => onAction(row.action!.href)} />}
@@ -57,6 +72,7 @@ function FeedRow({ row, divider, onOpen, onAction }: {
 
 export default function ActivityScreen() {
   const router = useRouter();
+  const client = useQueryClient();
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const [stale, setStale] = useState<Row | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -78,7 +94,14 @@ export default function ActivityScreen() {
     try { await refetch(); } finally { setRefreshing(false); }
   }
 
+  async function answer(id: string, accept: boolean) {
+    const groupId = await answerGroupInvite(id, accept);
+    await Promise.all([activityKey, myGroupsKey].map(queryKey => client.invalidateQueries({ queryKey })));
+    if (accept) router.push(`/groups/${groupId}` as never);
+  }
+
   function open(row: Row) {
+    if (row.pendingInviteId) return;
     if (row.unread) void markOne(row.id).catch(() => undefined);
     if (!row.available || !row.href) { setStale(row); return; }
     router.push(row.href as never);
@@ -111,7 +134,7 @@ export default function ActivityScreen() {
                   onPress={async () => { await markAll(); }} />}
               </View>
               {group.rows.map((row, index) => <FeedRow key={row.id} row={row} divider={index > 0} onOpen={open}
-                onAction={href => router.push(href as never)} />)}
+                onAction={href => router.push(href as never)} onAnswer={answer} />)}
             </Card>)}
           {feed.hasNextPage && <Button label="Show more" variant="secondary" size="small"
             errorMessage="Couldn’t load more. Try again."
