@@ -14,6 +14,7 @@ import { Plans } from './pages/Plans';
 import { Media } from './pages/Media';
 import { Notifications } from './pages/Notifications';
 import { Demo } from './pages/Demo';
+import { Screens } from './pages/Screens';
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -87,6 +88,8 @@ export function App() {
         {link('/catalog', 'Catalog')}{link('/collections', 'Collections')}{link('/moderation', 'Moderation')}
         <h2>People</h2>
         {link('/users', 'Users')}{link('/groups', 'Groups')}{link('/plans', 'Plans')}{link('/media', 'Media')}{link('/notifications', 'Notifications')}
+        <h2>Screens</h2>
+        {link('/screens', 'Screens studio')}
         <h2>Demo</h2>
         {link('/demo', 'Demo data')}
         <div className="who">
@@ -107,6 +110,8 @@ export function App() {
           <Route path="/plans" element={<Plans />} />
           <Route path="/media" element={<Media />} />
           <Route path="/notifications" element={<Notifications />} />
+          <Route path="/screens" element={<Screens />} />
+          <Route path="/screens/:screen" element={<Screens />} />
           <Route path="/demo" element={<Demo />} />
           <Route path="*" element={<p className="state">Page not found.</p>} />
         </Routes>

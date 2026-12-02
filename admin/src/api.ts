@@ -1,6 +1,8 @@
 // Every RPC the dashboard calls lives here, typed against the backend contract. If the SQL differs
 // slightly (a field name, a return shape), this is the only file that should need to change.
 import { createClient } from '@supabase/supabase-js';
+import type { ActivityData, HomeData } from './lib/homeActivityTypes';
+import type { AlbumScreen, BucketScreen, InterestAnswers, ProfileScreen } from './lib/profileBucketAlbumTypes';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -139,4 +141,27 @@ export const peopleApi = {
 
   seedDemo: (a: { client_key: string; member_ids: string[]; group_name: string }) => rpc<Row>('admin_seed_demo', a),
   resetDemo: () => rpc<Row>('admin_reset_demo'),
+};
+
+// ---- Screens studio --------------------------------------------------------------------------------
+// "View as" reads: each returns what one app screen shows for a user, as jsonb. The backend
+// (supabase/migrations/20261210000300_admin_screens.sql) is being written in parallel, so results are
+// typed loosely until each screen is drawn; `unknown` forces callers through lib/json.ts readers.
+export type ActivityFilter = 'all' | 'invites' | 'reminders';
+
+export const screensApi = {
+  home: (a: { user_id: string }) => rpc<HomeData>('admin_screen_home', { user_id: a.user_id }),
+  activity: (a: { user_id: string; filter: ActivityFilter; lim: number }) => rpc<ActivityData>('admin_screen_activity', { user_id: a.user_id, filter: a.filter, lim: a.lim }),
+  profile: (a: { user_id: string }) => rpc<ProfileScreen>('admin_screen_profile', { user_id: a.user_id }),
+  bucket: (a: { user_id: string; group_id: string }) => rpc<BucketScreen>('admin_screen_bucket', { user_id: a.user_id, group_id: a.group_id || null }),
+  album: (a: { plan_id: string }) => rpc<AlbumScreen>('admin_screen_album', { plan_id: a.plan_id }),
+
+  // Edit-through writes. Creates carry a client_key so a retry never duplicates (rule 3).
+  addActivityItem: (a: { client_key: string; recipient_id: string; kind: string; plan_id: string | null; group_id: string | null; pick_id: string | null; actor_id: string | null }) =>
+    rpc<string>('admin_add_activity_item', a),
+  deleteActivityItem: (id: string) => rpc<null>('admin_delete_activity_item', { id }),
+  setActivityRead: (a: { user_id: string; read: boolean }) => rpc<number>('admin_set_activity_read', { user_id: a.user_id, read: a.read }),
+  setBucketItem: (a: { user_id: string; experience_id: string; wanted: boolean; group_id: string | null }) =>
+    rpc<null>('admin_set_bucket_item', { user_id: a.user_id, experience_id: a.experience_id, wanted: a.wanted, group_id: a.group_id }),
+  setUserInterests: (a: { user_id: string; answers: InterestAnswers }) => rpc<null>('admin_set_user_interests', { user_id: a.user_id, answers: a.answers }),
 };
