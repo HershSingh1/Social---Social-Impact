@@ -1,7 +1,8 @@
 -- TEC-173 (A4 backend 1 of 2): group invites. One row says "this person was invited to this group". The lobby's
 -- "Not joined yet" list reads it and Remind (next migration) acts on it. It holds ids, a status and times only:
 -- no contact details, names or codes (rule 8), and nothing is read from a phone's contact list.
--- Not covered by the spec's table list: a new table plus three new functions (decision needed before merge, see PR).
+-- group_invites is named in the Figo handoff's data-model table; the spec's own table list does not have it, so the
+-- new table and its functions are a contract addition for the PR to call out.
 begin;
 
 create table public.group_invites (
@@ -31,9 +32,11 @@ grant select on table public.group_invites to authenticated;
 create policy read_group_invites on public.group_invites for select to authenticated
   using (recipient_id = (select auth.uid()) or private.is_group_member(group_id));
 
--- Invites a person to a group. Any current member may invite; the recipient must be someone with a profile who
--- is not already in the group and was not removed from it. A second tap, a retry with the same client_key, or an
--- invite for someone already pending returns the existing pending invite and creates nothing.
+-- Invites a person to a group. Any current member may invite; the recipient must be someone the caller may already
+-- see (get_profile_cards: shares a group or a sent plan with them), so a stray id learns nothing and nobody can be
+-- invited by guessing ids. They must not already be in the group or removed from it. A second tap, a retry with the
+-- same client_key, or an invite for someone already pending returns the existing pending invite and creates nothing.
+-- The same key for a different person or group is refused. The invitee gets an Activity item (rule 8: ids only).
 create function public.invite_to_group(group_id uuid, recipient_id uuid, client_key uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -60,7 +63,7 @@ begin
   end if;
 
   if invite_to_group.recipient_id = uid then raise exception 'cannot_invite_self' using errcode = 'P0001'; end if;
-  if not exists (select 1 from public.profiles p where p.id = invite_to_group.recipient_id and p.display_name is not null) then
+  if not exists (select 1 from public.get_profile_cards(array[invite_to_group.recipient_id]) c where c.display_name is not null) then
     raise exception 'recipient_not_found' using errcode = 'P0001';
   end if;
   select * into m from public.group_members gm
@@ -72,9 +75,16 @@ begin
     where i.group_id = invite_to_group.group_id and i.recipient_id = invite_to_group.recipient_id and i.status = 'pending';
   if found then return jsonb_build_object('invite_id', inv.id, 'status', inv.status); end if;
 
+  -- Bounds how many people one group can have waiting at once (the group holds at most 30 members).
+  if (select count(*) from public.group_invites i where i.group_id = invite_to_group.group_id and i.status = 'pending') >= 50 then
+    raise exception 'too_many_invites' using errcode = 'P0001';
+  end if;
+
   insert into public.group_invites (group_id, recipient_id, inviter_id, client_key)
     values (invite_to_group.group_id, invite_to_group.recipient_id, uid, invite_to_group.client_key)
     returning * into inv;
+  perform private.write_activity('group_invite:' || inv.id, 'group_invite', array[inv.recipient_id],
+    for_group => inv.group_id, by_actor => uid);
   return jsonb_build_object('invite_id', inv.id, 'status', inv.status);
 end $$;
 revoke all on function public.invite_to_group(uuid, uuid, uuid) from public, anon;
@@ -117,19 +127,23 @@ revoke all on function public.decline_group_invite(uuid) from public, anon;
 grant execute on function public.decline_group_invite(uuid) to authenticated;
 
 -- Joining by any route (code today) accepts a pending invite, so the lobby never lists someone who is already in.
--- A trigger rather than a change to join_group, whose signature and result stay as the spec has them.
-create function private.accept_group_invite() returns trigger
+-- Being removed from the group or blocked revokes a pending invite, so nobody is reminded to join a group that
+-- turned them away. A trigger rather than a change to join_group, whose signature and result stay as the spec has them.
+create function private.settle_group_invite() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.removed_at is null and not new.blocked then
     update public.group_invites i set status = 'accepted', responded_at = now()
       where i.group_id = new.group_id and i.recipient_id = new.user_id and i.status = 'pending';
+  else
+    update public.group_invites i set status = 'revoked', responded_at = now()
+      where i.group_id = new.group_id and i.recipient_id = new.user_id and i.status = 'pending';
   end if;
   return new;
 end $$;
-revoke all on function private.accept_group_invite() from public, anon, authenticated;
-create trigger accept_group_invite after insert or update of removed_at, blocked on public.group_members
-  for each row execute function private.accept_group_invite();
+revoke all on function private.settle_group_invite() from public, anon, authenticated;
+create trigger settle_group_invite after insert or update of removed_at, blocked on public.group_members
+  for each row execute function private.settle_group_invite();
 
 -- Pending invites of a group for the lobby, oldest first, with the invited person's name and photo. A pending
 -- invitee is not in the group yet, so get_profile_cards would not show them; this is the one place members see
