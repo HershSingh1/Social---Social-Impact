@@ -84,3 +84,33 @@ test('there is no name field and no "No account needed" copy (F4, D1), and Back 
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Back' })));
   expect(onBack).toHaveBeenCalled();
 });
+
+type Reply = Awaited<ReturnType<Rpc>>;
+const deferred = () => {
+  let resolve!: (reply: Reply) => void;
+  const promise = new Promise<Reply>(r => { resolve = r; });
+  return { promise, resolve };
+};
+
+test('a preview that returns after the code was edited is dropped', async () => {
+  const slow = deferred();
+  mockRpc.mockReturnValueOnce(slow.promise);
+  await render(<JoinScreen onBack={() => {}} onJoined={() => {}} />);
+  await typeCode('K7Q2MX');
+  await typeCode('K7Q2M');
+  await act(async () => { slow.resolve(preview()); });
+  expect(screen.queryByText('Saturday crew')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Join group' }).props.accessibilityState.disabled).toBe(true);
+});
+
+test('an older preview that returns after a newer one does not replace it', async () => {
+  const older = deferred();
+  mockRpc.mockReturnValueOnce(older.promise).mockResolvedValueOnce(preview({ group_name: 'Sunday crew' }));
+  await render(<JoinScreen onBack={() => {}} onJoined={() => {}} />);
+  await typeCode('K7Q2MX');
+  await typeCode('K7Q2M');
+  await typeCode('K7Q2MY');
+  await act(async () => { older.resolve(preview({ group_name: 'Saturday crew' })); });
+  expect(screen.getByText('Sunday crew')).toBeTruthy();
+  expect(screen.queryByText('Saturday crew')).toBeNull();
+});
