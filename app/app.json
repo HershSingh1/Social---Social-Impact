@@ -46,7 +46,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Sidequest uses your location to center the map on activities near you."
+          "locationWhenInUsePermission": "Sidequest uses your location to center the map on activities near you. If you choose, it can also share an approximate area, about a kilometre wide, with a group you pick. Nothing is shared with a group unless you turn it on."
         }
       ]
     ],

@@ -1,5 +1,5 @@
 // Figma: 4169:193 2.3 Group lobby, 4192:3004 Lobby → Copy (file 2kbelG2zUMSgjLrSy0YLUF).
-// Not joined yet (pending invitations and Remind) is A4: there is no invitation data to read yet, so it is left out.
+// "Not joined yet" with Remind and Remind all is A4 (invites/NotJoinedCard.tsx, frames 4225:10074, 4192:3149, 4225:10157).
 // The owner's code and member controls (A2) live here, under the code card and the roster.
 import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { formatCode, rosterKey, shareText, spokenCode } from './api';
 import { ManageSheet, type Action } from './GroupManage';
 import { MemberRow, NO_LONGER_IN_GROUP } from './GroupRosterScreen';
 import { InviteFromContacts } from '../invites/InviteFromContacts';
+import { NotJoinedCard } from '../invites/NotJoinedCard';
 import { inviteMessage } from '../invites/message';
 import {
   allowBack, fetchRemoved, leaveGroup, regenerateCode, removedKey, removeMember, revokeCode, transferOwner,
@@ -125,6 +126,8 @@ export function GroupLobbyScreen({ groupId, userId, onStartPlan, onBack }: Props
           variant="secondary" size="small" onPress={() => setAction({ kind: 'manage', member })} />}
       </MemberRow>)}
     </Card>
+
+    <NotJoinedCard groupId={groupId} onNotice={setNotice} />
 
     {isOwner && !!removed.data?.length && <Card>
       <Label accessibilityRole="header" style={type.title2}>Removed</Label>
