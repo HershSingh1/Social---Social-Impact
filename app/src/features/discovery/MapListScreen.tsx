@@ -6,9 +6,10 @@ import * as Location from 'expo-location';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { FlatList, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
+import Feather from '@expo/vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, Chip, Empty, ErrorState, Label, Loading, Tag, TextField } from '../../ui';
-import { color, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
+import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { collectionLine, seasonalIds, useCollections, type Collection } from '../bucket/collections';
 import { useBudgetHidden } from '../budget/budget';
 import { useMyGroups } from '../groups/useMyGroups';
@@ -275,11 +276,21 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
       {community ? <View style={styles.buttons}>
         <View>
           <Label accessibilityRole="header" style={type.title1}>Discover</Label>
-          <Button label={origin.city.label} onPress={() => setCityOpen(true)} size="compact" variant="text" />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Location: ${origin.city.label}. Change`}
+            onPress={() => setCityOpen(true)} style={styles.cityControl}>
+            <Feather name="map-pin" color={color.textSecondary} size={size.mapIcon} />
+            <Label style={type.subhead}>{origin.city.label}</Label>
+            <Feather name="chevron-down" color={color.textSecondary} size={size.mapIcon} />
+          </Pressable>
         </View>
         <View style={styles.buttons}>
-          <RoundButton icon="map" label="Open Community map" onPress={() => setMode('map')} />
-          {onShareExperience && <RoundButton icon="plus" label="Share an experience from Discover" onPress={onShareExperience} />}
+          <Pressable accessibilityRole="button" accessibilityLabel="Open Community map" onPress={() => setMode('map')} style={styles.headerIcon}>
+            <Feather name="map" size={size.tabIcon} color={color.text} />
+          </Pressable>
+          {onShareExperience && <Pressable accessibilityRole="button" accessibilityLabel="Share an experience from Discover"
+            onPress={onShareExperience} style={styles.headerIcon}>
+            <Feather name="plus" size={size.tabIcon} color={color.text} />
+          </Pressable>}
         </View>
       </View> : <View style={styles.buttons} pointerEvents="box-none">
         <RoundButton icon={mode === 'map' ? 'list' : 'map'} label={mode === 'map' ? 'Show list' : 'Show map'}
@@ -342,8 +353,10 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: space.md },
   headerSolid: { backgroundColor: color.bg },
   buttons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs },
+  cityControl: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  headerIcon: { minHeight: minTap, minWidth: minTap, alignItems: 'center', justifyContent: 'center' },
   communitySurface: { backgroundColor: color.surface },
-  communityHeader: { backgroundColor: color.surface, paddingHorizontal: inset.screen, gap: space.sm },
+  communityHeader: { backgroundColor: color.surface, paddingHorizontal: space.lg + space.xs, gap: space.sm },
   searchBox: { padding: space.md, borderRadius: radius.lg, backgroundColor: color.bg, boxShadow: [...shadow.card] },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   chipsBlock: { gap: space.xs },

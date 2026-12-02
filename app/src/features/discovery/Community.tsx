@@ -75,19 +75,21 @@ export function CommunityCard({ item, origin, onOpen }: { item: Experience; orig
 }
 
 export function PremiumInformation({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  return <Sheet title="Plan with your city" visible={visible} onClose={onClose}>
-    <View style={styles.accentIcon}><Label style={type.headline}>✦</Label></View>
+  return <Sheet title="Plan with your city" visible={visible} onClose={onClose} showClose={false}
+    leading={<View style={styles.premiumIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Label style={type.title2}>✦</Label>
+    </View>}>
     <Label style={styles.meta}>Community is included with Figo. Find and share ideas from people in your city.</Label>
     {[
       'Ideas for local experiences and activities',
       'Timing, cost and tips from the people who shared them',
       'Suggestions tailored to your interests',
     ].map(line => <View key={line} style={styles.row}>
-      <Feather name="check" size={size.mapIcon} color={color.text} />
+      <Feather name="check" size={size.mapIcon} color={color.text} accessible={false} />
       <Label style={[type.subhead, styles.flex]}>{line}</Label>
     </View>)}
     <Button label="Got it" onPress={onClose} />
-    <Label style={styles.meta}>Events and places stay free.</Label>
+    <Label style={styles.sheetFoot}>Events and places stay free.</Label>
   </Sheet>;
 }
 
@@ -117,5 +119,10 @@ const styles = StyleSheet.create({
     width: size.iconTile, height: size.iconTile, alignItems: 'center', justifyContent: 'center',
     borderColor: color.orange, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, backgroundColor: color.orangeSoft,
   },
+  premiumIcon: {
+    width: size.field, height: size.field, alignItems: 'center', justifyContent: 'center',
+    borderColor: color.orange, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, backgroundColor: color.orangeSoft,
+  },
+  sheetFoot: { ...type.caption, color: color.textSecondary, textAlign: 'center' },
   photo: { width: '100%', aspectRatio: 326 / 96, borderRadius: radius.md, backgroundColor: color.surface },
 });
