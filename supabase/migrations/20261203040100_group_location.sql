@@ -1,8 +1,9 @@
 -- TEC-176 (D3 backend): opt-in group location, approximate pins and a midpoint.
 -- Build defaults for the open owner decision (minimum group size and age of fixes):
 --   * the midpoint is hidden until at least 3 people in the group currently share (private.location_min_sharers);
---   * a fix lives 24 hours (private.location_ttl) and is then ignored by every read and deleted by the purge job.
--- Changing either is a one-line change to those two functions.
+--   * a fix lives 24 hours (private.location_ttl) and is then ignored by every read and deleted by the purge job;
+--   * one person's spot for one group can move at most once per 30 seconds (private.location_min_interval).
+-- Changing any of them is a one-line change to those three functions.
 -- 1. group_location_shares: one row = "this person shares an approximate spot with this group". Off by default (no row).
 --    Only a coarse position is stored: the phone's position is snapped to a 0.01 degree grid (about 1 km) on the
 --    server, so the exact position never reaches a table, a log or another phone. Clients cannot read coordinates at
@@ -15,8 +16,9 @@ begin;
 
 create function private.location_ttl() returns interval language sql immutable set search_path = '' as $$ select interval '24 hours' $$;
 create function private.location_min_sharers() returns integer language sql immutable set search_path = '' as $$ select 3 $$;
-revoke all on function private.location_ttl(), private.location_min_sharers() from public, anon;
-grant execute on function private.location_ttl(), private.location_min_sharers() to authenticated;
+create function private.location_min_interval() returns interval language sql immutable set search_path = '' as $$ select interval '30 seconds' $$;
+revoke all on function private.location_ttl(), private.location_min_sharers(), private.location_min_interval() from public, anon;
+grant execute on function private.location_ttl(), private.location_min_sharers(), private.location_min_interval() to authenticated;
 
 -- Nearest node of a 0.01 degree grid. Two people in the same cell get the same point.
 create function private.coarse_degrees(x double precision) returns double precision
@@ -51,12 +53,16 @@ grant select (user_id, group_id, updated_at, expires_at) on table public.group_l
 create policy own_location_shares on public.group_location_shares for select to authenticated
   using (user_id = (select auth.uid()) and expires_at > now());
 
--- sharing = true needs a fix and stores only its coarse form; repeating it refreshes the 24 hours.
+-- sharing = true needs a fix and stores only its coarse form; repeating it after 30 seconds refreshes the 24 hours.
+-- Throttle: inside 30 seconds of the last update, the same coarse spot is accepted as a no-op (a retry) and a
+-- different spot is refused with too_many_updates, so a client cannot trace a person's movements through the pin.
 -- sharing = false deletes the row (and so the pin) and ignores lat and lng.
 create function public.set_group_location(group_id uuid, sharing boolean,
   lat double precision default null, lng double precision default null) returns void
 language plpgsql security definer set search_path = '' as $$
-declare uid uuid := public.require_profile();
+declare
+  uid uuid := public.require_profile();
+  clat double precision; clng double precision; last_update timestamptz; last_lat double precision; last_lng double precision;
 begin
   if set_group_location.sharing is null then raise exception 'invalid_sharing' using errcode = 'P0001'; end if;
   if not private.is_group_member(set_group_location.group_id) then raise exception 'not_a_member' using errcode = '42501'; end if;
@@ -68,9 +74,20 @@ begin
      or not (set_group_location.lat between -90 and 90) or not (set_group_location.lng between -180 and 180) then
     raise exception 'invalid_location' using errcode = 'P0001';
   end if;
+  if exists (select 1 from public.groups g where g.id = set_group_location.group_id and g.archived_at is not null) then
+    raise exception 'group_archived' using errcode = 'P0001';
+  end if;
+  clat := private.coarse_degrees(set_group_location.lat);
+  clng := private.coarse_degrees(set_group_location.lng);
+  select s.updated_at, s.lat, s.lng into last_update, last_lat, last_lng
+    from public.group_location_shares s
+    where s.user_id = uid and s.group_id = set_group_location.group_id and s.expires_at > now() for update;
+  if last_update is not null and last_update > now() - private.location_min_interval() then
+    if last_lat = clat and last_lng = clng then return; end if;
+    raise exception 'too_many_updates' using errcode = 'P0001';
+  end if;
   insert into public.group_location_shares (user_id, group_id, lat, lng, updated_at, expires_at)
-    values (uid, set_group_location.group_id, private.coarse_degrees(set_group_location.lat),
-      private.coarse_degrees(set_group_location.lng), now(), now() + private.location_ttl())
+    values (uid, set_group_location.group_id, clat, clng, now(), now() + private.location_ttl())
     on conflict on constraint group_location_shares_pkey do update
       set lat = excluded.lat, lng = excluded.lng, updated_at = excluded.updated_at, expires_at = excluded.expires_at;
 end $$;
@@ -92,6 +109,7 @@ begin
          count(*)::integer, avg(s.lat), avg(s.lng)
     into pins, n, mlat, mlng
   from public.group_location_shares s
+  join public.groups g on g.id = s.group_id and g.archived_at is null
   join public.group_members m on m.group_id = s.group_id and m.user_id = s.user_id and m.removed_at is null and not m.blocked
   join public.profiles p on p.id = s.user_id
   where s.group_id = group_location_pins.group_id and s.expires_at > now();
@@ -121,7 +139,8 @@ create function public.purge_expired_group_locations() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n integer;
 begin
-  delete from public.group_location_shares s where s.expires_at <= now();
+  delete from public.group_location_shares s
+    where s.expires_at <= now() or exists (select 1 from public.groups g where g.id = s.group_id and g.archived_at is not null);
   get diagnostics n = row_count;
   return n;
 end $$;

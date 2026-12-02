@@ -64,6 +64,7 @@ select is((select count(*) from group_location_shares), 0::bigint, 'A non-member
 select pg_temp.as_user('bob');
 select throws_ok($$select pg_temp.share('gb', 30.27, -97.74)$$, '42501', 'not_a_member', 'Bob is not in GB');
 select throws_ok($$select pg_temp.share('ga', null, -97.74)$$, 'P0001', 'invalid_location', 'Sharing needs a position');
+select throws_ok($$select public.set_group_location(gen_random_uuid(), true, 30.27, -97.74)$$, '42501', 'not_a_member', 'An unknown group id is refused like a foreign one');
 select throws_ok($$select pg_temp.share('ga', 91, -97.74)$$, 'P0001', 'invalid_location', 'A latitude outside the globe is refused');
 select throws_ok($$select pg_temp.share('ga', 30.27, 'NaN')$$, 'P0001', 'invalid_location', 'NaN is refused');
 select throws_ok($$select public.set_group_location(pg_temp.id('ga'), null)$$, 'P0001', 'invalid_sharing', 'A null choice is refused');
@@ -102,6 +103,20 @@ select lives_ok($$select pg_temp.share('ga', 30.27, -97.74)$$, 'Ann shares again
 select lives_ok($$select pg_temp.share('ga', 30.27, -97.74)$$, 'Sharing twice is accepted');
 reset role;
 select is((select count(*) from group_location_shares where user_id = pg_temp.id('ann')), 1::bigint, 'Still one row for Ann');
+
+-- Throttle: a retry of the same coarse spot is a no-op, a move inside 30 seconds is refused, a move later works.
+set local role authenticated;
+select pg_temp.as_user('ann');
+select throws_ok($$select pg_temp.share('ga', 30.40, -97.60)$$, 'P0001', 'too_many_updates', 'Moving the spot twice inside 30 seconds is refused');
+select lives_ok($$select pg_temp.share('ga', 30.2701, -97.7399)$$, 'A retry that lands in the same coarse cell is accepted');
+reset role;
+select is((select lat from group_location_shares where user_id = pg_temp.id('ann')), 30.27::double precision, 'The refused move changed nothing');
+update group_location_shares set updated_at = now() - interval '1 minute' where user_id = pg_temp.id('ann');
+set local role authenticated;
+select pg_temp.as_user('ann');
+select lives_ok($$select pg_temp.share('ga', 30.40, -97.60)$$, 'After 30 seconds the spot can move');
+reset role;
+select is((select lat from group_location_shares where user_id = pg_temp.id('ann')), 30.4::double precision, 'The new coarse spot is stored');
 
 -- Expiry: an old fix is ignored everywhere, then purged.
 update group_location_shares set expires_at = now() - interval '1 minute' where user_id = pg_temp.id('bob');
@@ -142,5 +157,18 @@ select throws_ok($$select pg_temp.pins('ga')$$, '42501', 'not_a_member', 'A remo
 reset role;
 delete from group_members where user_id = pg_temp.id('ann');
 select is((select count(*) from group_location_shares where user_id = pg_temp.id('ann')), 0::bigint, 'Deleting the membership deletes the spot');
+
+-- An archived group stops sharing and shows no pins.
+set local role authenticated;
+select pg_temp.as_user('maya');
+select lives_ok($$select pg_temp.share('gb', 30.27, -97.74)$$, 'Maya shares with GB');
+reset role;
+update groups set archived_at = now() where id = pg_temp.id('gb');
+set local role authenticated;
+select pg_temp.as_user('maya');
+select is(pg_temp.pins('gb') -> 'sharing_count', '0'::jsonb, 'An archived group shows no pins');
+select throws_ok($$select pg_temp.share('gb', 30.27, -97.74)$$, 'P0001', 'group_archived', 'Nobody can start sharing with an archived group');
+reset role;
+select is(public.purge_expired_group_locations(), 1, 'The purge also removes spots of archived groups');
 select * from finish();
 rollback;
