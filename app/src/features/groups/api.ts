@@ -66,3 +66,69 @@ export async function fetchRoster(groupId: string): Promise<Roster> {
 export const formatCode = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
 export const spokenCode = (code: string) => code.split('').join(' ');
 export const shareText = (groupName: string, code: string) => `Join ${groupName} on Sidequest with code ${code}`;
+
+// Opt-in group location (D3, TEC-176). Phone access to location is separate from sharing with a group: this file only
+// talks to the server about the second one. Sharing is off until a person turns it on for one named group, and the
+// server keeps a coarse spot (about 1 km) for 24 hours, so the exact position never leaves the phone. Never log fixes.
+export type LocationPin = { initial: string; latitude: number; longitude: number; mine: boolean };
+/** `ready` has pins and a midpoint. The other two have neither and carry no head count: the server shows pins only when
+ *  at least `minSharers` people share and the viewer is one of them. */
+export type GroupLocationState = 'ready' | 'not_sharing' | 'not_enough_sharers';
+export type GroupLocationView = {
+  state: GroupLocationState; pins: LocationPin[]; minSharers: number; midpoint: { latitude: number; longitude: number } | null;
+};
+export type LocationShare = { groupId: string; expiresAt: string };
+
+/** Scoped by user so a cached answer never outlives the account it was fetched for. */
+export const groupLocationKey = (userId: string, groupId: string) => ['group-location', userId, groupId] as const;
+export const myLocationSharesKey = ['my-location-shares'] as const;
+
+export type LocationShareErrorCode = 'too_many_updates' | 'not_a_member' | 'group_archived' | 'invalid_location' | 'unknown';
+export class LocationShareError extends Error {
+  constructor(public readonly code: LocationShareErrorCode) { super(code); }
+}
+
+export function locationShareMessage(error: unknown): string {
+  const code = error instanceof LocationShareError ? error.code : 'unknown';
+  switch (code) {
+    case 'too_many_updates': return 'You just updated this. Wait half a minute and try again.';
+    case 'not_a_member': return 'You are no longer in this group.';
+    case 'group_archived': return 'This group has been archived.';
+    case 'invalid_location': return 'Couldn’t read your location. Try again.';
+    default: return 'Couldn’t change sharing. Nothing was changed. Try again.';
+  }
+}
+
+/** Turning sharing off sends no position. Turning it on sends the phone's fix once; the server coarsens it. */
+export async function setGroupLocation(groupId: string, point: { latitude: number; longitude: number } | null): Promise<void> {
+  const { error } = await supabase.rpc('set_group_location', {
+    group_id: groupId, sharing: point !== null, lat: point?.latitude ?? null, lng: point?.longitude ?? null,
+  });
+  if (error) {
+    const known = (['too_many_updates', 'not_a_member', 'group_archived', 'invalid_location'] as const).find(code => error.message.includes(code));
+    throw new LocationShareError(known ?? 'unknown');
+  }
+}
+
+/** Which groups the viewer is sharing with right now. Coordinates are not readable by clients, so none are asked for. */
+export async function fetchMyLocationShares(): Promise<LocationShare[]> {
+  const { data, error } = await supabase.from('group_location_shares').select('group_id, expires_at');
+  if (error) throw error;
+  return ((data ?? []) as { group_id: string; expires_at: string }[]).map(row => ({ groupId: row.group_id, expiresAt: row.expires_at }));
+}
+
+/** Approximate pins and the midpoint for one group. Throws LocationShareError('not_a_member') once the viewer is out of the group. */
+export async function fetchGroupLocation(groupId: string): Promise<GroupLocationView> {
+  const { data, error } = await supabase.rpc('group_location_pins', { group_id: groupId });
+  if (error) throw error.message.includes('not_a_member') ? new LocationShareError('not_a_member') : error;
+  const view = data as {
+    state: GroupLocationState; pins: { initial: string; lat: number; lng: number; mine: boolean }[]; min_sharers: number;
+    midpoint: { lat: number; lng: number } | null;
+  };
+  return {
+    state: view.state,
+    pins: view.pins.map(pin => ({ initial: pin.initial, latitude: pin.lat, longitude: pin.lng, mine: pin.mine })),
+    minSharers: view.min_sharers,
+    midpoint: view.midpoint ? { latitude: view.midpoint.lat, longitude: view.midpoint.lng } : null,
+  };
+}

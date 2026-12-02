@@ -70,6 +70,14 @@ The first versions of PRO-15 to PRO-20 (bare 390×844 frames without the phone, 
 | TEC-155 · Bucket list and seasonal picks | `4145:30172` | P2-05 | A Group page: Bucket list; B Bucket list, empty; C Detail: Want to do someday; D Which group?; E Discover: seasonal collection chip | `bucket/BucketList.tsx` (A, B), `bucket/WantToDo.tsx` (C, D), `bucket/collections.ts` and the chip in `discovery/MapListScreen.tsx` (E) |
 | TEC-156 · Add a local spot | `4145:31425` | P2-11 | A Form, top; B Form, scrolled; C Discover: label and filter; D Detail: label, author, report, edit |
 
+## Drafts · Claude (Figo) sections
+
+New work follows these (D18). They live in file `2kbelG2zUMSgjLrSy0YLUF`, not in Noah's copy.
+
+| Frame | Node | Req | Screens | App files |
+| --- | --- | --- | --- | --- |
+| 2.3 Group lobby · Not joined yet card | `4169:193` | TEC-173 (A4) | Not joined yet; Remind Sam `4192:3149`; Remind all `4225:10074`; Remind Priya `4225:10157` | `invites/NotJoinedCard.tsx`, shown in `groups/GroupLobbyScreen.tsx` |
+
 ## Open design questions in the frames
 
 - **Drafts and Past (P0-16):** where they live under the Figma bottom bar (Home or Activity) is not decided. The frame follows the app's Plans screen.

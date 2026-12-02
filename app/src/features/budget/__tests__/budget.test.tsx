@@ -16,7 +16,9 @@ type Result = { data: unknown; error: { message: string } | null };
 const mockRpc = jest.fn<(fn: string, args: Record<string, unknown>) => Promise<Result>>();
 let mockOptIn: boolean | undefined;
 jest.mock('../../../lib/supabase', () => ({ supabase: {
-  rpc: (fn: string, args: Record<string, unknown>) => mockRpc(fn, args),
+  // The map also asks for a group's shared locations (TEC-176); that read is not under test here and must not use up the queued budget answers.
+  rpc: (fn: string, args: Record<string, unknown>) => fn === 'group_location_pins'
+    ? Promise.resolve({ data: { pins: [], sharing_count: 0, min_sharers: 3, midpoint: null }, error: null }) : mockRpc(fn, args),
   from: () => { const b: Record<string, unknown> = {}; b.select = () => b; b.eq = () => b;
     b.maybeSingle = async () => ({ error: null, data: mockOptIn === undefined ? null : { budget_opt_in: mockOptIn } }); return b; },
 } }));

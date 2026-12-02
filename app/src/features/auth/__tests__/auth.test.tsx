@@ -381,7 +381,7 @@ test('someone from before usernames is asked once with a modal, and saving keeps
 test('settings opens the private preferences', async () => {
   mockProfile.mockResolvedValue({ data: { display_name: 'Maya', avatar_path: null }, error: null });
   await settings();
-  await tap('Edit preferences');
+  await tap('Preferences');
   expect(mockPush).toHaveBeenCalledWith('/preferences');
 });
 
@@ -408,7 +408,7 @@ test('the activity quiz is offered once after setup, never over the username pro
   mockPush.mockClear();
   mockProfile.mockResolvedValue({ data: { display_name: 'Maya', avatar_path: null }, error: null });
   await settings();
-  await tap('Take the quiz');
+  await tap('Activity quiz');
   expect(mockPush).toHaveBeenCalledWith('/quiz');
 });
 
@@ -433,10 +433,13 @@ test('delete account names what is deleted, confirms, then clears the local sess
   mockAuth.signOut.mockResolvedValue({ error: null });
   await settings();
   await tap('Delete account');
-  expect(screen.getByText(/profile, saves, votes, responses, and group memberships/)).toBeTruthy();
-  expect(screen.getByText(/Plans you organized will be cancelled/)).toBeTruthy();
+  expect(screen.getByText(/Groups you own pass to their longest-standing member, or are archived if you’re the only member/)).toBeTruthy();
+  expect(screen.getByText(/Plans you organized are cancelled/)).toBeTruthy();
+  expect(screen.getByText(/This can’t be undone/)).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalled();
-  await tap('Delete my account');
+  // The row behind the sheet and the sheet's own button share a name; the sheet is the last one.
+  const confirm = screen.getAllByRole('button', { name: 'Delete account' }).at(-1)!;
+  await act(async () => fireEvent.press(confirm));
   expect(mockRpc).toHaveBeenCalledWith('delete_account', undefined);
   expect(mockAuth.signOut).toHaveBeenCalledWith({ scope: 'local' });
 });
@@ -444,9 +447,10 @@ test('delete account names what is deleted, confirms, then clears the local sess
 test('delete account can be cancelled without changing anything', async () => {
   await settings();
   await tap('Delete account');
-  await tap('Keep my account');
+  await tap('Cancel');
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalled();
+  expect(mockAuth.signOut).not.toHaveBeenCalled();
 });
 
 test('welcome offers Google only: no email code, no Apple, no join button before sign-in', async () => {
