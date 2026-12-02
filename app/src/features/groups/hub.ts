@@ -29,6 +29,7 @@ const ACTIONS = {
   availability: 'Add your availability',
   'best-times': 'See best times',
   suggestions: 'See suggestions',
+  vote: 'Go to vote',
   overview: 'Open plan',
 } as const;
 
