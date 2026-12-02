@@ -4,62 +4,46 @@ Mobile app for a group of friends in Austin to pick something to do and turn it 
 
 These are the working rules for every AI coding agent on this repo (Codex, Claude Code, or anything else) and for the people reviewing their work. `CLAUDE.md` imports this file, so there is one copy of the rules. Change them here.
 
-## Sources of truth
-- `docs/spec.md`: P0–P2 build spec. Requirement IDs (P0-08) are used everywhere: Linear, branches, commits, tests.
-- `docs/spec-decisions.md`: team decisions that override the spec, plus conflicts and gaps with the default we build with. Read it before touching the data model.
-- Figma is the visual design: Noah's working copy, https://www.figma.com/design/MkYNxuYFuktTR0yGExJnK7/Event-Planning-App--Copy- (decision D14). The team file (CUXYzgoB8YBvoorBUj1Oly) is no longer the reference. Many frames are AI-generated drafts named after their issue (for example `PRO-17 · Group owner controls (P0-03) · draft`); the designer reviews them later and they will change. Copy each frame exactly (layout, spacing, colors, icons, copy) and don't improve on it, so that a later Figma change is the only reason a screen's look changes. Put the frame's node ID at the top of the screen file (`// Figma: 4046:4006 PRO-17 Group owner controls`) and in the PR body, so whoever applies a later Figma change can find the screens it affects. `docs/figma-frames.md` lists every section, its node ID and the app files it covers (D17). Sections ported from the design artifact end with a Notes card; treat it as part of the frame. If a screen has no frame, don't invent one: build what doesn't depend on it and say on the issue which frame is missing. If the Figma MCP is out of calls, open the frame in the browser pane by its `node-id` URL. Tokens live in `app/src/ui/theme.ts`; never hard-code a color, size or font in a screen.
-- `docs/wireframe.html`: grayscale flow, copy and states only. Not a visual reference.
-- `docs/linear.md`: where each requirement lives in Linear (TEC-/PRO- issue IDs).
-- Precedence: spec-decisions > spec > Figma > wireframe. If two disagree, follow the higher one and add a row to `docs/spec-decisions.md`.
+## What to build
 
-## Accounts
-There are no guests. Every user signs in with Apple, Google or an email code before anything works. The spec's guest rules are superseded (`docs/spec-decisions.md` D1 and D2), so never add anonymous auth, `is_guest`, or guest UI.
+Use the live [Sidequest P0–P2 project](https://linear.app/social-impact-finance/project/sidequest-p0-p2-0942a624f45e) for the engineering queue. Read the Tech issue, comments, relations and acceptance criteria. The Figo issues name their handoff section (such as A4 or PLAN-6), frame IDs and relevant code. For a fresh checkout, use the issue and its linked frames. When the local handoff is available at `docs/runs/Figo-engineering-handoff.md`, consult the matching section and screen register for detail.
 
-## Scope now
-We build in three phases (decision D3). Phase 1 is all of P0, split into 1a (the core path) and 1b (the rest). Phase 2 is P1. Phase 3 is P2 group memory, P2-01 to P2-05, plus niche spots (decision D8: local spots added by users; no build issue starts until its requirement is written). `docs/completion-plan.md` lists what is left and the order of work. Phone checks on real phones are left out for now (decision D13), so a phase's code no longer waits on one, and design can run ahead.
+For Figo issues, follow the current approved product decisions and the issue's acceptance criteria. All users authenticate with Google. Joining a group is optional, and every signed-in user can access Community. Revenue, organization posting, open event groups and demo planning remain outside this release. Preserve legacy data and callers when changing a shared contract. Consult `docs/spec-decisions.md` before changing the data model. Record a new product decision there once the team agrees.
 
-Not in scope, so don't build them:
-- P2 revenue (P2-06 to P2-10). On hold.
-- The demo itself. The team designs the demo, its script and its date (decision D7). Agents don't plan, script or schedule it, and shouldn't optimize work around a demo storyline.
+Use the frame IDs in the issue on [Drafts · Claude](https://www.figma.com/design/2kbelG2zUMSgjLrSy0YLUF?node-id=4169-2). Match layout, copy, states and controls using tokens in `app/src/ui/theme.ts`. Cite the node ID in the screen file and PR. If the Figma connection is unavailable, open the frame by its node URL. If a required frame is missing, identify it on the issue and continue independent work.
+
+For earlier P0–P2 issues, use `docs/spec-decisions.md`, then `docs/spec.md`, then the design indexed in `docs/figma-frames.md`. The wireframe supplies flow and copy. `docs/linear.md` and `docs/completion-plan.md` describe that earlier backlog. Use Linear for current status, dependencies and ownership.
 
 ## Stack and layout
+
 - `app/`: Expo (React Native) + TypeScript + Expo Router. Routes in `app/src/app` are thin re-exports of screens in `app/src/features/<feature>/`. Shared code: `app/src/ui` (theme, components), `app/src/lib` (supabase client, time, errors). `app/AGENTS.md` has Expo-specific notes.
 - `supabase/`: `migrations/`, `tests/` (pgTAP), `seed.sql`.
 - Data: react-query for reads (`supabase.from().select()`, RLS decides), `supabase.rpc()` for every write, Realtime only to invalidate queries.
 
 ## Rules
+
 1. Clients never write tables. Every write is an RPC; RLS on every table; permissions are checked on the server, and hiding a button is never the only protection.
 2. Tables and function signatures in the spec are a team contract. Changing one needs a `spec-decision` issue first.
 3. Every create-type write carries a client-generated `client_key`; retries never duplicate.
-4. Times are stored UTC + `time_zone` (America/Chicago), shown in that zone, zone named on Review and Plan. Nonexistent DST times are rejected.
+4. Store the UTC instant and outing time zone. Figo screens display the viewer’s local time and identify the scheduling city in the picker. Reject nonexistent local times at daylight-saving transitions.
 5. Every data screen has Loading, Empty, Error (Try again keeps what was on screen) and Ready. Form errors go under the field and never clear input. Slow buttons show progress and can't be double-tapped.
 6. Device permissions are asked at the moment of use; every flow works when denied.
 7. Accessibility: 44×44 pt targets, works at 200% text, labels on every control, status in words, never color alone.
 8. Never log notes, contacts, calendar contents, budgets, photos or raw invite codes.
 9. Placeholder catalog rows have `source` starting with `PLACEHOLDER:`.
 
-## How agents work here (agreed by the team, Nov 10)
-- Only pick up a Linear issue labeled `agent-ready`, and only once every decision it depends on is agreed in `docs/spec-decisions.md` or the Decision Register (https://claude.ai/artifact/5RqNeJLkWgALx3AzjdRdbK). If a decision is still open, stop and say so on the issue.
-- One agent per issue. Two agents on the same issue or the same files will conflict; another agent may review the PR instead.
-- A person starts an agent on an issue by moving it to In Progress in Linear and then telling the agent "work TEC-NN". That move is the go signal. An agent never starts an issue that is still in Backlog, so two agents cannot both decide to take the same one.
-- A person may hand the queue to a coordinating agent (decision D15). It does the same two steps for them: it moves an `agent-ready` issue to In Progress and starts an agent with "work TEC-NN". It starts an issue only when its blockers are done and no open PR or In Progress issue touches the same files, and it never merges.
-- Claim the issue before you change anything, so other agents can see it is taken:
-  1. Read the issue's status and comments. If it is not In Progress, or it is In Review or Done, stop and tell the user. If a claim comment from another agent is already there, stop too, and do not take over someone else's claim.
-  2. Post a comment that begins `Claimed by <agent> for <person who started it>`, with the branch name and the date.
-  3. Read the comments again. If another claim comment is older than yours, yours loses: delete nothing, post "Releasing: TEC-NN is already claimed above" and stop. The oldest claim comment wins, which settles two agents that start at the same moment.
-  4. Check which files the issue touches against the open PRs and the other In Progress issues. If another claim overlaps, stop and say so on the issue.
-  5. Leave the assignee alone. The team assigns owners (W7), not agents.
-- Keep the claim accurate. When you open the PR, set the status to In Review. If you stop without finishing, post a comment that releases the claim (what state the branch is in) and ask the person to move the issue back to Backlog, so the next agent knows it is free.
-- Work on the branch Linear gives the issue (e.g. `npajibo/tec-12-p0-06-experience-detail`), cut from `v2-figma`. Open the PR into `v2-figma` with `Fixes TEC-12` in the body.
-- A developer on the team reviews and merges every PR; for now the developers are the reviewers (D15). Agents never merge, their own work or anyone else's.
-- When done, comment on the Linear issue with what you verified and what you couldn't (for example, anything that needs a real phone).
-- Every issue starts with an **In plain words** summary for the team. If your work changes what the issue does, update that summary in plain language.
-- `needs-device` issues are closed only after a person runs them on real phones.
-- Keep PRs reviewable: one issue per PR, under ~400 lines of non-generated code.
+## Working a Linear issue
 
-## Commands
-- `cd app && npm install`; copy `app/.env.example` to `app/.env` with the Supabase dev project's URL and anon key.
-- `cd app && npx expo start` (needs a development build for Sign in with Apple; Expo Go is not enough).
-- `cd app && npm run typecheck`
-- Add native packages with `npx expo install <pkg>`, never `npm install`, so versions match the Expo SDK.
-- Expo SDK 58: check the versioned docs before using any Expo API (see `app/AGENTS.md`).
+1. **Select work.** For an individual assignment, start with the `agent-ready` issue the lead moved to In Progress. When a person hands over the queue (D15), the coordinator may label eligible work `agent-ready`, move it to In Progress and dispatch one agent per issue. Check both Linear’s **Blocked by** relations and dependencies named in the description. Verify prerequisite code has landed in `origin/v2-figma`. Use a build default explicitly recorded on the issue and flag the remaining owner decision in the PR. If a prerequisite or decision prevents implementation, record it and select another eligible issue.
+2. **Claim it.** Read the current comments and check open PRs, branches and other In Progress work for overlapping files or contracts. Resume your own active claim or work explicitly handed off by its owner. Skip issues in review and issues claimed by another agent. Leave the Linear assignee as set by the team. Post `Claimed by <agent> for <person>` with the branch and date, then reread the comments. The oldest unreleased claim wins. If another agent has it, post a release for your own claim and move on.
+3. **Implement and verify.** Fetch `origin/v2-figma`. Use the issue’s Linear branch and a separate worktree. If prior work exists, inspect its branch and PR before continuing. Check each acceptance criterion against the implementation, run the relevant checks below, and exercise changed screens in the iOS simulator. Keep PRs scoped to one issue and aim for about 400 lines of non-generated code per review.
+4. **Hand off for review.** Target `v2-figma`. Include the issue ID, acceptance results and any checks still needing a person. Use `Fixes TEC-NN` on the PR that completes the issue. For a partial delivery or outstanding device evidence, use `Refs TEC-NN` and list what remains. Link the PR and verification results on the issue, update its **In plain words** summary if the scope changed, and move it to In Review. If you stop earlier, release your claim with the branch, what is verified and the next action so the coordinator or lead can return it to Backlog.
+5. **Finish the queue.** Developers review and merge under D15. Confirm the full change landed and all acceptance criteria have evidence before marking an issue Done. A person supplies real-device evidence for `needs-device` issues. TEC-172 tracks release verification and TEC-175 covers provider and device work. Keep independent code issues moving while those checks are pending. After each merge or release of a claim, refresh Linear and open PRs before selecting more work.
+
+A dated run specification applies only when the user explicitly activates it for the current run. Follow its scope and cutoff, including any temporary merge or deployment authority. Historical ledgers are handoff notes. Recheck their claims, PRs and integration commit against Linear and GitHub when resuming.
+
+## Setup and verification
+
+- From `app/`, run `npm ci`, then `npm run typecheck`, `npm run lint` and `npm test` for app changes. For Expo APIs and native packages, follow `app/AGENTS.md`.
+- For migrations, RPCs or RLS, run `npm ci` and `npm test` in `supabase/tests/`. For Edge Functions, run those commands in `supabase/functions/`. These are the checks in `.github/workflows/ci.yml` and run without hosted credentials.
+- To run the app against the dev project, copy `app/.env.example` to the ignored `app/.env`, supply the dev Supabase URL and publishable or anon key, then run `npm run check:env` and `npm run start:dev` from `app/` with an iOS development build. Keep privileged keys in the server environment. Expo embeds `EXPO_PUBLIC_*` values in the app.
