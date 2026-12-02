@@ -15,8 +15,8 @@ jest.mock('expo-router', () => ({
 }));
 const mockOpenURL = jest.fn(async (_url: string) => true);
 jest.mock('expo-linking', () => ({ openURL: (url: string) => mockOpenURL(url) }));
-jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+const mockInterest = jest.fn<(name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: null }>>();
+jest.mock('@/lib/supabase', () => ({ supabase: { rpc: (name: string, args: Record<string, unknown>) => mockInterest(name, args) } }));
 jest.mock('@/features/auth', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('@/features/bucket/WantToDo', () => ({ WantToDo: () => null }));
 jest.mock('@/features/reviews', () => {
@@ -49,7 +49,11 @@ async function show(over: Record<string, unknown> = {}, userId: string | null = 
 }
 const press = (name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
 
-beforeEach(() => { jest.clearAllMocks(); mockCanGoBack = true; });
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCanGoBack = true;
+  mockInterest.mockResolvedValue({ data: { total: 0, mine: false, friends: [] }, error: null });
+});
 
 test('Detail has About, location with directions, price, tickets, Save and Plan this', async () => {
   await show();
@@ -128,4 +132,28 @@ test('Back returns to Discover as it was, or lands on Discover from a cold link'
   goBack();
   expect(mockReplace).toHaveBeenCalledWith('/discover');
   expect(roundHref('a b', 'x&y')).toBe('/round/new?group=a%20b&experience=x%26y');
+});
+
+test('the interest sheet gives outsiders a total and never shows the returned initials', async () => {
+  mockInterest.mockResolvedValue({ data: { total: 24, mine: false, friends: [], others_initials: ['ZZ'] }, error: null });
+  await show();
+  const summary = await screen.findByText('24 people interested');
+  await act(async () => { fireEvent.press(summary); });
+  expect(await screen.findByText('Interested · 24')).toBeTruthy();
+  expect(screen.getByText('People who share a group with you can see your name here.')).toBeTruthy();
+  expect(screen.queryByText('ZZ')).toBeNull();
+});
+
+test('eligible friends appear by name and the interest action refreshes the count', async () => {
+  const friends = [{ user_id: 'friend', name: 'Maya Kim' }];
+  mockInterest.mockResolvedValue({ data: { total: 1, mine: false, friends }, error: null });
+  await show();
+  const summary = await screen.findByText('1 person interested');
+  await act(async () => { fireEvent.press(summary); });
+  expect(await screen.findByText('Maya Kim')).toBeTruthy();
+  await press('Close Interested · 1');
+  mockInterest.mockResolvedValue({ data: { total: 2, mine: true, friends }, error: null });
+  await press('I’m interested');
+  expect(mockInterest).toHaveBeenCalledWith('set_interest', { experience_id: 'e1', interested: true });
+  expect(await screen.findByText('2 people interested')).toBeTruthy();
 });

@@ -147,7 +147,7 @@ test('Map status: a failed first load offers Try again', async () => {
   expect(await screen.findByText('Couldn’t load shared locations.')).toBeTruthy();
   mockRpc.mockResolvedValue({ data: { state: 'not_sharing', pins: [], min_sharers: 3, midpoint: null }, error: null });
   await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Try again' })); });
-  expect(screen.getByText(/You’re not sharing with Friday Crew/)).toBeTruthy();
+  expect(await screen.findByText(/You’re not sharing with Friday Crew/)).toBeTruthy();
 });
 
 test('A failed refresh keeps the pins that were on screen and offers Try again', async () => {
