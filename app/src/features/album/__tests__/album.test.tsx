@@ -34,6 +34,12 @@ const row = (over: Partial<Row>): Row => ({ id: 'i1', user_id: 'maya', kind: 'ph
 const show = async () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
   <AlbumSection planId={PLAN} userId="me" invitees={INVITEES} groupName="Friday Crew" hasGroup /></QueryClientProvider>);
 
+/** A photo opens the viewer; its sheet of actions (share with group, report, delete) is behind "More". */
+const openPhotoActions = async (label: string) => {
+  await fireEvent.press(await screen.findByLabelText(label));
+  await fireEvent.press(await screen.findByLabelText('More options for this photo: share with group, report or delete'));
+};
+
 beforeEach(() => {
   mockRows = []; mockAttended = 'yes'; mockListError = false; mockUuid = 0;
   mockRpc.mockReset().mockResolvedValue({ data: null, error: null });
@@ -118,6 +124,18 @@ test('a failed upload stays a draft that is not posted; Retry uses the same key 
   await waitFor(() => expect(screen.queryByText(/didn’t upload/)).toBeNull());
 });
 
+test('no Retry is offered when trying again cannot help', async () => {
+  mockRpc.mockResolvedValue({ data: null, error: { message: 'photo_limit' } });
+  await show();
+  await fireEvent.press(await screen.findByLabelText('Add to the album'));
+  await fireEvent.press(screen.getByLabelText('Choose photos'));
+  await waitFor(() => expect(screen.getAllByLabelText('Photo to add')).toHaveLength(2));
+  await fireEvent.press(screen.getByLabelText('Add to album'));
+  expect(await screen.findByText(/2 photos didn’t upload/)).toBeTruthy();
+  expect(screen.queryByLabelText('Retry')).toBeNull();
+  expect(screen.getByLabelText('Remove drafts')).toBeTruthy();
+});
+
 test('Remove drafts drops failed photos without posting anything', async () => {
   mockInvoke.mockRejectedValue(new Error('network'));
   await show();
@@ -148,7 +166,7 @@ test('photo access denied: says so, offers iPhone Settings, and the note still p
 test('your own photo: Share with group asks first with its own warning, then shares', async () => {
   mockRows = [row({ id: 'mine', user_id: 'me', storage_path: `${PLAN}/me/a.jpg` })];
   await show();
-  await fireEvent.press(await screen.findByLabelText('Photo added by You'));
+  await openPhotoActions('Photo added by You');
   expect(await screen.findByText(/Added by You · visible to the 4 people on this plan/)).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Share with group'));
   expect(await screen.findByText('Share with Friday Crew?')).toBeTruthy();
@@ -162,17 +180,17 @@ test('your own photo: Share with group asks first with its own warning, then sha
 test('Keep on this plan goes back without sharing', async () => {
   mockRows = [row({ id: 'mine', user_id: 'me', storage_path: `${PLAN}/me/a.jpg` })];
   await show();
-  await fireEvent.press(await screen.findByLabelText('Photo added by You'));
+  await openPhotoActions('Photo added by You');
   await fireEvent.press(await screen.findByLabelText('Share with group'));
   await fireEvent.press(screen.getByLabelText('Keep on this plan'));
-  expect(await screen.findByText(/Added by You/)).toBeTruthy();
+  expect(await screen.findByText(/Added by You · visible to the 4 people on this plan/)).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalledWith('share_album_item', expect.anything());
 });
 
 test('your own photo: Delete asks first, then deletes and refreshes the album', async () => {
   mockRows = [row({ id: 'mine', user_id: 'me', storage_path: `${PLAN}/me/a.jpg` })];
   await show();
-  await fireEvent.press(await screen.findByLabelText('Photo added by You'));
+  await openPhotoActions('Photo added by You');
   await fireEvent.press(await screen.findByLabelText('Delete photo'));
   expect(await screen.findByText('It disappears from everyone’s phone and the album. This can’t be undone.')).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalledWith('delete_album_item', expect.anything());
@@ -185,7 +203,7 @@ test('your own photo: Delete asks first, then deletes and refreshes the album', 
 test('someone else’s photo: Report hides it for you, says so, and has no Delete or Share', async () => {
   mockRows = [row({})];
   await show();
-  await fireEvent.press(await screen.findByLabelText('Photo added by Maya'));
+  await openPhotoActions('Photo added by Maya');
   expect(screen.queryByLabelText('Delete photo')).toBeNull();
   expect(screen.queryByLabelText('Share with group')).toBeNull();
   await fireEvent.press(await screen.findByLabelText('Report photo'));
@@ -200,7 +218,7 @@ test('a server refusal shows words under the button', async () => {
   mockRows = [row({})];
   mockRpc.mockResolvedValue({ data: null, error: { message: 'not_found' } });
   await show();
-  await fireEvent.press(await screen.findByLabelText('Photo added by Maya'));
+  await openPhotoActions('Photo added by Maya');
   await fireEvent.press(await screen.findByLabelText('Report photo'));
   await fireEvent.press(screen.getByLabelText('Report photo'));
   expect(await screen.findByText('That item isn’t there any more.')).toBeTruthy();

@@ -21,7 +21,7 @@ import { useGroupRoster } from './useGroupRoster';
 type Props = {
   groupId: string;
   userId: string;
-  /** Every destination is a route: round steps, /round/new, /pick, /plan, /experience, the lobby and the Create sheet. */
+  /** Every destination is a route: round steps, /round/new, /pick, /plan, /album, /experience, the lobby and the Create sheet. */
   onOpen: (href: string) => void;
   onBack: () => void;
 };
@@ -128,7 +128,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
       <BucketList groupId={groupId} userId={userId} />
     </>}
 
-    {tab === 'Memories' && <PastOutings groupId={groupId} />}
+    {tab === 'Memories' && <PastOutings groupId={groupId} onOpenAlbum={planId => onOpen(`/album/${planId}`)} />}
   </Screen>;
 }
 
