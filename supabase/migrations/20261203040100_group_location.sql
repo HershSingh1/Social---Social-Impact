@@ -1,0 +1,138 @@
+-- TEC-176 (D3 backend): opt-in group location, approximate pins and a midpoint.
+-- Build defaults for the open owner decision (minimum group size and age of fixes):
+--   * the midpoint is hidden until at least 3 people in the group currently share (private.location_min_sharers);
+--   * a fix lives 24 hours (private.location_ttl) and is then ignored by every read and deleted by the purge job.
+-- Changing either is a one-line change to those two functions.
+-- 1. group_location_shares: one row = "this person shares an approximate spot with this group". Off by default (no row).
+--    Only a coarse position is stored: the phone's position is snapped to a 0.01 degree grid (about 1 km) on the
+--    server, so the exact position never reaches a table, a log or another phone. Clients cannot read coordinates at
+--    all; the only way to see anyone's pin is group_location_pins.
+-- 2. set_group_location(group_id, sharing, lat, lng): turn sharing on (with a fix) or off. Off deletes the row.
+-- 3. The row ends with the membership (leave, removal, block, account deletion), like calendar_shares.
+-- Device location permission is the app's business and separate from this opt-in; the server only ever sees a fix
+-- the person chose to send for one group.
+begin;
+
+create function private.location_ttl() returns interval language sql immutable set search_path = '' as $$ select interval '24 hours' $$;
+create function private.location_min_sharers() returns integer language sql immutable set search_path = '' as $$ select 3 $$;
+revoke all on function private.location_ttl(), private.location_min_sharers() from public, anon;
+grant execute on function private.location_ttl(), private.location_min_sharers() to authenticated;
+
+-- Nearest node of a 0.01 degree grid. Two people in the same cell get the same point.
+create function private.coarse_degrees(x double precision) returns double precision
+language sql immutable set search_path = '' as $$ select (round(x::numeric / 0.01) * 0.01)::double precision $$;
+revoke all on function private.coarse_degrees(double precision) from public, anon, authenticated;
+
+-- "Maya Kim" -> "MK" (max 2) or "M" (max 1); never an empty string.
+create function private.initials(name text, max_letters integer) returns text
+language sql immutable set search_path = '' as $$
+  select coalesce(nullif(upper(string_agg(left(w, 1), '' order by ord)), ''), '?')
+  from regexp_split_to_table(trim(coalesce(name, '')), '\s+') with ordinality t(w, ord)
+  where w <> '' and ord <= max_letters
+$$;
+revoke all on function private.initials(text, integer) from public, anon, authenticated;
+
+create table public.group_location_shares (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  group_id uuid not null references public.groups(id) on delete cascade,
+  lat double precision not null check (lat between -90 and 90),
+  lng double precision not null check (lng between -180 and 180),
+  updated_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  primary key (user_id, group_id),
+  foreign key (group_id, user_id) references public.group_members(group_id, user_id) on delete cascade
+);
+create index group_location_shares_group on public.group_location_shares(group_id, expires_at);
+
+alter table public.group_location_shares enable row level security;
+revoke all on table public.group_location_shares from public, anon, authenticated;
+-- No lat/lng column is granted: even a person's own coordinates are not readable, only that sharing is on.
+grant select (user_id, group_id, updated_at, expires_at) on table public.group_location_shares to authenticated;
+create policy own_location_shares on public.group_location_shares for select to authenticated
+  using (user_id = (select auth.uid()) and expires_at > now());
+
+-- sharing = true needs a fix and stores only its coarse form; repeating it refreshes the 24 hours.
+-- sharing = false deletes the row (and so the pin) and ignores lat and lng.
+create function public.set_group_location(group_id uuid, sharing boolean,
+  lat double precision default null, lng double precision default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare uid uuid := public.require_profile();
+begin
+  if set_group_location.sharing is null then raise exception 'invalid_sharing' using errcode = 'P0001'; end if;
+  if not private.is_group_member(set_group_location.group_id) then raise exception 'not_a_member' using errcode = '42501'; end if;
+  if not set_group_location.sharing then
+    delete from public.group_location_shares s where s.user_id = uid and s.group_id = set_group_location.group_id;
+    return;
+  end if;
+  if set_group_location.lat is null or set_group_location.lng is null
+     or not (set_group_location.lat between -90 and 90) or not (set_group_location.lng between -180 and 180) then
+    raise exception 'invalid_location' using errcode = 'P0001';
+  end if;
+  insert into public.group_location_shares (user_id, group_id, lat, lng, updated_at, expires_at)
+    values (uid, set_group_location.group_id, private.coarse_degrees(set_group_location.lat),
+      private.coarse_degrees(set_group_location.lng), now(), now() + private.location_ttl())
+    on conflict on constraint group_location_shares_pkey do update
+      set lat = excluded.lat, lng = excluded.lng, updated_at = excluded.updated_at, expires_at = excluded.expires_at;
+end $$;
+revoke all on function public.set_group_location(uuid, boolean, double precision, double precision) from public, anon;
+grant execute on function public.set_group_location(uuid, boolean, double precision, double precision) to authenticated;
+
+-- What a member of the group may see: approximate pins (an initial, never a name or id) and a midpoint of the pins
+-- that exist right now. The midpoint is null below the minimum, so a pair cannot be pinned down by it, and it is
+-- computed live from current opt-ins: nobody who revoked or expired is in it.
+create function public.group_location_pins(group_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  uid uuid := public.require_profile();
+  pins jsonb; n integer; mlat double precision; mlng double precision;
+begin
+  if not private.is_group_member(group_location_pins.group_id) then raise exception 'not_a_member' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('initial', private.initials(p.display_name, 1),
+           'lat', s.lat, 'lng', s.lng, 'mine', s.user_id = uid) order by s.user_id), '[]'::jsonb),
+         count(*)::integer, avg(s.lat), avg(s.lng)
+    into pins, n, mlat, mlng
+  from public.group_location_shares s
+  join public.group_members m on m.group_id = s.group_id and m.user_id = s.user_id and m.removed_at is null and not m.blocked
+  join public.profiles p on p.id = s.user_id
+  where s.group_id = group_location_pins.group_id and s.expires_at > now();
+  return jsonb_build_object('pins', pins, 'sharing_count', n, 'min_sharers', private.location_min_sharers(),
+    'midpoint', case when n >= private.location_min_sharers()
+      then jsonb_build_object('lat', round(mlat::numeric, 3), 'lng', round(mlng::numeric, 3)) end);
+end $$;
+revoke all on function public.group_location_pins(uuid) from public, anon;
+grant execute on function public.group_location_pins(uuid) to authenticated;
+
+-- Membership ends by leave_group, remove_member, a block or delete_account: the pin goes with it, so none of those
+-- function bodies change. Rejoining starts with sharing off.
+create function private.end_group_location_share() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' or new.removed_at is not null or new.blocked then
+    delete from public.group_location_shares s where s.user_id = old.user_id and s.group_id = old.group_id;
+  end if;
+  return null;
+end $$;
+revoke all on function private.end_group_location_share() from public, anon, authenticated;
+create trigger end_group_location_share after update or delete on public.group_members
+  for each row execute function private.end_group_location_share();
+
+-- Expired fixes are already invisible to every read; this deletes them. Cron role only.
+create function public.purge_expired_group_locations() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  delete from public.group_location_shares s where s.expires_at <= now();
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.purge_expired_group_locations() from public, anon, authenticated;
+
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('purge-group-locations', '*/10 * * * *', 'select public.purge_expired_group_locations()');
+  else
+    raise notice 'pg_cron not available: purge-group-locations not scheduled';
+  end if;
+end $$;
+commit;

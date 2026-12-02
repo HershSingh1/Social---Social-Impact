@@ -1,0 +1,146 @@
+-- TEC-176 (D3 backend): opt-in group location, approximate pins and the midpoint.
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path = public, extensions;
+select no_plan();
+create function pg_temp.id(text) returns uuid language sql immutable as 'select md5($1)::uuid';
+create function pg_temp.as_user(u text) returns void language sql as $$
+  select set_config('request.jwt.claim.sub', pg_temp.id(u)::text, true),
+         set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.id(u), 'is_anonymous', false)::text, true) $$;
+create function pg_temp.pins(g text) returns jsonb language sql as $$ select public.group_location_pins(pg_temp.id(g)) $$;
+create function pg_temp.share(g text, la double precision, ln double precision) returns void language sql as $$
+  select public.set_group_location(pg_temp.id(g), true, la, ln) $$;
+
+-- ga: maya (owner), ann, bob, rae. gb: maya, ann. outsider belongs to nothing.
+insert into auth.users (id) select pg_temp.id(n) from unnest(array['maya','ann','bob','rae','outsider']) n;
+update profiles p set display_name = case n when 'maya' then 'Maya Kim' when 'ann' then 'Ann Lee' when 'bob' then 'Bob Ray'
+  when 'rae' then 'Rae Fox' else 'Out Sider' end from unnest(array['maya','ann','bob','rae','outsider']) n where p.id = pg_temp.id(n);
+insert into groups (id, name, owner_id, client_key) values
+  (pg_temp.id('ga'), 'GA', pg_temp.id('maya'), pg_temp.id('ga')),
+  (pg_temp.id('gb'), 'GB', pg_temp.id('maya'), pg_temp.id('gb'));
+insert into group_members (group_id, user_id, role)
+  select pg_temp.id('ga'), pg_temp.id(n), case when n = 'maya' then 'owner' else 'member' end from unnest(array['maya','ann','bob','rae']) n;
+insert into group_members (group_id, user_id, role)
+  select pg_temp.id('gb'), pg_temp.id(n), case when n = 'maya' then 'owner' else 'member' end from unnest(array['maya','ann']) n;
+
+-- Structure and grants.
+select has_table('public', 'group_location_shares', 'group_location_shares exists');
+select col_is_pk('public', 'group_location_shares', array['user_id', 'group_id'], 'One share per person per group');
+select has_function('public', 'set_group_location', array['uuid', 'boolean', 'double precision', 'double precision'], 'set_group_location exists');
+select ok(not has_table_privilege('authenticated', 'public.group_location_shares', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.group_location_shares', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.group_location_shares', 'DELETE'), 'Clients cannot write shares');
+select ok(not has_column_privilege('authenticated', 'public.group_location_shares', 'lat', 'SELECT')
+  and not has_column_privilege('authenticated', 'public.group_location_shares', 'lng', 'SELECT'), 'Clients cannot read coordinates, not even their own');
+select ok(not has_table_privilege('anon', 'public.group_location_shares', 'SELECT')
+  and not has_function_privilege('anon', 'public.set_group_location(uuid,boolean,double precision,double precision)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.group_location_pins(uuid)', 'EXECUTE'), 'Signed-out callers get nothing');
+select ok(not has_function_privilege('authenticated', 'public.purge_expired_group_locations()', 'EXECUTE'), 'Only the cron role purges');
+
+-- Default off: nobody has a row, there are no pins and no midpoint.
+set local role authenticated;
+select pg_temp.as_user('ann');
+select is((select count(*) from group_location_shares), 0::bigint, 'Sharing starts off: no row');
+select is(pg_temp.pins('ga') -> 'sharing_count', '0'::jsonb, 'No pins before anyone opts in');
+select is(pg_temp.pins('ga') -> 'midpoint', 'null'::jsonb, 'No midpoint before anyone opts in');
+
+-- Opting in stores only a coarse spot.
+select lives_ok($$select pg_temp.share('ga', 30.267153, -97.743061)$$, 'Ann shares an approximate spot with GA');
+select throws_ok($$select lat from group_location_shares$$, '42501', null, 'Ann cannot read the stored coordinates');
+select is((select count(*) from group_location_shares), 1::bigint, 'Ann sees that she is sharing');
+select is((select count(*) from group_location_shares where group_id = pg_temp.id('gb')), 0::bigint, 'Sharing with GA is not sharing with GB');
+reset role;
+select is((select lat from group_location_shares), 30.27::double precision, 'The stored latitude is snapped to the grid');
+select is((select lng from group_location_shares), -97.74::double precision, 'The stored longitude is snapped to the grid');
+select ok((select expires_at - updated_at from group_location_shares) = interval '24 hours', 'A fix lives 24 hours');
+
+-- Refusals.
+set local role authenticated;
+select pg_temp.as_user('outsider');
+select throws_ok($$select pg_temp.share('ga', 30.27, -97.74)$$, '42501', 'not_a_member', 'A non-member cannot share');
+select throws_ok($$select public.set_group_location(pg_temp.id('ga'), false)$$, '42501', 'not_a_member', 'A non-member cannot unshare either');
+select throws_ok($$select pg_temp.pins('ga')$$, '42501', 'not_a_member', 'A non-member cannot read pins or a midpoint');
+select is((select count(*) from group_location_shares), 0::bigint, 'A non-member reads no share rows');
+select pg_temp.as_user('bob');
+select throws_ok($$select pg_temp.share('gb', 30.27, -97.74)$$, '42501', 'not_a_member', 'Bob is not in GB');
+select throws_ok($$select pg_temp.share('ga', null, -97.74)$$, 'P0001', 'invalid_location', 'Sharing needs a position');
+select throws_ok($$select pg_temp.share('ga', 91, -97.74)$$, 'P0001', 'invalid_location', 'A latitude outside the globe is refused');
+select throws_ok($$select pg_temp.share('ga', 30.27, 'NaN')$$, 'P0001', 'invalid_location', 'NaN is refused');
+select throws_ok($$select public.set_group_location(pg_temp.id('ga'), null)$$, 'P0001', 'invalid_sharing', 'A null choice is refused');
+select throws_ok(format($$insert into group_location_shares (user_id, group_id, lat, lng, expires_at) values (%L, %L, 30, -97, now())$$,
+  pg_temp.id('bob'), pg_temp.id('ga')), '42501', null, 'A direct insert is refused');
+select is((select count(*) from group_location_shares), 0::bigint, 'None of the refused calls stored anything');
+
+-- Pins and the midpoint: hidden under 3 current opt-ins.
+select lives_ok($$select pg_temp.share('ga', 30.2501, -97.7101)$$, 'Bob shares');
+select is(pg_temp.pins('ga') -> 'sharing_count', '2'::jsonb, 'Two people share');
+select is(pg_temp.pins('ga') -> 'midpoint', 'null'::jsonb, 'The midpoint stays hidden with two opt-ins');
+select is(jsonb_array_length(pg_temp.pins('ga') -> 'pins'), 2, 'Both approximate pins are shown to a member');
+select pg_temp.as_user('rae');
+select lives_ok($$select pg_temp.share('ga', 30.2899, -97.7699)$$, 'Rae shares');
+select pg_temp.as_user('maya');
+select is(pg_temp.pins('ga') -> 'sharing_count', '3'::jsonb, 'Three people share');
+select is(pg_temp.pins('ga') #>> '{midpoint,lat}', '30.270', 'The midpoint is the average of the snapped pins (latitude)');
+select is(pg_temp.pins('ga') #>> '{midpoint,lng}', '-97.740', 'The midpoint is the average of the snapped pins (longitude)');
+select is((select array_agg(k order by k) from jsonb_object_keys(pg_temp.pins('ga') #> '{pins,0}') k), array['initial', 'lat', 'lng', 'mine'],
+  'A pin carries an initial and a spot, never a name or an id');
+select is((select count(*) from jsonb_array_elements(pg_temp.pins('ga') -> 'pins') p where (p ->> 'mine')::boolean), 0::bigint, 'Maya has no pin of her own');
+select is(pg_temp.pins('ga')::text like '%Kim%' or pg_temp.pins('ga')::text like '%Lee%' or pg_temp.pins('ga')::text like '%' || pg_temp.id('ann')::text || '%', false,
+  'No names or ids leave in the projection');
+select is(pg_temp.pins('gb') -> 'sharing_count', '0'::jsonb, 'Ann shared with GA only, so GB has no pins');
+
+-- Revoking removes the spot and the midpoint follows.
+select pg_temp.as_user('ann');
+select lives_ok($$select public.set_group_location(pg_temp.id('ga'), false)$$, 'Ann turns sharing off');
+select lives_ok($$select public.set_group_location(pg_temp.id('ga'), false)$$, 'Turning it off twice is accepted');
+select is((select count(*) from group_location_shares), 0::bigint, 'Her row is gone');
+select pg_temp.as_user('maya');
+select is(pg_temp.pins('ga') -> 'sharing_count', '2'::jsonb, 'After the revoke two pins remain');
+select is(pg_temp.pins('ga') -> 'midpoint', 'null'::jsonb, 'The midpoint is gone: it uses current opt-ins only');
+select pg_temp.as_user('ann');
+select lives_ok($$select pg_temp.share('ga', 30.27, -97.74)$$, 'Ann shares again');
+select lives_ok($$select pg_temp.share('ga', 30.27, -97.74)$$, 'Sharing twice is accepted');
+reset role;
+select is((select count(*) from group_location_shares where user_id = pg_temp.id('ann')), 1::bigint, 'Still one row for Ann');
+
+-- Expiry: an old fix is ignored everywhere, then purged.
+update group_location_shares set expires_at = now() - interval '1 minute' where user_id = pg_temp.id('bob');
+set local role authenticated;
+select pg_temp.as_user('maya');
+select is(pg_temp.pins('ga') -> 'sharing_count', '2'::jsonb, 'An expired fix is not a pin');
+select is(pg_temp.pins('ga') -> 'midpoint', 'null'::jsonb, 'An expired fix is not in the midpoint');
+select pg_temp.as_user('bob');
+select is((select count(*) from group_location_shares), 0::bigint, 'Bob no longer sees himself as sharing once the fix expired');
+select lives_ok($$select pg_temp.share('ga', 30.25, -97.71)$$, 'Bob can share again after expiry');
+select is((select count(*) from group_location_shares where expires_at > now() + interval '23 hours'), 1::bigint, 'Sharing again restarts the 24 hours');
+reset role;
+update group_location_shares set expires_at = now() - interval '1 minute' where user_id = pg_temp.id('rae');
+select is(public.purge_expired_group_locations(), 1, 'The purge removes only the expired row');
+select is((select count(*) from group_location_shares), 2::bigint, 'The current rows stay');
+
+-- Leaving, being removed or deleting the account removes the spot. Rejoining starts off.
+set local role authenticated;
+select pg_temp.as_user('bob');
+select lives_ok($$select public.leave_group(pg_temp.id('ga'))$$, 'Bob leaves GA');
+reset role;
+select is((select count(*) from group_location_shares where user_id = pg_temp.id('bob')), 0::bigint, 'Bob''s spot left with him');
+set local role authenticated;
+select pg_temp.as_user('rae');
+select lives_ok($$select pg_temp.share('ga', 30.28, -97.77)$$, 'Rae shares');
+select pg_temp.as_user('maya');
+select lives_ok($$select public.remove_member(pg_temp.id('ga'), pg_temp.id('rae'))$$, 'Maya removes Rae');
+reset role;
+select is((select count(*) from group_location_shares where user_id = pg_temp.id('rae')), 0::bigint, 'Rae''s spot is gone');
+set local role authenticated;
+select pg_temp.as_user('maya');
+select lives_ok($$select public.allow_back(pg_temp.id('ga'), pg_temp.id('rae'))$$, 'Rae is allowed back');
+reset role;
+select is((select count(*) from group_location_shares where user_id = pg_temp.id('rae')), 0::bigint, 'Rejoining starts with sharing off');
+set local role authenticated;
+select pg_temp.as_user('rae');
+select throws_ok($$select pg_temp.pins('ga')$$, '42501', 'not_a_member', 'A removed member reads no pins');
+reset role;
+delete from group_members where user_id = pg_temp.id('ann');
+select is((select count(*) from group_location_shares where user_id = pg_temp.id('ann')), 0::bigint, 'Deleting the membership deletes the spot');
+select * from finish();
+rollback;
