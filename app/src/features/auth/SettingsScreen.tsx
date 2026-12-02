@@ -88,6 +88,11 @@ export function SettingsScreen() {
       <Button label="Sign out" variant="secondary" errorMessage="Couldn’t sign out. Try again." onPress={signOut} />
     </View></Card>
     <Card><View style={styles.copy}>
+      <Label style={type.headline}>Bucket list</Label>
+      <Label style={styles.muted}>Things you want to do, on your own list (only you see it) or a group’s.</Label>
+      <Button label="Open bucket list" variant="secondary" onPress={() => router.push('/bucket' as never)} />
+    </View></Card>
+    <Card><View style={styles.copy}>
       <Label style={type.headline}>Preferences</Label>
       <Label style={styles.muted}>Days, times and accessibility needs. Only you see them.</Label>
       <Button label="Edit preferences" variant="secondary" onPress={() => router.push('/preferences' as never)} />

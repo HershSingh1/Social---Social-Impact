@@ -127,7 +127,7 @@ test('a round opens the step it is on', () => {
   expect(roundStep({ stage: 'voting', mode: 'quiz' }, true)).toBe('overview');
 });
 
-async function renderScreen(props: { experienceId?: string } = {}) {
+async function renderScreen(props: { experienceId?: string; ideaTitle?: string } = {}) {
   const onStarted = jest.fn(); const onOpen = jest.fn();
   mockTables.groups = { name: 'Friday Crew' };
   mockTables.group_members = [{ user_id: ana }, { user_id: ben }];
@@ -156,4 +156,11 @@ test('an own idea at a set time opens the send_plan draft, not start_round', asy
   await fireEvent.press(screen.getByText('Send to 1 member'));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(`/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}`));
   expect(mockRpc.mock.calls.some(([fn]) => fn === 'start_round')).toBe(false);
+});
+
+test('Plan this on a free-text bucket-list idea opens I already have an idea with the title filled in', async () => {
+  fakeServer();
+  await renderScreen({ ideaTitle: 'Learn to surf' });
+  expect(await screen.findByDisplayValue('Learn to surf')).toBeTruthy();
+  expect(screen.getByText('What’s the idea?')).toBeTruthy();
 });
