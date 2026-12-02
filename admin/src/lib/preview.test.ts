@@ -34,10 +34,12 @@ describe('buildPreview', () => {
     expect(p.locationTitle).toBe('Location being checked');
     expect(p.checked).toBe('Not yet checked');
     expect(p.about).toBe('Description being checked.');
+    expect(p.durationLine).toBe('Duration varies');
+    expect(buildPreview({ ...base, duration_min: '90' }).durationLine).toBe('Duration: 1 hr 30 min');
   });
   it('shows an event by its first session in Austin wall time', () => {
     const p = buildPreview({ ...base, timing_kind: 'fixed', sessions: [{ start_local: '2026-12-12T19:00', end_local: '2026-12-12T21:00' }] });
-    expect(p.overline).toBe('Sat, Dec 12, 7:00 PM');
+    expect(p.overline).toBe('Sat, Dec 12 · 7 PM');
     expect(p.sessions).toEqual(['Sat 7:00 PM']);
     expect(p.timingTitle).toBe('Fixed sessions');
   });

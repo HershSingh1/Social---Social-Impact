@@ -42,13 +42,15 @@ function miles(lat: number, lng: number): number {
 }
 
 // A session's start_local is Austin wall time; format it without converting zones.
+// With a date it reads like the Figma card overline ("SAT, NOV 15 · 6 PM", uppercased by the style).
 function sessionLabel(start: string, withDate: boolean): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(start);
   if (!m) return null;
   const date = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!));
-  return new Intl.DateTimeFormat('en-US', withDate
-    ? { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }
-    : { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(date);
+  if (!withDate) return new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(date);
+  const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date);
+  const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: date.getUTCMinutes() ? '2-digit' : undefined, timeZone: 'UTC' }).format(date);
+  return `${day} · ${time}`;
 }
 
 export type Preview = {
@@ -82,7 +84,7 @@ export function buildPreview(f: ListingForm): Preview {
     overline: isEvent ? first ?? 'Date unknown' : 'Place',
     meta: [price.card, distance, f.category || 'No category'].join(' · '),
     booking: f.booking_required === 'yes',
-    priceTag: price.tag, priceRow: price.row, durationLine: `Duration: ${previewDuration(f.duration_min)}`,
+    priceTag: price.tag, priceRow: price.row, durationLine: toNum(f.duration_min) == null ? 'Duration varies' : `Duration: ${previewDuration(f.duration_min)}`,
     timingTitle, timingDetail, sessions,
     locationTitle: [f.area.trim(), f.address.trim()].filter(Boolean).join(' · ') || 'Location being checked',
     locationDetail: f.meeting_point.trim() ? `Meeting point: ${f.meeting_point.trim()}` : 'Directions open once the address is checked.',
