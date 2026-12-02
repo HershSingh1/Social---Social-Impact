@@ -59,7 +59,8 @@ export function usernameErrorFrom(error: unknown): string | null {
 }
 
 type ProfileRow = { display_name: string; avatar_path: string | null; city: string | null; age: number | null; username?: string | null };
-export type OwnProfile = { userId: string; name: string; avatarPath: string | null; city: string; age: string };
+export type OwnProfile = { userId: string; name: string; username: string; avatarPath: string | null; city: string; age: string };
+export const ownProfileKey = ['own-profile'] as const;
 
 export async function saveProfile({ name, username, city, age }: ProfileInput, avatarPath: string | null = null) {
   const { error } = await supabase.rpc('set_profile', {
@@ -81,11 +82,11 @@ export async function loadOwnProfile(): Promise<OwnProfile> {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error('not_authenticated');
-  const { data, error } = await supabase.from('profiles').select('display_name, avatar_path, city, age')
+  const { data, error } = await supabase.from('profiles').select('display_name, username, avatar_path, city, age')
     .eq('id', auth.user.id).single();
   if (error) throw error;
   const row = data as ProfileRow;
-  return { userId: auth.user.id, name: row.display_name, avatarPath: row.avatar_path,
+  return { userId: auth.user.id, name: row.display_name, username: row.username ?? '', avatarPath: row.avatar_path,
     city: row.city ?? '', age: row.age === null ? '' : String(row.age) };
 }
 

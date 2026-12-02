@@ -1,20 +1,34 @@
-// Figma: 4046:3937 PRO-16 Settings, Delete account · confirm sheet (file MkYNxuYFuktTR0yGExJnK7; see docs/figma-frames.md).
+// Figma: Settings 4170:1141 and Confirm · Delete account 4170:1299 (file 2kbelG2zUMSgjLrSy0YLUF). Location sharing is in the frame
+// but its screen is not built yet (D3), so it is left out. Profile photo, budget, quiz and preferences keep their rows.
+import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
-import { Button, Card, ErrorState, Label, Loading, Screen } from '../../ui';
-import { color, space, type } from '../../ui/theme';
-import { deleteAccount, loadOwnProfile, saveAvatarPath, signOut, type OwnProfile } from './api';
+import { Avatar, Button, Card, ErrorState, Label, Loading, Overline, Screen, Sheet } from '../../ui';
+import { color, minTap, radius, size, space, type } from '../../ui/theme';
+import { deleteAccountAndClear, signOutAndClear } from '../profile/privateState';
+import { loadOwnProfile, ownProfileKey, saveAvatarPath, type OwnProfile } from './api';
+import { useOptionalAuth } from './authContext';
 import { ProfilePhotoControl } from './ProfilePhotoControl';
 import { deleteProfilePhoto, uploadProfilePhoto, type ImageResult } from './photo';
 
-export const ownProfileKey = ['own-profile'] as const;
+type LinkRow = { icon: keyof typeof Feather.glyphMap; label: string; href: string };
+const PREFERENCES: LinkRow[] = [
+  { icon: 'bell', label: 'Notifications', href: '/notification-settings' },
+  { icon: 'calendar', label: 'Calendar', href: '/calendar-settings' },
+  { icon: 'sliders', label: 'Preferences', href: '/preferences' },
+  { icon: 'dollar-sign', label: 'Budget and getting around', href: '/profile-defaults' },
+  { icon: 'help-circle', label: 'Activity quiz', href: '/quiz' },
+];
 
 export function SettingsScreen() {
   const [confirming, setConfirming] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const client = useQueryClient();
+  const email = useOptionalAuth()?.session?.user.email;
   const profile = useQuery({ queryKey: ownProfileKey, queryFn: loadOwnProfile });
 
   async function replacePhoto(current: OwnProfile, photo: ImageResult) {
@@ -35,22 +49,34 @@ export function SettingsScreen() {
     client.setQueryData<OwnProfile>(ownProfileKey, { ...current, avatarPath: null });
   }
 
-  if (confirming) return <Screen>
-    <Label accessibilityRole="header" style={type.title1}>Delete your account?</Label>
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(false);
+    try { await signOutAndClear(client); }
+    catch { setSignOutError(true); }
+    finally { setSigningOut(false); }
+  }
+
+  return <Screen tinted>
+    <View style={styles.bar}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.back}>
+        <Feather name="chevron-left" size={size.tabIcon + 2} color={color.text} />
+      </Pressable>
+      <Label accessibilityRole="header" style={type.headline}>Settings</Label>
+      <View style={styles.back} />
+    </View>
+
     <Card>
-      <View style={styles.copy}>
-        <Label style={type.headline}>This can’t be undone</Label>
-        <Label>We’ll delete your profile, saves, votes, responses, and group memberships.</Label>
-        <Label>Plans you organized will be cancelled. Groups you own will transfer to another member, or be archived if nobody else is in them.</Label>
+      <View style={styles.account}>
+        {profile.data && <Avatar name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)} size="md" />}
+        <View style={styles.accountText}>
+          <Label style={type.bodyStrong}>{profile.data?.name ?? 'Your account'}</Label>
+          <Label style={styles.caption}>{email ? `Signed in with Google · ${email}` : 'Signed in with Google'}</Label>
+        </View>
       </View>
     </Card>
-    <Button label="Delete my account" errorMessage="Couldn’t delete your account. Nothing was changed—try again."
-      onPress={deleteAccount} />
-    <Button label="Keep my account" variant="secondary" onPress={() => setConfirming(false)} />
-  </Screen>;
 
-  return <Screen>
-    <Label accessibilityRole="header" style={type.title1}>Settings</Label>
     <Card><View style={styles.photo}>
       <Label style={type.headline}>Profile photo</Label>
       {profile.isPending ? <Loading label="Loading your profile…" />
@@ -58,50 +84,64 @@ export function SettingsScreen() {
           <ProfilePhotoControl name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)}
             canRemove={Boolean(profile.data.avatarPath)} onChoose={photo => replacePhoto(profile.data!, photo)}
             onRemove={() => removePhoto(profile.data!)} />
-          <Label style={styles.muted}>Friends and people in your plans will see this photo.</Label>
+          <Label style={styles.caption}>Friends and people in your plans will see this photo.</Label>
         </>
         : <ErrorState message="Couldn’t load your profile photo." onRetry={async () => { await profile.refetch(); }} />}
     </View></Card>
-    <Card><View style={styles.copy}>
-      <Label style={type.headline}>Budget and getting around</Label>
-      <Label style={styles.muted}>Your usual budget and how you usually get around. Only you can see them.</Label>
-      <Button label="Budget and getting around" variant="secondary" onPress={() => router.push('/profile-defaults' as never)} />
-    </View></Card>
-    <Card><View style={styles.copy}>
-      <Label style={type.headline}>Activity quiz</Label>
-      <Label style={styles.muted}>Tell us what you’re into and Discover lists matches first. Only you see your answers.</Label>
-      <Button label="Take the quiz" variant="secondary" onPress={() => router.push('/quiz' as never)} />
-    </View></Card>
-    <Card><View style={styles.copy}>
-      <Label style={type.headline}>Calendar</Label>
-      <Label style={styles.muted}>Let Sidequest pre-fill Free or Busy from your phone’s calendar. Event details are never read.</Label>
-      <Button label="Calendar settings" variant="secondary" onPress={() => router.push('/calendar-settings' as never)} />
-    </View></Card>
-    <Card><View style={styles.copy}>
-      <Label style={type.headline}>Notifications</Label>
-      <Label style={styles.muted}>Choose which updates Sidequest sends you. Everything still shows in your Plans tab.</Label>
-      <Button label="Notification settings" variant="secondary" onPress={() => router.push('/notification-settings' as never)} />
-    </View></Card>
-    <Card><View style={styles.copy}>
-      <Label style={type.headline}>Account</Label>
-      <Label style={styles.muted}>Signing out keeps your account and everything in it.</Label>
-      <Button label="Sign out" variant="secondary" errorMessage="Couldn’t sign out. Try again." onPress={signOut} />
-    </View></Card>
-    <Card><View style={styles.copy}>
-      <Label style={type.headline}>Preferences</Label>
-      <Label style={styles.muted}>Days, times and accessibility needs. Only you see them.</Label>
-      <Button label="Edit preferences" variant="secondary" onPress={() => router.push('/preferences' as never)} />
-    </View></Card>
-    <Card><View style={styles.copy}>
-      <Label style={type.headline}>Delete account</Label>
-      <Label style={styles.muted}>Permanently remove your account and personal data.</Label>
-      <Button label="Delete account" variant="text" onPress={() => setConfirming(true)} />
-    </View></Card>
+
+    <View style={styles.group}>
+      <Overline>Preferences</Overline>
+      <Card style={styles.rows}>
+        {PREFERENCES.map((row, index) => <View key={row.label}>
+          {index > 0 && <View style={styles.divider} />}
+          <Pressable accessibilityRole="button" accessibilityLabel={row.label} onPress={() => router.push(row.href as never)} style={styles.row}>
+            <View style={styles.tile} importantForAccessibility="no-hide-descendants"><Feather name={row.icon} size={18} color={color.text} /></View>
+            <Label style={[type.subhead, styles.rowLabel]}>{row.label}</Label>
+            <Feather name="chevron-right" size={18} color={color.text} accessibilityElementsHidden />
+          </Pressable>
+        </View>)}
+      </Card>
+    </View>
+
+    <Card style={styles.rows}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Sign out" accessibilityState={{ busy: signingOut }} onPress={() => { void signOut(); }} style={styles.row}>
+        <Label style={[type.subhead, styles.rowLabel]}>{signingOut ? 'Signing out…' : 'Sign out'}</Label>
+      </Pressable>
+      {signOutError && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>Couldn’t sign out. Try again.</Label>}
+      <View style={styles.divider} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Delete account" onPress={() => setConfirming(true)} style={styles.row}>
+        <Label style={[type.subhead, styles.rowLabel]}>Delete account</Label>
+      </Pressable>
+    </Card>
+
+    <Sheet title="Delete your account?" visible={confirming} onClose={() => setConfirming(false)}>
+      <View style={styles.bullets}>
+        <Label style={styles.secondary}>• Groups you own pass to their longest-standing member, or are archived if you’re the only member.</Label>
+        <Label style={styles.secondary}>• Plans you organized are cancelled.</Label>
+        <Label style={styles.secondary}>• This can’t be undone.</Label>
+      </View>
+      <Button label="Delete account" errorMessage="Couldn’t delete your account. Nothing was changed. Try again."
+        onPress={() => deleteAccountAndClear(client)} />
+      <Button label="Cancel" variant="text" onPress={() => setConfirming(false)} />
+    </Sheet>
   </Screen>;
 }
 
 const styles = StyleSheet.create({
-  copy: { gap: space.sm },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  back: { width: minTap, height: minTap, alignItems: 'center', justifyContent: 'center' },
+  account: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  accountText: { flex: 1, gap: space.xxs },
+  caption: { ...type.caption, color: color.textSecondary },
+  secondary: { ...type.callout, color: color.textSecondary },
   photo: { gap: space.sm, alignItems: 'center' },
-  muted: { color: color.textSecondary },
+  group: { gap: space.sm },
+  rows: { paddingVertical: space.xs, gap: 0 },
+  row: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
+  rowLabel: { flex: 1 },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
+    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  divider: { height: 1, backgroundColor: color.line },
+  error: { paddingBottom: space.sm },
+  bullets: { gap: space.xs },
 });
