@@ -8,14 +8,15 @@ import { formatClock, formatWhen, zoneLabel } from '../../lib/time';
 import { BookingNotice } from '../discovery/BookingNotice';
 import { bookingText } from './plan';
 import { AgainBanner } from './AgainBanner';
-import { setRepeat } from './again';
+import { repeatPhrase, setRepeat } from './again';
 import { TimeField } from './TimeField';
 import {
   acknowledgeLabel, discardDraft, fetchPlanContext, loadDraft, newDraft, saveDraft, sendPlan, SendRefused, validateDraft,
   type DraftErrors, type DraftSource, type PlanContext, type PlanDraft,
 } from './draft';
 
-type Props = { source: DraftSource; organizerId: string; proposedStart?: string; onSent: (planId: string) => void };
+type Props = { source: DraftSource; organizerId: string; proposedStart?: string; repeatRule?: PlanDraft['repeatRule'];
+  onSent: (planId: string) => void };
 
 const DEFAULT_DURATION_MIN = 120;
 const tomorrowAtTen = () => { const d = new Date(Date.now() + 86_400_000); d.setUTCHours(16, 0, 0, 0); return d; }; // 10 AM CST
@@ -54,7 +55,7 @@ function Acknowledge({ label, checked, error, onToggle }: { label: string; check
 
 // Plan draft and review (P0-11) and Send (P0-12). Figma: 4145:17963 P0-10 to P0-12 · Plan draft, Plan draft · errors and
 // Review your plan (drawn Nov 18, D17). Built from the UI kit before the frame existed; follow the frame on the next change.
-export function PlanDraftScreen({ source, organizerId, proposedStart, onSent }: Props) {
+export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule, onSent }: Props) {
   const context = useQuery({ queryKey: ['plan-context', source.groupId, source.experienceId], queryFn: () => fetchPlanContext(source.groupId, source.experienceId, organizerId) });
   const [draft, setDraft] = useState<PlanDraft>();
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -67,13 +68,13 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, onSent }: 
     const ctx = context.data;
     void loadDraft(source).then(saved => {
       if (!saved) logEvent('plan_drafted', { group_id: source.groupId, experience_id: source.experienceId, pick_id: source.pickId });
-      setDraft(saved ?? newDraft(source, {
+      setDraft(saved ? { ...saved, ...(repeatRule ? { repeatRule } : {}) } : { ...newDraft(source, {
         start: proposedStart && new Date(proposedStart).getTime() > Date.now() ? new Date(proposedStart) : tomorrowAtTen(),
         durationMin: ctx.experience.durationMin ?? DEFAULT_DURATION_MIN,
         meetingPoint: ctx.experience.meetingPoint ?? '', recipients: ctx.members.map(m => m.userId),
-      }));
+      }), ...(repeatRule ? { repeatRule } : {}) });
     });
-  }, [context.data, draft, proposedStart, source]);
+  }, [context.data, draft, proposedStart, repeatRule, source]);
 
   if (context.isPending || (context.data && !draft)) return <Screen><Loading label="Opening your plan…" /></Screen>;
   if (!context.data || !draft) return <Screen><ErrorState message="Couldn’t load this activity and group." onRetry={() => { void context.refetch(); }} /></Screen>;
@@ -97,6 +98,8 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, onSent }: 
   async function send() {
     try {
       const planId = await sendPlan(draft!);
+      // A retry resends the same client_key, gets the same plan back and sets the rule again; both are idempotent.
+      if (draft!.repeatRule) await setRepeat(planId, draft!.repeatRule);
       await discardDraft(source);
       onSent(planId);
     } catch (error) {
@@ -137,6 +140,7 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, onSent }: 
       update({ again: { ...draft.again!, reminderRule: undefined } });
     }} />}
     <Label style={styles.caption}>Saved on this phone</Label>
+    {draft.repeatRule && <Label style={styles.caption}>Repeats {repeatPhrase(draft.repeatRule)} once you send it</Label>}
     {errors.form && <Label accessibilityRole="alert">{errors.form}</Label>}
     <TimeField label="Starts" value={draft.start} error={errors.start} onChange={moveStart} />
     <TimeField label="Ends" value={draft.end} error={errors.end} onChange={d => update({ end: d.toISOString() })} />

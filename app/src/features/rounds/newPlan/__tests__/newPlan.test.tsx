@@ -116,6 +116,8 @@ test('each mode sends the right request', () => {
     .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}` });
   expect(planAction(draft({ mode: 'saved', experienceIds: [CATALOG.flexiblePlace.id] })))
     .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.flexiblePlace.id}` });
+  expect(planAction(draft({ mode: 'idea', timing: 'fixed', experienceIds: [CATALOG.compatibleShow.id], repeat: 'monthly' })))
+    .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}&repeat=monthly` });
   expect(planAction(draft({ mode: 'saved', experienceIds: quizIds }))).toEqual({ kind: 'start_round', mode: 'quiz', experienceIds: quizIds });
 });
 

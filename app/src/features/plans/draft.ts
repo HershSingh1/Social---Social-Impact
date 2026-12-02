@@ -31,6 +31,8 @@ export type PlanDraft = DraftSource & {
   note: string;
   /** Other members invited; the organizer is always added by the server. */
   recipients: string[];
+  /** Chosen on 3.1 New plan for a set-time idea; applied with set_repeat after send_plan succeeds (U3). */
+  repeatRule?: 'weekly' | 'every_2_weeks' | 'monthly';
   /** Ticked "I understand the price/booking is unconfirmed". Sent as `acknowledged`; not part of the key's payload. */
   acknowledged?: boolean;
 };
