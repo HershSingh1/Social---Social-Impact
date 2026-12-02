@@ -4,11 +4,10 @@ import { unregisterPhone } from '../notifications/register';
 
 // Listed in supabase/config.toml `additional_redirect_urls`.
 export const AUTH_REDIRECT = 'sidequest://auth/callback';
-export const MAX_CODE_TRIES = 5;
 export const NAME_MAX = 60;
 export const CITY_MAX = 60;
 
-/** Each sign-in method is one function, so Apple (P2, D10) can be added next to Google without touching the screens. */
+/** Google is the only sign-in (handoff decision "Design and access"). Each method is one function, so another can be added without touching the screens. */
 export async function signInWithGoogle(): Promise<'signed-in' | 'cancelled'> {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google', options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true },
@@ -21,21 +20,6 @@ export async function signInWithGoogle(): Promise<'signed-in' | 'cancelled'> {
   const exchange = await supabase.auth.exchangeCodeForSession(code);
   if (exchange.error) throw exchange.error;
   return 'signed-in';
-}
-
-export const isEmail = (raw: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim());
-
-export async function sendEmailCode(email: string) {
-  const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-  if (error) throw error;
-}
-
-/** Returns false for a wrong or expired code; throws for anything else (a dropped connection, say). */
-export async function verifyEmailCode(email: string, token: string): Promise<boolean> {
-  const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: 'email' });
-  if (!error) return true;
-  if (error.status === 401 || error.status === 403 || /expired|invalid/i.test(error.message)) return false;
-  throw error;
 }
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;

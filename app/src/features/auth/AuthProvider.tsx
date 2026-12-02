@@ -46,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 // A join code or link opened before sign-in is kept here and opened right after (D1).
 const PENDING_KEY = 'sidequest.pendingLink';
 export const savePendingLink = (path: string) => AsyncStorage.setItem(PENDING_KEY, path);
+/** Whether a kept link is waiting, without using it up: it decides whether onboarding offers the join step. */
+export const hasPendingLink = async () => (await AsyncStorage.getItem(PENDING_KEY)) !== null;
 export async function takePendingLink(): Promise<string | null> {
   const path = await AsyncStorage.getItem(PENDING_KEY);
   if (path) await AsyncStorage.removeItem(PENDING_KEY);

@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Calendar from 'expo-calendar';
 import { supabase } from '../../lib/supabase';
 
-/** Where a person is in the three steps. `done` also covers everyone who set up a profile before the steps existed. */
-export type OnboardingStep = 1 | 2 | 3 | 'done';
+/** Where a person is in the steps (4 is the optional join). `done` also covers everyone who set up a profile before the steps existed. */
+export type OnboardingStep = 1 | 2 | 3 | 4 | 'done';
 export type OnboardingState = { step: OnboardingStep; needsUsername: boolean };
 
 // Only the steps after the profile are remembered here. Step 1 is finished when `set_profile` has given the account a name.
@@ -16,7 +16,7 @@ export async function loadOnboarding(userId: string): Promise<OnboardingState> {
   const row = data as { display_name: string | null; username?: string | null } | null;
   if (!row?.display_name) return { step: 1, needsUsername: false };
   const saved = await AsyncStorage.getItem(stepKey(userId));
-  if (saved === '2' || saved === '3') return { step: Number(saved) as 2 | 3, needsUsername: false };
+  if (saved === '2' || saved === '3' || saved === '4') return { step: Number(saved) as 2 | 3 | 4, needsUsername: false };
   return { step: 'done', needsUsername: !row.username };
 }
 

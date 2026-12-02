@@ -5,11 +5,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthGate, linkToPath } from '../AuthGate';
 import { AuthProvider } from '../AuthProvider';
-import { EmailSignInScreen } from '../EmailSignInScreen';
 import { ProfileSetupScreen } from '../ProfileSetupScreen';
 import { UsernamePromptScreen } from '../UsernamePromptScreen';
 import { SettingsScreen } from '../SettingsScreen';
 import { WelcomeScreen } from '../WelcomeScreen';
+import SignInRoute from '../../../app/sign-in';
 
 type Result = { data?: unknown; error: { message: string; status?: number } | null };
 type AuthListener = (event: string, session: unknown) => void;
@@ -33,7 +33,11 @@ jest.mock('../../../lib/supabase', () => ({ supabase: {
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (path: string) => mockPush(path), back: jest.fn() } }));
+const mockRedirect = jest.fn();
+jest.mock('expo-router', () => ({
+  router: { push: (path: string) => mockPush(path), back: jest.fn() },
+  Redirect: ({ href }: { href: string }) => { mockRedirect(href); return null; },
+}));
 const mockCalendarRequest = jest.fn<() => Promise<{ granted: boolean }>>();
 jest.mock('expo-calendar', () => ({ requestCalendarPermissions: () => mockCalendarRequest() }));
 let mockUrl: string | null = null;
@@ -111,49 +115,6 @@ test('a plan link opened signed out is kept, so it opens after sign-in (D1)', ()
 
 const typeInto = (label: string, text: string) => act(async () => { fireEvent.changeText(screen.getByLabelText(label), text); });
 const tap = (name: string) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
-
-async function reachCodeStep() {
-  mockAuth.signInWithOtp.mockResolvedValue({ error: null });
-  await render(<EmailSignInScreen onBack={() => {}} />);
-  await typeInto('Email', 'maya@example.com');
-  await tap('Send code');
-}
-
-test('a bad email shows the error under the field and keeps what was typed', async () => {
-  await render(<EmailSignInScreen onBack={() => {}} />);
-  await typeInto('Email', 'maya@');
-  await tap('Send code');
-  expect(screen.getByText('Enter an email address like name@example.com.')).toBeTruthy();
-  expect(screen.getByLabelText('Email').props.value).toBe('maya@');
-  expect(mockAuth.signInWithOtp).not.toHaveBeenCalled();
-});
-
-test('five wrong codes lock Verify until a new code is sent', async () => {
-  await reachCodeStep();
-  mockAuth.verifyOtp.mockResolvedValue({ error: { message: 'Token has expired or is invalid', status: 403 } });
-  for (let i = 0; i < 4; i++) {
-    await typeInto('6-digit code', '123456');
-    await tap('Verify');
-    expect(screen.getByText('That code is wrong or has expired.')).toBeTruthy();
-    expect(screen.getByLabelText('6-digit code').props.value).toBe('123456');
-  }
-  await tap('Verify');
-  expect(screen.getByText('Too many tries. Send a new code.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Verify' }).props.accessibilityState.disabled).toBe(true);
-  expect(mockAuth.verifyOtp).toHaveBeenCalledTimes(5);
-
-  await tap('Send a new code');
-  expect(screen.getByRole('button', { name: 'Verify' }).props.accessibilityState.disabled).toBe(false);
-});
-
-test('a dropped connection while verifying is not counted as a wrong try', async () => {
-  await reachCodeStep();
-  mockAuth.verifyOtp.mockRejectedValue(new Error('Network request failed'));
-  await typeInto('6-digit code', '123456');
-  await tap('Verify');
-  expect(screen.getByText('Couldn’t check the code. Try again.')).toBeTruthy();
-  expect(screen.queryByText('That code is wrong or has expired.')).toBeNull();
-});
 
 const fillProfile = async (over: Partial<Record<'Full name' | 'Username' | 'Age' | 'City', string>> = {}) => {
   const values = { 'Full name': 'Maya', Username: 'maya_k', Age: '', City: '', ...over };
@@ -272,15 +233,130 @@ test('reopening resumes at the first unfinished step; people with a name and no 
   expect(await screen.findAllByText('ready')).toBeTruthy();
 });
 
-test('finishing the last step opens the app', async () => {
+// The app as the root layout arranges it: Welcome signed out, the onboarding steps, then the app.
+const app = () => render(<AuthProvider><AuthGate>{status => status === 'signed-out' ? <Text>welcome</Text>
+  : status === 'ready' ? <Text>app</Text> : <ProfileSetupScreen />}</AuthGate></AuthProvider>);
+const joinRpc = (join: Result = { data: { ok: true, group_id: 'g1', already_member: false }, error: null }) =>
+  mockRpc.mockImplementation(async fn => fn === 'preview_group_code'
+    ? { data: { ok: true, group_name: 'Friday Crew', owner_name: 'Maya', already_member: false }, error: null }
+    : fn === 'join_group' ? join : { error: null });
+
+async function reachJoinStep() {
   mockAuth.getSession.mockResolvedValue({ data: { session } });
   await AsyncStorage.setItem('sidequest.onboarding.u1', '3');
   mockProfile.mockResolvedValue({ data: { display_name: 'Maya', username: 'maya_k' }, error: null });
-  await render(<AuthProvider><AuthGate>{status => status === 'ready' ? <Text>app</Text> : <ProfileSetupScreen />}</AuthGate></AuthProvider>);
+  await app();
   await screen.findByText('Connect your calendar');
-  await tap('Finish setup');
+  await tap('Continue');
+  await screen.findByText('Join a group');
+}
+
+test('a new account goes profile → interests (Skip) → calendar (Continue) → the optional join step', async () => {
+  mockAuth.getSession.mockResolvedValue({ data: { session } });
+  mockProfile.mockResolvedValue({ data: { display_name: null }, error: null });
+  mockRpc.mockResolvedValue({ error: null });
+  await app();
+  await screen.findByLabelText('Full name');
+  await fillProfile();
+  await tap('Continue');
+  await screen.findByText('What are you into?');
+  await tap('Skip');
+  await screen.findByText('Connect your calendar');
+  await tap('Continue');
+  expect(await screen.findByText('Join a group')).toBeTruthy();
+  expect(screen.getByText('Enter the 6-character code a friend shared.')).toBeTruthy();
+  expect(await AsyncStorage.getItem('sidequest.onboarding.u1')).toBe('4');
+});
+
+test('Skip on the join step opens Home without joining anything', async () => {
+  await reachJoinStep();
+  await tap('Skip');
   expect(await screen.findByText('app')).toBeTruthy();
+  expect(mockRpc).not.toHaveBeenCalledWith('join_group', expect.anything());
   expect(await AsyncStorage.getItem('sidequest.onboarding.u1')).toBeNull();
+  expect(mockPush).not.toHaveBeenCalledWith(expect.stringMatching(/^\/groups\//));
+});
+
+test('joining on the last step previews, joins, then opens that group ahead of the quiz offer', async () => {
+  await reachJoinStep();
+  joinRpc();
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Group code'), 'k7q2mx'); });
+  expect(mockRpc).toHaveBeenCalledWith('preview_group_code', { code: 'K7Q2MX' });
+  await tap('Join Friday Crew');
+  expect(mockRpc).toHaveBeenCalledWith('join_group', { code: 'K7Q2MX' });
+  expect(await screen.findByText('app')).toBeTruthy();
+  await act(async () => {});
+  expect(mockPush).toHaveBeenCalledWith('/groups/g1');
+  expect(mockPush).not.toHaveBeenCalledWith('/quiz');
+  expect(await AsyncStorage.getItem('sidequest.pendingLink')).toBeNull();
+});
+
+test('an invalid code on the join step shows why and keeps what was typed', async () => {
+  await reachJoinStep();
+  mockRpc.mockResolvedValue({ data: { ok: false, error: 'wrong_code' }, error: null });
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Group code'), 'K7Q2MX'); });
+  expect(screen.getByText('That code doesn’t match a group.')).toBeTruthy();
+  expect(screen.getByLabelText('Group code').props.value).toBe('K7Q2MX');
+  expect(screen.getByText('Join a group')).toBeTruthy();
+  expect(mockRpc).not.toHaveBeenCalledWith('join_group', expect.anything());
+});
+
+test('reopening during the join step lands back on it', async () => {
+  mockAuth.getSession.mockResolvedValue({ data: { session } });
+  await AsyncStorage.setItem('sidequest.onboarding.u1', '4');
+  mockProfile.mockResolvedValue({ data: { display_name: 'Maya', username: 'maya_k' }, error: null });
+  await app();
+  expect(await screen.findByText('Join a group')).toBeTruthy();
+});
+
+test('a returning account with a profile goes straight to the app, never to the join step', async () => {
+  mockAuth.getSession.mockResolvedValue({ data: { session } });
+  mockProfile.mockResolvedValue({ data: { display_name: 'Maya', username: 'maya_k' }, error: null });
+  await app();
+  expect(await screen.findByText('app')).toBeTruthy();
+  expect(screen.queryByText('Join a group')).toBeNull();
+});
+
+test('a link opened before sign-in skips the join step and opens once after setup, ahead of the quiz offer', async () => {
+  mockUrl = 'sidequest://plan-link/abc123';
+  await app();
+  await screen.findByText('welcome');
+  expect(await AsyncStorage.getItem('sidequest.pendingLink')).toBe('/plan-link/abc123');
+
+  await AsyncStorage.setItem('sidequest.onboarding.u1', '3');
+  mockProfile.mockResolvedValue({ data: { display_name: 'Jordan', username: 'jordan' }, error: null });
+  await act(async () => mockListener('SIGNED_IN', session));
+  await screen.findByText('Connect your calendar');
+  await tap('Continue');
+  expect(await screen.findByText('app')).toBeTruthy();
+  await act(async () => {});
+  expect(screen.queryByText('Join a group')).toBeNull();
+  expect(mockPush.mock.calls).toEqual([['/plan-link/abc123']]);
+
+  // Opened once: the next launch has no link to resume, and the quiz offer that waited comes now.
+  mockUrl = null;
+  mockAuth.getSession.mockResolvedValue({ data: { session } });
+  await app();
+  await screen.findAllByText('app');
+  await act(async () => {});
+  expect(mockPush.mock.calls.filter(([path]) => path === '/plan-link/abc123')).toHaveLength(1);
+  expect(mockPush).toHaveBeenCalledWith('/quiz');
+});
+
+test('a returning account signing in with a kept link opens it before the quiz offer', async () => {
+  mockUrl = 'sidequest://join?code=K7Q2MX';
+  await app();
+  await screen.findByText('welcome');
+  mockProfile.mockResolvedValue({ data: { display_name: 'Maya', username: 'maya_k' }, error: null });
+  await act(async () => mockListener('SIGNED_IN', session));
+  expect(await screen.findByText('app')).toBeTruthy();
+  await act(async () => {});
+  expect(mockPush.mock.calls).toEqual([['/join?code=K7Q2MX']]);
+});
+
+test('/sign-in, the retired email-code screen, redirects to Welcome', async () => {
+  await render(<SignInRoute />);
+  expect(mockRedirect).toHaveBeenCalledWith('/welcome');
 });
 
 test('someone from before usernames is asked once with a modal, and saving keeps their city and age', async () => {
@@ -373,13 +449,10 @@ test('delete account can be cancelled without changing anything', async () => {
   expect(mockRpc).not.toHaveBeenCalled();
 });
 
-test('welcome offers Google and email code, no Apple, and keeps the join code request through sign-in', async () => {
-  const onEmail = jest.fn();
-  await render(<WelcomeScreen onEmail={onEmail} />);
-  expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Continue with email' })).toBeTruthy();
+test('welcome offers Google only: no email code, no Apple, no join button before sign-in', async () => {
+  await render(<WelcomeScreen />);
+  expect(screen.getAllByRole('button').map(button => button.props.accessibilityLabel ?? '')).toEqual(['Continue with Google']);
+  expect(screen.queryByText(/email/i)).toBeNull();
   expect(screen.queryByText(/Apple/)).toBeNull();
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Join a group with a code' })));
-  expect(await AsyncStorage.getItem('sidequest.pendingLink')).toBe('/join');
-  expect(onEmail).toHaveBeenCalled();
+  expect(screen.queryByText(/Join a group/)).toBeNull();
 });

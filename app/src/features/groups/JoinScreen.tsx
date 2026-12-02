@@ -1,3 +1,4 @@
+// Figma: 4223:5169 1.2 Join with Code, invalid code 4191:1701 (file 2kbelG2zUMSgjLrSy0YLUF)
 import { useEffect, useRef, useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -5,14 +6,18 @@ import { Button, Card, Label, Screen } from '../../ui';
 import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { CODE_LENGTH, cleanCode, JoinCodeError, joinErrorMessage, joinGroup, previewCode, type Preview } from './join';
 
-type Props = { initialCode?: string; onBack: () => void; onJoined: (groupId: string) => void };
+type Props = {
+  initialCode?: string; onBack: () => void; onJoined: (groupId: string) => unknown;
+  /** Only as the last onboarding step: Skip in the top bar finishes setup without joining. */
+  onSkip?: () => Promise<void>;
+};
 
 const messageFor = (error: unknown) => joinErrorMessage[error instanceof JoinCodeError ? error.code : 'unknown'];
 
-// Figma 1.2 Join with Code (node 28:3048 in file MkYNxuYFuktTR0yGExJnK7), without the "Your name" field and "No
+// First built from the older 1.2 frame (28:3048 in MkYNxuYFuktTR0yGExJnK7), without the "Your name" field and "No
 // account needed" copy: the name comes from the account (D1, F4). The group card has no member count or avatars
 // because `preview_group_code` returns neither.
-export function JoinScreen({ initialCode = '', onBack, onJoined }: Props) {
+export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props) {
   const [code, setCode] = useState(cleanCode(initialCode));
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<string>();
@@ -42,19 +47,25 @@ export function JoinScreen({ initialCode = '', onBack, onJoined }: Props) {
   const joinButton = <Button label={preview ? (preview.alreadyMember ? 'Open group' : `Join ${preview.groupName}`) : 'Join group'}
     disabled={!preview} errorMessage={messageFor}
     onPress={async () => {
-      try { onJoined(await joinGroup(code)); }
+      let groupId: string;
+      try { groupId = await joinGroup(code); }
       catch (failure) {
         if (!(failure instanceof JoinCodeError)) throw failure;
         setPreview(undefined);
         checked.current = undefined;
         setError(messageFor(failure));
+        return;
       }
+      await onJoined(groupId);
     }} />;
 
   return <Screen tinted footer={joinButton}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
-      <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
-    </Pressable>
+    <View style={styles.bar}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+        <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
+      </Pressable>
+      {onSkip && <Button label="Skip" variant="text" size="small" onPress={onSkip} />}
+    </View>
     <View style={styles.heading}>
       <Label accessibilityRole="header" style={type.title1}>Join a group</Label>
       <Label style={styles.secondary}>Enter the 6-character code a friend shared.</Label>
@@ -100,6 +111,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.sm, boxShadow: [...shadow.card] },
   boxActive: { borderColor: color.primary, borderWidth: 2 },
   hiddenInput: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.02, color: 'transparent' },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   back: { minWidth: minTap, minHeight: minTap, justifyContent: 'center', alignSelf: 'flex-start' },
   preview: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   groupIcon: { width: size.avatar.md, height: size.avatar.md, borderRadius: radius.md, backgroundColor: color.orangeSoft,
