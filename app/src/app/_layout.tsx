@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AuthGate, AuthProvider, ClearCacheOnSignOut, useAuth } from '../features/auth';
+import { AuthGate, AuthProvider, useAuth } from '../features/auth';
+import { ClearCacheOnSignOut } from '../features/auth/ClearCacheOnSignOut';
 import { NotificationHost } from '../features/notifications';
 import { useAppFonts } from '../ui/fonts';
 
