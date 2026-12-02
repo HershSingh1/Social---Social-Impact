@@ -1,3 +1,5 @@
+// Figma: 4169:333 4.4 Event detail, 4196:4495 saved, 4197:3475 directions, 4196:4602 add to calendar (not built: C1)
+// (file 2kbelG2zUMSgjLrSy0YLUF). Plan this opens 4223:6063 Send to group (PlanThisSheet).
 import { useQuery } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
 import { router, type Href, useLocalSearchParams } from 'expo-router';
@@ -8,13 +10,14 @@ import { Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
 import { color, inset, minTap, radius, shadow, space, type } from '@/ui/theme';
 import { useAuth } from '@/features/auth';
 import { WantToDo } from '@/features/bucket/WantToDo';
-import { StartPlanButton } from '@/features/plans/StartPlanButton';
 import { logEvent } from '@/lib/analytics';
-import { formatDuration, formatMoney } from '@/lib/format';
+import { formatDuration, formatMoney, joinMeta } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { BookingNotice } from './BookingNotice';
 import { LocalSpotOwner } from './LocalSpotOwner';
 import { LocalSpotTags } from './localSpots';
+import { cardPrice } from './catalog';
+import { PlanThisSheet } from './PlanThisSheet';
 import { SaveSheet } from './SaveSheet';
 import { ReportListingSheet } from './ReportListingSheet';
 import { isSavedAnywhere, useSaves } from './saves';
@@ -40,37 +43,49 @@ function priceTexts(experience: Experience) {
   return { tag: money, row: money === 'Free' ? money : `${money} per person` };
 }
 
-function InfoRow({ icon, title, detail }: { icon: string; title: string; detail: string }) {
+function InfoRow({ icon, title, detail, action }: { icon: string; title: string; detail: string; action?: { label: string; onPress: () => void } }) {
   return <View style={styles.infoRow}>
     <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Text maxFontSizeMultiplier={1} style={styles.icon}>{icon}</Text>
     </View>
     <View style={styles.infoText}><Label style={type.subhead}>{title}</Label><Label style={type.caption}>{detail}</Label></View>
+    {action && <Button label={action.label} variant="text" size="compact" onPress={action.onPress} />}
   </View>;
 }
 
+/** Apple Maps directions to the venue, or null when we have no address to send (4197:3475). */
+export function directionsUrl(experience: Pick<Experience, 'address' | 'meeting_point'>): string | null {
+  const place = experience.address?.trim() || experience.meeting_point?.trim();
+  return place ? `https://maps.apple.com/?daddr=${encodeURIComponent(place)}` : null;
+}
+
+/** Back returns to the screen that opened Detail, so Discover keeps its search, filters and map. A shared link
+ * opened cold has nothing to go back to, so it lands on Discover. */
+export function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/discover' as Href);
+}
+
 function BackButton() {
-  return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backHit}>
+  return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.backHit}>
     <View style={styles.backCircle}><Label style={type.title2}>‹</Label></View>
   </Pressable>;
 }
 
-function SaveButton({ experience, userId }: { experience: Experience; userId: string }) {
-  const [open, setOpen] = useState(false);
-  const saves = useSaves(userId);
-  const saved = !!saves.data && isSavedAnywhere(saves.data, userId, experience.id);
-  return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Saved. Change where this is saved' : 'Save this activity'}
-      onPress={() => setOpen(true)} style={styles.saveHit}>
-      <View style={styles.backCircle}><Label style={type.title2}>{saved ? '★' : '☆'}</Label></View>
-    </Pressable>
-    <SaveSheet visible={open} onClose={() => setOpen(false)} experienceId={experience.id} experienceName={experience.name} userId={userId} />
-  </>;
+function SaveButton({ saved, onPress }: { saved: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Saved. Change where this is saved' : 'Save this activity'}
+    onPress={onPress} style={styles.saveHit}>
+    <View style={styles.backCircle}><Label style={type.title2}>{saved ? '★' : '☆'}</Label></View>
+  </Pressable>;
 }
 
 export function ExperienceDetail({ experience, userId }: { experience: Experience; userId?: string }) {
   const [imageFailed, setImageFailed] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const saves = useSaves(userId);
+  const saved = !!userId && !!saves.data && isSavedAnywhere(saves.data, userId, experience.id);
   useEffect(() => {
     if (experience.status === 'published') logEvent('experience_viewed', { experience_id: experience.id });
   }, [experience.id, experience.status]);
@@ -79,6 +94,7 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
   const url = sourceUrl(experience.source);
   const location = formatLocation(experience);
   const meetingPoint = experience.meeting_point?.trim() || experience.address?.trim() || 'Meeting point shared by provider';
+  const directions = directionsUrl(experience);
 
   if (experience.status !== 'published') return <View style={styles.removed}>
     <BackButton /><Label accessibilityRole="header" style={type.title1}>This listing was removed</Label>
@@ -96,7 +112,7 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
             <Label style={type.title1}>{experience.category}</Label>
           </View>}
         <BackButton />
-        {userId && <SaveButton experience={experience} userId={userId} />}
+        {userId && <SaveButton saved={saved} onPress={() => setSaveOpen(true)} />}
       </View>
 
       <View style={styles.body}>
@@ -105,7 +121,9 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
         <Label accessibilityRole="header" style={type.title1}>{experience.name}</Label>
         <InfoRow icon="◷" title={timing.label} detail={timing.detail} />
         {timing.sessions.length > 0 && <View style={styles.tags}>{timing.sessions.map(session => <Tag key={session} label={session} />)}</View>}
-        <InfoRow icon="⌖" title={location} detail={`Meeting point: ${meetingPoint}`} />
+        <InfoRow icon="⌖" title={location}
+          detail={directions ? `Meeting point: ${meetingPoint}` : 'Directions open once the address is checked.'}
+          action={directions ? { label: 'Directions', onPress: () => { void Linking.openURL(directions); } } : undefined} />
         <InfoRow icon="$" title={price.row} detail={`Duration: ${formatDuration(experience.duration_min) ?? 'varies'}`} />
         {userId && <WantToDo experienceId={experience.id} experienceName={experience.name} userId={userId} />}
 
@@ -125,11 +143,14 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
       </View>
     </ScrollView>
 
-    <View style={styles.footer}>
-      <View style={styles.action}><Button label="Add to group pick" variant="secondary"
-        onPress={() => router.push({ pathname: '/pick/new', params: { experienceId: experience.id } } as Href)} /></View>
-      <View style={styles.action}><StartPlanButton experienceId={experience.id} userId={userId} /></View>
-    </View>
+    {userId && <View style={styles.footer}>
+      <Button label={saved ? 'Saved' : 'Save'} accessibilityLabel={saved ? 'Saved. Change where this is saved' : 'Save'}
+        variant="secondary" onPress={() => setSaveOpen(true)} />
+      <View style={styles.action}><Button label="Plan this" onPress={() => setPlanOpen(true)} /></View>
+    </View>}
+    {userId && <SaveSheet visible={saveOpen} onClose={() => setSaveOpen(false)} experienceId={experience.id} experienceName={experience.name} userId={userId} />}
+    {userId && planOpen && <PlanThisSheet onClose={() => setPlanOpen(false)} userId={userId} experience={experience}
+      summary={joinMeta([timing.sessions[0] ?? timing.label, cardPrice(experience)])} />}
     <ReportListingSheet experienceId={experience.id} visible={reportOpen} onClose={() => setReportOpen(false)} />
   </View>;
 }
@@ -140,7 +161,7 @@ export default function ExperienceDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const query = useQuery({ queryKey: ['experience', id], enabled: Boolean(id), queryFn: () => loadExperience(id!) });
   return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-    {!id ? <ErrorState message="This activity link is incomplete." onRetry={() => router.back()} />
+    {!id ? <ErrorState message="This activity link is incomplete." onRetry={goBack} />
       : query.isLoading ? <Loading label="Loading activity…" />
         : query.error ? <ErrorState message="Couldn’t load this activity." onRetry={async () => { await query.refetch(); }} />
           : query.data ? <ExperienceDetail experience={query.data} userId={session?.user.id} />
