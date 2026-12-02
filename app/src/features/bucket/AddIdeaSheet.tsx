@@ -42,7 +42,7 @@ export function AddIdeaSheet({ visible, onClose, scope, listName, onAdded }: Pro
   return <Sheet title="Add to bucket list" visible={visible} onClose={onClose}>
     <Label style={styles.caption}>{`Adding to ${listName}`}</Label>
     <TextField label="What do you want to do?" value={form.title} maxLength={TITLE_MAX + 20} onChangeText={title => edit({ title })}
-      placeholder="Learn to surf, pumpkin patch…" error={errors.title} />
+      placeholder="Kayak Lady Bird Lake" error={errors.title} />
     <Label style={type.bodyStrong}>Add one detail (optional)</Label>
     <View style={styles.chips} accessibilityRole="radiogroup">
       {DETAILS.map(d => <Chip key={d.kind} label={d.label} selected={form.detail === d.kind} onPress={() => edit({ detail: d.kind })} />)}

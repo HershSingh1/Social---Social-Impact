@@ -1,0 +1,81 @@
+/* Home and Activity phone drawings (Figma 2.1 Home 4208:4869, 6.1 Activity 4223:6160 and its states).
+   Built on the shared .phone / .ph-* styles in styles.css; everything new here is .ph-h-* or .ph-a-*, and the admin
+   panel's own bits are .ha-*. */
+
+/* The drawing is a picture, but a long feed scrolls under the mouse wheel so every row can be looked at. */
+.ph-h-content { flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; scrollbar-width: none; display: flex; flex-direction: column; gap: 16px; padding: 12px 20px 24px; }
+.ph-h-content::-webkit-scrollbar { display: none; }
+.ph-a-content { gap: 14px; }
+.ph-h-content > * { flex: none; }
+
+.ph-h-head { display: flex; align-items: center; justify-content: space-between; }
+.ph-h-headtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ph-h-date { font: 500 13px/18px var(--font-body); color: var(--text-2); }
+.ph-h-bell { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; }
+.ph-h-belldot { position: absolute; left: 24px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: #431d2d; }
+
+.ph-h-section { display: flex; flex-direction: column; }
+.ph-h-secrow { display: flex; align-items: center; justify-content: space-between; }
+/* Figma's UP NEXT row is the 14 px overline alone; the app's "All plans" button must not make it taller. */
+.ph-h-secrow.tight { height: 14px; }
+.ph-h-secrow.tight .ph-h-textbtn { line-height: 14px; }
+.ph-h-title2 { font: 700 19px/24px var(--font-head); letter-spacing: -.2px; overflow-wrap: anywhere; }
+.ph-h-sub { font: 500 13px/18px var(--font-body); overflow-wrap: anywhere; }
+.ph-h-sub2 { font: 500 13px/18px var(--font-body); color: var(--text-2); }
+.ph-h-body { font: 500 15px/22px var(--font-body); overflow-wrap: anywhere; }
+.ph-h-caption { font: 400 12px/16px var(--font-body); color: var(--text-2); overflow-wrap: anywhere; }
+.ph-h-callout { font: 400 14px/20px var(--font-body); color: var(--text-2); overflow-wrap: anywhere; }
+
+.ph-h-card { background: #fff; border-radius: 16px; box-shadow: 0 8px 24px -4px rgba(66,28,46,.09), 0 1px 3px rgba(66,28,46,.05); display: flex; flex-direction: column; }
+.ph-h-card.up { gap: 12px; padding: 12px 12px 16px; }
+.ph-h-card.empty { gap: 8px; padding: 16px; }
+.ph-h-card.list { padding: 4px 16px; }
+.ph-h-card.groups { gap: 4px; padding: 16px 16px 6px; }
+.ph-h-card.act { padding: 14px 14px 6px; }
+
+.ph-h-photo { height: 120px; border-radius: 12px; overflow: hidden; background: #fff0d6; display: grid; place-items: center; flex: none; }
+.ph-h-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph-h-uptext { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 0 4px; }
+.ph-h-upfoot { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+.ph-h-avs { display: flex; }
+.ph-h-av { width: 24px; height: 24px; flex: none; margin-right: -8px; border: 1.5px solid #fff; border-radius: 12px; display: grid; place-items: center; font: 600 10px/12px var(--font-body); letter-spacing: .1px; color: #431d2d; }
+.ph-h-av:last-child { margin-right: 0; }
+.ph-h-av.rose { background: #f1d0d5; }
+.ph-h-av.amber { background: #ffe6b8; }
+
+.ph-h-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.ph-h-row.group { padding: 10px 0; }
+.ph-h-row.div { border-top: 1px solid #f0e1e3; }
+.ph-h-rowtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ph-h-tile { flex: none; display: grid; place-items: center; background: #fff1d9; border: 1px solid #f3cf91; }
+
+.ph-h-btn { height: 36px; flex: none; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid #e2cbcf; background: #fff; color: var(--text); font: 500 13px/18px var(--font-body); white-space: nowrap; filter: drop-shadow(0 2px 3px rgba(67,29,45,.07)); }
+.ph-h-btn.primary { background: #431d2d; border-color: #431d2d; color: #fff; filter: drop-shadow(0 1px 1px rgba(67,29,45,.12)) drop-shadow(0 4px 6px rgba(67,29,45,.28)); }
+.ph-h-btn.outline { filter: none; }
+.ph-h-textbtn { font: 500 13px/18px var(--font-body); color: var(--text-2); }
+.ph-h-textbtn.left { align-self: flex-start; padding: 8px 0; }
+.ph-h-plus { width: 32px; height: 32px; border-radius: 16px; background: #431d2d; display: grid; place-items: center; }
+
+.ph-h-notice { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #fff; border-radius: 16px; filter: drop-shadow(0 8px 12px rgba(66,28,46,.09)) drop-shadow(0 1px 1.5px rgba(66,28,46,.05)); }
+
+.ph-a-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.ph-a-avatar { width: 40px; height: 40px; flex: none; border: 2px solid #fff; border-radius: 20px; background: #f1d0d5; display: grid; place-items: center; font: 500 13px/18px var(--font-body); color: #431d2d; }
+.ph-a-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 0 16px; }
+
+/* Admin panel: the controls to the right of the phone. */
+.ha-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ha-seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.ha-seg button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: 500 13px var(--font-body); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.ha-seg button[aria-pressed=true] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.ha-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); border: 1px solid var(--orange-ink); display: inline-block; }
+.ha-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ha-item { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 8px 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.ha-item-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ha-item-title { font-weight: 600; overflow-wrap: anywhere; }
+.ha-item-sub { color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.ha-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.ha-form { display: flex; flex-direction: column; gap: 12px; }
+.ha-chosen { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--good-soft); border: 1px solid var(--good); border-radius: var(--r-sm); padding: 4px 4px 4px 12px; color: var(--good); }
+.ha-note { background: var(--orange-soft); border: 1px solid var(--orange); color: var(--orange-ink); border-radius: var(--r-sm); padding: 8px 12px; font-size: 13px; }
+.ha-sub { margin-top: 16px; }
+.ha-sub > h3 { margin-bottom: 8px; }
