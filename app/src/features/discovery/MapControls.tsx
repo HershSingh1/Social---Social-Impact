@@ -6,10 +6,11 @@ import { Label } from '../../ui';
 import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { useFilters } from './FiltersContext';
 import { ACTIVITY_CATEGORIES, type ActivityCategory } from './filters';
-import { priceLabel } from './search';
+import { cardPrice, isEvent, nextSession } from './catalog';
+import { formatCardDateLine, joinMeta } from '../../lib/format';
 import type { Experience } from './useExperiences';
 
-// Map controls from Figma 4.3 Map View (node 28:4763, file MkYNxuYFuktTR0yGExJnK7).
+// Figma: 4223:5823 4.3 Map (file 2kbelG2zUMSgjLrSy0YLUF); first built from 28:4763 in MkYNxuYFuktTR0yGExJnK7.
 type IconName = ComponentProps<typeof Feather>['name'];
 
 /** A 40 pt white circle with an icon. The pressable around it is 44 x 44 pt. */
@@ -53,10 +54,12 @@ const PIN_PADDING = space.xs;
 const PIN_WIDTH = PIN_PADDING * 2 + size.mapPinSelected + space.sm + LABEL_WIDTH;
 
 function PinLabel({ item }: { item: Experience }) {
-  const when = item.timing_kind === 'flexible' ? item.hours_text : null;
+  // Map pin = price · day/time (Text formats 4212:5070).
+  const next = isEvent(item) ? nextSession(item) : null;
+  const when = next ? formatCardDateLine(next) : item.timing_kind === 'flexible' ? item.hours_text : null;
   return <View style={styles.pinText}>
     <Label style={styles.pinName} numberOfLines={1}>{item.name}</Label>
-    <Label style={styles.pinCaption} numberOfLines={1}>{[priceLabel(item), when].filter(Boolean).join(' · ')}</Label>
+    <Label style={styles.pinCaption} numberOfLines={1}>{joinMeta([cardPrice(item), when])}</Label>
   </View>;
 }
 

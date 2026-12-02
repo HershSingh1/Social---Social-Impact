@@ -137,7 +137,7 @@ test('with a list the chip appears off, then hides those activities, keeps unkno
   expect(screen.getByText('Sketch and stroll')).toBeTruthy();
   expect(screen.getByText('Barton Springs')).toBeTruthy();
   expect(screen.getByText('Trail of Lights')).toBeTruthy();
-  expect(screen.getByText('Price unknown · Hours unverified')).toBeTruthy();
+  expect(screen.getByText('Price unknown · 0.5 mi · Outdoors')).toBeTruthy();
   expect(screen.getByText('Hiding activities above what everyone in this group opted in to spend. Nobody’s budget is shown.')).toBeTruthy();
   await press('Fits everyone’s budget', 'checkbox');
   expect(screen.getByText('Kayak on Lady Bird Lake')).toBeTruthy();

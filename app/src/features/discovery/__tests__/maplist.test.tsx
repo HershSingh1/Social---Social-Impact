@@ -43,9 +43,9 @@ const CATALOG = [
 ];
 
 const onOpen = jest.fn();
-async function show() {
+async function show(catalog: Experience[] = CATALOG) {
   const client = new QueryClient();
-  client.setQueryData(EXPERIENCES_KEY, CATALOG);
+  client.setQueryData(EXPERIENCES_KEY, catalog);
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={onOpen} /></FiltersProvider></QueryClientProvider>
   </SafeAreaProvider>);
@@ -68,8 +68,8 @@ test('search matches name, area and category, every word', () => {
 test('a pin shows the preview card, and tapping the card opens Detail', async () => {
   await show();
   await press('button', 'Pin Clay and conversation');
-  expect(screen.getByText('Make something · East Austin')).toBeTruthy();
-  expect(screen.getByText('$20 · 9 AM–5 PM')).toBeTruthy();
+  expect(screen.getByText('Place')).toBeTruthy();
+  expect(screen.getByText('$20 · 1.5 mi · Make something')).toBeTruthy();
   expect(screen.getByText('Booking required')).toBeTruthy();
   await press('button', 'Clay and conversation, open details');
   expect(onOpen).toHaveBeenCalledWith('b');
@@ -88,26 +88,36 @@ test('search waits 300 ms, and search and selection survive switching to the Lis
   expect(screen.queryByText('Sketch and stroll')).toBeNull();
   await press('button', 'Show map');
   expect(screen.getByLabelText('Search').props.value).toBe('pool');
-  expect(screen.getByText('Outdoors · Zilker')).toBeTruthy(); // the preview card is still open
+  expect(screen.getByText(/About \$5–9 · .* mi · Outdoors/)).toBeTruthy(); // the preview card is still open
 });
 
-test('no search match offers Clear search', async () => {
+test('an empty search offers Clear filters, which clears the search, filters and area together', async () => {
   await show();
+  await press('checkbox', 'Free');
   await search('bowling');
   await act(async () => { jest.advanceTimersByTime(300); });
   expect(screen.getByText('Nothing matches “bowling”')).toBeTruthy();
-  await press('button', 'Clear search');
+  await press('button', 'Clear filters');
   await act(async () => { jest.advanceTimersByTime(300); });
-  expect(screen.getByRole('button', { name: 'Pin Sketch and stroll' })).toBeTruthy();
+  for (const name of ['Barton Springs Pool', 'Clay and conversation', 'Sketch and stroll']) {
+    expect(screen.getByRole('button', { name: `Pin ${name}` })).toBeTruthy();
+  }
+  expect(screen.getByLabelText('Search').props.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Filters' })).toBeTruthy(); // no filter left applied
 });
 
-test('location is asked for only on Locate; denied keeps downtown Austin and everything still works', async () => {
+test('location is asked for only on Locate; denied offers a city and everything still works', async () => {
   jest.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValue({ status: 'denied' } as never);
   await show();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   expect(JSON.parse(screen.getByTestId('map').props.accessibilityHint)).toMatchObject({ latitude: 30.2672, longitude: -97.7431 });
   await press('button', 'Locate me');
-  expect(screen.getByText(/Location is off, so the map stays on downtown Austin/)).toBeTruthy();
+  expect(screen.getAllByText(/Location is off. Distances are from the city you choose/).length).toBeGreaterThan(0);
+  expect(screen.getByRole('header', { name: 'Location' })).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByRole('radio', { name: 'Austin, TX' })));
+  await press('button', 'Done');
+  expect(screen.queryByRole('header', { name: 'Location' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Location: Austin, TX. Change' })).toBeTruthy();
   expect(mockAnimate).not.toHaveBeenCalled();
   await press('button', 'Pin Sketch and stroll');
   await press('button', 'Sketch and stroll, open details');
@@ -197,4 +207,21 @@ test('the filter button opens the Filters sheet', async () => {
   await show();
   await press('button', 'Filters');
   expect(screen.getByRole('button', { name: 'Close Filters' })).toBeTruthy();
+});
+
+test('map pins, the pin preview and list rows show the same items and words for the same filters', async () => {
+  await show([...CATALOG, row('d', 'Pop-up market', 'Food and drink', 'Downtown', { lat: null, lng: null, price_kind: 'unknown', price_min: null, price_max: null })]);
+  await press('checkbox', 'Under $25');
+  const pins = screen.getAllByRole('button', { name: /^Pin / }).map(pin => pin.props.accessibilityLabel.replace('Pin ', ''));
+  expect(screen.getByText('1 result has no map location.')).toBeTruthy();
+  await press('button', 'Pin Clay and conversation');
+  const preview = screen.getByText(/^\$20 · .* mi · Make something$/).props.children;
+
+  await press('button', 'See all in list');
+  const names = [...pins, 'Pop-up market'];
+  const rows = screen.getAllByRole('button').map(button => String(button.props.accessibilityLabel).replace(', selected', ''))
+    .filter(label => names.includes(label) || CATALOG.some(item => item.name === label));
+  expect(rows).toEqual(names);
+  expect(screen.getByText(preview)).toBeTruthy();
+  expect(screen.getByText('Price unknown · Distance unknown · Food and drink')).toBeTruthy();
 });
