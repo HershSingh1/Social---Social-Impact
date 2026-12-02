@@ -59,7 +59,7 @@ test('Remind all names no one and reports the count the server returns', async (
   await screen.findByText('Sam Patel');
   await press('Remind all 2 people');
   expect(calls('remind_recipients')[0][1]).toMatchObject({ recipient_ids: null, all_pending: true });
-  expect(onNotice).toHaveBeenCalledWith('Reminder sent to 1 person. 1 already reminded today.');
+  expect(onNotice).toHaveBeenCalledWith('Reminder sent to 1 person. 1 not sent: reminded in the last 24 hours, or already answered.');
 });
 
 test('a failed reminder says so and the retry reuses the same key, so it cannot remind twice', async () => {
@@ -116,9 +116,20 @@ test('the screen never reads contacts and sends no names or codes to the server'
   expect(JSON.stringify(mockRpc.mock.calls)).not.toMatch(/Sam Patel|code|phone/i);
 });
 
-test('copy: nothing sent because everyone was reminded in the last day', () => {
-  expect(reminderNotice({ sent: 0, skipped: 1 }, ['Sam'])).toBe('Sam was already reminded in the last 24 hours. You can remind them again tomorrow.');
-  expect(reminderNotice({ sent: 0, skipped: 3 }, [])).toBe('Everyone was already reminded in the last 24 hours. You can remind them again tomorrow.');
+test('nothing sent says so without claiming why, and the list is refreshed', async () => {
+  remindReply = () => ({ data: { sent_count: 0, skipped_count: 1 }, error: null });
+  await show();
+  await screen.findByText('Sam Patel');
+  const listCalls = () => calls('list_group_invites').length;
+  const before = listCalls();
+  await press('Remind Sam Patel');
+  expect(onNotice).toHaveBeenCalledWith('No reminder was sent to Sam. They may have been reminded in the last 24 hours, or already joined or answered.');
+  expect(listCalls()).toBeGreaterThan(before);
+});
+
+test('copy: nothing sent is neutral and never blames the 24-hour limit alone', () => {
+  expect(reminderNotice({ sent: 0, skipped: 1 }, ['Sam'])).toBe('No reminder was sent to Sam. They may have been reminded in the last 24 hours, or already joined or answered.');
+  expect(reminderNotice({ sent: 0, skipped: 3 }, [])).toBe('No reminders were sent. They may have been reminded in the last 24 hours, or already joined or answered.');
   expect(invitedAgo(hoursAgo(49))).toBe('Invited 2 days ago');
   expect(remindedAgo(hoursAgo(0))).toBe('Reminded just now');
 });

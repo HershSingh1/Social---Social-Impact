@@ -43,13 +43,17 @@ export function remindedAgo(iso: string, now = Date.now()): string {
   return invitedAgo(iso, now).replace('Invited', 'Reminded');
 }
 
-/** The toast after Remind (Figma 4192:3149 "Reminder sent to Sam", 4225:10074 "Reminder sent to 2 people"). Skipped people are said in words. */
+/**
+ * The toast after Remind (Figma 4192:3149 "Reminder sent to Sam", 4225:10074 "Reminder sent to 2 people").
+ * The server skips people for several reasons (reminded in the last 24 hours, already joined or answered, no longer
+ * yours to remind) and does not say which, so the words name the possibilities and never claim one.
+ */
 export function reminderNotice(result: Reminded, names: string[]): string {
   if (result.sent === 0) {
     return names.length === 1
-      ? `${names[0]} was already reminded in the last 24 hours. You can remind them again tomorrow.`
-      : 'Everyone was already reminded in the last 24 hours. You can remind them again tomorrow.';
+      ? `No reminder was sent to ${names[0]}. They may have been reminded in the last 24 hours, or already joined or answered.`
+      : 'No reminders were sent. They may have been reminded in the last 24 hours, or already joined or answered.';
   }
   const sent = names.length === 1 ? `Reminder sent to ${names[0]}` : `Reminder sent to ${result.sent} ${result.sent === 1 ? 'person' : 'people'}`;
-  return result.skipped > 0 ? `${sent}. ${result.skipped} already reminded today.` : sent;
+  return result.skipped > 0 ? `${sent}. ${result.skipped} not sent: reminded in the last 24 hours, or already answered.` : sent;
 }
