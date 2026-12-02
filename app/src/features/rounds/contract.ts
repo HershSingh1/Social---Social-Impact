@@ -56,7 +56,10 @@ export type RoundErrorCode =
   | 'round_not_found' | 'not_collecting' | 'collection_closed' | 'stale_answer'
   | 'invalid_answers' | 'activity_not_in_round' | 'quiz_incomplete'
   | 'invalid_changes' | 'too_many_changes' | 'slot_not_in_round' | 'invalid_source' | 'calendar_share_off'
-  | 'invalid_window' | 'not_organizer' | 'selection_closed' | 'stale_round';
+  | 'invalid_window' | 'not_organizer' | 'selection_closed' | 'stale_round'
+  | 'window_not_found' | 'invalid_filters' | 'invalid_cursor' | 'invalid_limit' | 'shortlist_closed' | 'invalid_shortlist'
+  | 'not_compatible' | 'shortlist_full' | 'invalid_shortlist_size' | 'shortlist_incompatible' | 'vote_deadline_passed'
+  | 'open_pick_exists';
 
 export const ROUND_LIMITS = {
   maxDays: 14,
@@ -68,6 +71,10 @@ export const ROUND_LIMITS = {
   defaultDurationMin: 240,
   defaultDayStartHour: 10,
   defaultDayEndHour: 22,
+  minShortlist: 2,
+  maxShortlist: 5,
+  defaultSuggestionPage: 20,
+  maxSuggestionPage: 50,
 } as const;
 
 /** rpc('start_round'). Same key and same request returns the original round; same key, different request fails. */
@@ -121,6 +128,7 @@ export type PlanningRoundRow = {
   start_date: LocalDate; end_date: LocalDate; time_zone: string; duration_min: number; day_start_hour: number; day_end_hour: number;
   collect_by: Instant; vote_by: Instant; repeat_rule: RepeatRule | null; stage: Stage; version: number; overlap_version: number;
   selected_start_at: Instant | null; selected_end_at: Instant | null; selected_window_id: Id | null; pick_id: Id | null; plan_id: Id | null; created_at: Instant;
+  vote_client_key?: Id | null; vote_opened_at?: Instant | null; vote_rules_version?: number | null;
 };
 /** rpc('select_round_window'). Organizer only, while collecting or shortlisting. The window must be duration_min long
  * and made of the round's own cells (invalid_window). expected_version is the round `version`; a mismatch fails with
@@ -132,3 +140,62 @@ export type SelectRoundWindowResult = { window_id: Id; round_version: number; se
 
 export type RoundWindowRow = { id: Id; round_id: Id; start_at: Instant; end_at: Instant; created_by: Id; created_at: Instant };
 export type RoundSlotRow = { id: Id; round_id: Id; start_at: Instant; end_at: Instant };
+
+/** The discovery filters, applied on the server. Omitted keys mean any; include_unknown_prices defaults to true. */
+export type SuggestionFilters = {
+  activity?: string;
+  price?: 'any' | 'free' | 'under25' | 'under50';
+  include_unknown_prices?: boolean;
+};
+/** rpc('list_round_suggestions'). Any active round member. window_id is one of this round's committed windows. Only
+ * listings that fit the window come back: a fixed listing with a session wholly inside it, or a flexible one open on
+ * every local day it touches and no longer than it. Unknown timing never fits. The group budget floor (N5) applies. */
+export type ListRoundSuggestionsArgs = {
+  round_id: Id;
+  window_id: Id;
+  filters?: SuggestionFilters;
+  /** The previous page's next_cursor; null for the first page. */
+  cursor?: string | null;
+  /** 1 to 50, default 20. */
+  limit?: number;
+};
+/** One suggestion. There is no score or percentage on purpose. */
+export type RoundSuggestion = {
+  experience_id: Id; name: string; category: string; area: string | null; image_url: string | null;
+  price_kind: 'exact' | 'estimated' | 'free' | 'unknown'; price_min: number | null; price_max: number | null;
+  timing_kind: 'fixed' | 'flexible'; duration_min: number | null;
+  /** For a fixed listing, the earliest session inside the window; null for flexible. */
+  session: Interval | null;
+  /** One of the activities the round started with. */
+  in_round: boolean;
+  /** On the shortlist (Added to vote). */
+  selected: boolean;
+};
+export type ListRoundSuggestionsResult = {
+  items: RoundSuggestion[];
+  next_cursor: string | null;
+  window: Interval & { window_id: Id };
+  /** The round version to pass as expected_version to set_round_shortlist and open_round_vote. */
+  version: number;
+};
+
+/** rpc('set_round_shortlist'). Organizer only, while shortlisting. Adding needs a published listing that fits the
+ * committed window and passes the budget floor (not_compatible), and at most 5 (shortlist_full). Asking for the state it
+ * is already in returns the shortlist at any version; a change with an old version fails with stale_round. */
+export type SetRoundShortlistArgs = { round_id: Id; experience_id: Id; selected: boolean; expected_version: number };
+export type SetRoundShortlistResult = { experience_ids: Id[]; version: number };
+
+/** rpc('open_round_vote'). Organizer only. Needs 2 to 5 shortlisted activities that all still fit the committed window
+ * (invalid_shortlist_size, shortlist_incompatible), a vote_by still ahead and no other open pick in the group. Freezes
+ * the shortlist, adds the window as time candidate 1, links a pick and moves the round to voting. Same client_key
+ * returns the original result. */
+export type OpenRoundVoteArgs = { round_id: Id; expected_version: number; client_key: Id };
+export type OpenRoundVoteResult = { pick_id: Id; stage: Stage; version: number };
+
+export type RoundShortlistRow = {
+  round_id: Id; experience_id: Id; position: number; option_id: Id | null; added_by: Id | null; added_at: Instant;
+};
+export type RoundTimeCandidateRow = {
+  id: Id; round_id: Id; window_id: Id | null; start_at: Instant; end_at: Instant; ordinal: number; created_by: Id | null;
+  created_at: Instant;
+};
