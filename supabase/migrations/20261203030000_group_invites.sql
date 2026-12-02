@@ -1,0 +1,154 @@
+-- TEC-173 (A4 backend 1 of 2): group invites. One row says "this person was invited to this group". The lobby's
+-- "Not joined yet" list reads it and Remind (next migration) acts on it. It holds ids, a status and times only:
+-- no contact details, names or codes (rule 8), and nothing is read from a phone's contact list.
+-- Not covered by the spec's table list: a new table plus three new functions (decision needed before merge, see PR).
+begin;
+
+create table public.group_invites (
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references public.groups(id) on delete cascade,
+  recipient_id uuid not null references public.profiles(id) on delete cascade,
+  inviter_id uuid not null references public.profiles(id) on delete cascade,
+  client_key uuid not null,
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'revoked')),
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  last_reminded_at timestamptz,
+  remind_count integer not null default 0 check (remind_count >= 0),
+  constraint group_invites_not_self check (recipient_id <> inviter_id),
+  -- A retry of the same tap is the same invite (rule 3).
+  constraint group_invites_inviter_key unique (inviter_id, client_key)
+);
+-- At most one pending invite per group and person. Answered invites stay as history, so a person who declined
+-- can be invited again later.
+create unique index group_invites_one_pending on public.group_invites(group_id, recipient_id) where status = 'pending';
+create index group_invites_pending_recipient on public.group_invites(recipient_id) where status = 'pending';
+
+alter table public.group_invites enable row level security;
+revoke all on table public.group_invites from public, anon, authenticated;
+grant select on table public.group_invites to authenticated;
+-- The invited person sees their own invite; members see the group's. Names come from list_group_invites.
+create policy read_group_invites on public.group_invites for select to authenticated
+  using (recipient_id = (select auth.uid()) or private.is_group_member(group_id));
+
+-- Invites a person to a group. Any current member may invite; the recipient must be someone with a profile who
+-- is not already in the group and was not removed from it. A second tap, a retry with the same client_key, or an
+-- invite for someone already pending returns the existing pending invite and creates nothing.
+create function public.invite_to_group(group_id uuid, recipient_id uuid, client_key uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := public.require_profile();
+  inv public.group_invites;
+  m public.group_members;
+begin
+  if invite_to_group.client_key is null or invite_to_group.recipient_id is null then
+    raise exception 'invalid_request' using errcode = '22023';
+  end if;
+  -- Locking the group serialises two members inviting the same person, and an invite against a join.
+  perform 1 from public.groups g where g.id = invite_to_group.group_id and g.archived_at is null for update;
+  if not found then raise exception 'group_not_found' using errcode = 'P0001'; end if;
+  if not private.is_group_member(invite_to_group.group_id) then
+    raise exception 'not_member' using errcode = '42501';
+  end if;
+
+  select * into inv from public.group_invites i where i.inviter_id = uid and i.client_key = invite_to_group.client_key;
+  if found then
+    if inv.group_id <> invite_to_group.group_id or inv.recipient_id <> invite_to_group.recipient_id then
+      raise exception 'client_key_reused' using errcode = 'P0001';
+    end if;
+    return jsonb_build_object('invite_id', inv.id, 'status', inv.status);
+  end if;
+
+  if invite_to_group.recipient_id = uid then raise exception 'cannot_invite_self' using errcode = 'P0001'; end if;
+  if not exists (select 1 from public.profiles p where p.id = invite_to_group.recipient_id and p.display_name is not null) then
+    raise exception 'recipient_not_found' using errcode = 'P0001';
+  end if;
+  select * into m from public.group_members gm
+    where gm.group_id = invite_to_group.group_id and gm.user_id = invite_to_group.recipient_id;
+  if found and m.blocked then raise exception 'recipient_blocked' using errcode = 'P0001'; end if;
+  if found and m.removed_at is null then raise exception 'already_member' using errcode = 'P0001'; end if;
+
+  select * into inv from public.group_invites i
+    where i.group_id = invite_to_group.group_id and i.recipient_id = invite_to_group.recipient_id and i.status = 'pending';
+  if found then return jsonb_build_object('invite_id', inv.id, 'status', inv.status); end if;
+
+  insert into public.group_invites (group_id, recipient_id, inviter_id, client_key)
+    values (invite_to_group.group_id, invite_to_group.recipient_id, uid, invite_to_group.client_key)
+    returning * into inv;
+  return jsonb_build_object('invite_id', inv.id, 'status', inv.status);
+end $$;
+revoke all on function public.invite_to_group(uuid, uuid, uuid) from public, anon;
+grant execute on function public.invite_to_group(uuid, uuid, uuid) to authenticated;
+
+-- The inviter or the group's owner takes a pending invite back. Only a pending invite can be revoked, and
+-- doing it twice changes nothing.
+create function public.revoke_group_invite(invite_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := public.require_profile();
+  inv public.group_invites;
+begin
+  select * into inv from public.group_invites i where i.id = revoke_group_invite.invite_id for update;
+  if not found or not (inv.inviter_id = uid or exists (
+      select 1 from public.groups g where g.id = inv.group_id and g.owner_id = uid)) then
+    raise exception 'invite_not_found' using errcode = 'P0001';
+  end if;
+  if inv.status = 'revoked' then return; end if;
+  if inv.status <> 'pending' then raise exception 'invite_not_pending' using errcode = 'P0001'; end if;
+  update public.group_invites i set status = 'revoked', responded_at = now() where i.id = inv.id;
+end $$;
+revoke all on function public.revoke_group_invite(uuid) from public, anon;
+grant execute on function public.revoke_group_invite(uuid) to authenticated;
+
+-- The invited person says no. Joining stays possible with the code; this only stops reminders.
+create function public.decline_group_invite(invite_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := public.require_profile();
+  inv public.group_invites;
+begin
+  select * into inv from public.group_invites i where i.id = decline_group_invite.invite_id and i.recipient_id = uid for update;
+  if not found then raise exception 'invite_not_found' using errcode = 'P0001'; end if;
+  if inv.status = 'declined' then return; end if;
+  if inv.status <> 'pending' then raise exception 'invite_not_pending' using errcode = 'P0001'; end if;
+  update public.group_invites i set status = 'declined', responded_at = now() where i.id = inv.id;
+end $$;
+revoke all on function public.decline_group_invite(uuid) from public, anon;
+grant execute on function public.decline_group_invite(uuid) to authenticated;
+
+-- Joining by any route (code today) accepts a pending invite, so the lobby never lists someone who is already in.
+-- A trigger rather than a change to join_group, whose signature and result stay as the spec has them.
+create function private.accept_group_invite() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.removed_at is null and not new.blocked then
+    update public.group_invites i set status = 'accepted', responded_at = now()
+      where i.group_id = new.group_id and i.recipient_id = new.user_id and i.status = 'pending';
+  end if;
+  return new;
+end $$;
+revoke all on function private.accept_group_invite() from public, anon, authenticated;
+create trigger accept_group_invite after insert or update of removed_at, blocked on public.group_members
+  for each row execute function private.accept_group_invite();
+
+-- Pending invites of a group for the lobby, oldest first, with the invited person's name and photo. A pending
+-- invitee is not in the group yet, so get_profile_cards would not show them; this is the one place members see
+-- them. Members only. Returns nothing for anyone else (RLS-style: no error that confirms the group exists).
+create function public.list_group_invites(group_id uuid) returns table (
+  invite_id uuid, recipient_id uuid, display_name text, avatar_path text, invited_at timestamptz,
+  last_reminded_at timestamptz, can_remind boolean
+)
+language sql stable security definer set search_path = '' as $$
+  select i.id, i.recipient_id, p.display_name, p.avatar_path, i.created_at, i.last_reminded_at,
+    (i.inviter_id = (select auth.uid()) or g.owner_id = (select auth.uid()))
+  from public.group_invites i
+  join public.groups g on g.id = i.group_id and g.archived_at is null
+  join public.profiles p on p.id = i.recipient_id
+  where i.group_id = list_group_invites.group_id and i.status = 'pending'
+    and private.is_group_member(i.group_id)
+  order by i.created_at, i.id
+$$;
+revoke all on function public.list_group_invites(uuid) from public, anon;
+grant execute on function public.list_group_invites(uuid) to authenticated;
+
+commit;
