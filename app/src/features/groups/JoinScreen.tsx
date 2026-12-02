@@ -23,14 +23,21 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
   const [error, setError] = useState<string>();
   const [checking, setChecking] = useState(false);
   const checked = useRef<string>(undefined);
+  // What is in the field now. A preview that comes back for any other value is stale and is dropped.
+  const typed = useRef(code);
 
   async function check(value: string) {
     if (value.length < CODE_LENGTH || checked.current === value) return;
     checked.current = value;
     setChecking(true);
-    try { setPreview(await previewCode(value)); setError(undefined); }
-    catch (failure) { checked.current = undefined; setError(messageFor(failure)); }
-    finally { setChecking(false); }
+    try {
+      const result = await previewCode(value);
+      if (typed.current !== value) { if (checked.current === value) checked.current = undefined; return; }
+      setPreview(result); setError(undefined);
+    } catch (failure) {
+      if (checked.current === value) checked.current = undefined;
+      if (typed.current === value) setError(messageFor(failure));
+    } finally { if (typed.current === value) setChecking(false); }
   }
 
   // A code from a link (sidequest://join/CODE) is previewed straight away. Opening a link never joins.
@@ -40,7 +47,8 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
   function change(raw: string) {
     const next = cleanCode(raw);
     setCode(next);
-    if (next !== checked.current) setPreview(undefined);
+    typed.current = next;
+    if (next !== checked.current) { setPreview(undefined); setChecking(false); }
     void check(next);
   }
 

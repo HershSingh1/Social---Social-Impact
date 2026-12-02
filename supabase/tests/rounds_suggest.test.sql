@@ -117,8 +117,18 @@ select is((select i -> 'session' from jsonb_array_elements(public.list_round_sug
   -> 'items') i where i ->> 'name' = 'Comedy show'),
   jsonb_build_object('start_at', '2026-12-12T21:00:00Z', 'end_at', '2026-12-12T23:00:00Z'),
   'A fixed listing returns the session that fits, not its other dates');
+select is((select jsonb_object_agg(i ->> 'name', i -> 'kind') from jsonb_array_elements(
+  public.list_round_suggestions(pg_temp.fx(20), (select id from sat)) -> 'items') i),
+  '{"Pottery": "place", "Comedy show": "event", "Steak dinner": "place", "Trivia night": "place"}'::jsonb,
+  'Each item says whether it is an event or a place');
 select ok(not exists (select 1 from jsonb_array_elements(public.list_round_suggestions(pg_temp.fx(20), (select id from sat))
-  -> 'items') i, jsonb_object_keys(i) k where k ~ '(score|match|percent)'), 'No score or percentage is returned');
+  -> 'items') i where i -> 'match_pct' <> 'null'::jsonb or not (i ? 'match_pct') or not (i ? 'lat') or not (i ? 'lng')),
+  'With two members there is no match percentage; every item carries match_pct, lat and lng');
+select is(pg_temp.names((select id from sat), '{"kind": "event"}'), 'Comedy show', 'Kind filter: events');
+select is(pg_temp.names((select id from sat), '{"kind": "place", "price": "free"}'), 'Trivia night',
+  'Kind and price filters combine');
+select throws_ok($$select public.list_round_suggestions('00000000-0000-4000-8000-000000000020', (select id from sat), '{"kind": "venue"}')$$,
+  'P0001', 'invalid_filters', 'An unknown kind is refused');
 select is(pg_temp.names((select id from sat), '{"activity": "Music and film"}'), 'Comedy show', 'Activity filter');
 select is(pg_temp.names((select id from sat), '{"price": "under25", "include_unknown_prices": false}'), 'Comedy show',
   'Price filter without unknown prices');
@@ -147,6 +157,37 @@ update profiles set budget_opt_in = true, budget_cap = x.cap
 set local role authenticated;
 select pg_temp.as_user(2);
 select is(pg_temp.names((select id from sat)), 'Pottery, Comedy show, Trivia night', 'The budget floor hides the steak dinner');
+
+-- Community experiences and the match percentage (decision PL1). Dee joins the round, so three members can have a signal.
+reset role;
+insert into experiences (id, name, category, price_kind, timing_kind, hours_text, source, status, origin) values
+  (pg_temp.fx(112), 'Secret garden', 'Outdoors', 'free', 'flexible', 'daily', 'PLACEHOLDER:test', 'published', 'local_spot');
+insert into round_members (round_id, user_id) values (pg_temp.fx(20), pg_temp.fx(5));
+insert into round_quiz_answers (round_id, user_id, experience_id, value) values
+  (pg_temp.fx(20), pg_temp.fx(1), pg_temp.fx(104), 'yes'), (pg_temp.fx(20), pg_temp.fx(2), pg_temp.fx(104), 'maybe');
+insert into interests (user_id, category, answer) values
+  (pg_temp.fx(5), 'workshops', 'yes'), (pg_temp.fx(1), 'concerts', 'yes'), (pg_temp.fx(2), 'comedy', 'maybe'),
+  (pg_temp.fx(2), 'film', 'no'), (pg_temp.fx(1), 'hiking', 'no');
+set local role authenticated;
+select pg_temp.as_user(1);
+select is(pg_temp.names((select id from sat), '{"kind": "experience"}'), 'Secret garden', 'Kind filter: Community experiences');
+create temp table matched as
+  select jsonb_object_agg(i ->> 'name', jsonb_build_array(i -> 'kind', i -> 'match_pct')) o
+  from jsonb_array_elements(public.list_round_suggestions(pg_temp.fx(20), (select id from sat)) -> 'items') i;
+select is((select o from matched), '{"Pottery": ["place", 83], "Comedy show": ["event", null], "Secret garden": ["experience", null],
+  "Trivia night": ["place", null]}'::jsonb,
+  'Quiz answers count first, then interests; fewer than three members with a signal gives no percentage');
+reset role;
+insert into interests (user_id, category, answer) values (pg_temp.fx(5), 'film', 'no');
+set local role authenticated;
+select pg_temp.as_user(1);
+select is(pg_temp.names((select id from sat)), 'Pottery, Comedy show, Secret garden, Trivia night',
+  'The round''s activity first, then the best match, then the rest by name');
+select is((select i -> 'match_pct' from jsonb_array_elements(public.list_round_suggestions(pg_temp.fx(20), (select id from sat))
+  -> 'items') i where i ->> 'name' = 'Comedy show'), '50'::jsonb, 'Concerts yes, comedy maybe, film no: 50%');
+reset role;
+delete from round_members where round_id = pg_temp.fx(20) and user_id = pg_temp.fx(5);
+set local role authenticated;
 
 -- Who may read.
 select pg_temp.as_user(3);

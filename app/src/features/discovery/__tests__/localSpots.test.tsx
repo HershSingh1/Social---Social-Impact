@@ -32,6 +32,7 @@ const mockPush = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({ router: { push: (p: unknown) => mockPush(p), back: jest.fn() }, useLocalSearchParams: () => mockParams }));
 jest.mock('@/features/bucket/WantToDo', () => ({ WantToDo: () => null }));
+jest.mock('@/features/reviews', () => ({ PublicReviews: () => null }));
 jest.mock('@/features/plans/StartPlanButton', () => ({ StartPlanButton: () => null }));
 jest.mock('../SaveSheet', () => ({ SaveSheet: () => null }));
 jest.mock('../saves', () => ({ useSaves: () => ({ data: undefined }), isSavedAnywhere: () => false }));
