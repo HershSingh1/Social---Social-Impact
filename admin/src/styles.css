@@ -116,7 +116,7 @@ code { font-size: 12px; background: var(--muted); padding: 1px 4px; border-radiu
 .phone { position: absolute; top: 0; left: 0; width: 390px; height: 844px; transform-origin: top left; overflow: hidden; border-radius: 50px; display: flex; flex-direction: column;
   background: linear-gradient(180deg, #f7e5e7 0%, #fbf1f2 45%, #fffcfb 100%); font: 400 14px/20px var(--font-body); color: var(--text); }
 .ph-status { height: 47px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 6px 26px 0 34px; font: 700 16px/22px var(--font-head); letter-spacing: -.1px; }
-.ph-indicators { width: 68px; height: 12px; background: linear-gradient(90deg, var(--text) 0 14px, transparent 14px 20px, var(--text) 20px 34px, transparent 34px 40px, var(--text) 40px 68px); border-radius: 3px; opacity: .85; }
+.ph-indicators { width: 68px; height: 13px; color: var(--text); flex: none; }
 .ph-content { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; }
 .ph-pad { padding: 12px 20px 0; }
 .ph-title1 { font: 800 24px/30px var(--font-head); letter-spacing: -.4px; overflow-wrap: anywhere; }

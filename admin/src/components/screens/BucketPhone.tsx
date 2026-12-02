@@ -21,7 +21,7 @@ function Nav({ canAdd }: { canAdd: boolean }) {
 function Row({ idea }: { idea: BucketIdea }) {
   return (
     <div className="ph-pba-bkrow">
-      <span className="ph-pba-checkbox">{idea.done_at && <Icon name="check" size={14} />}</span>
+      <span className={`ph-pba-checkbox ${idea.done_at ? 'done' : ''}`}>{idea.done_at && <Icon name="check" size={14} color="#fff" />}</span>
       <div className="ph-pba-text"><div className="ph-subhead">{idea.title}</div><div className="ph-caption">{bucketIdeaDetail(idea)}</div></div>
       {!idea.done_at && <span className="ph-pba-planbtn">Plan</span>}
     </div>
