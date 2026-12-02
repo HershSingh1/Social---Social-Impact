@@ -1,5 +1,5 @@
 // Figma: 4169:333 4.4 Event detail, 4196:4495 saved, 4197:3475 directions, 4196:4602 add to calendar (not built: C1)
-// (file 2kbelG2zUMSgjLrSy0YLUF). Plan this opens 4223:6063 Send to group (PlanThisSheet).
+// (file 2kbelG2zUMSgjLrSy0YLUF). Plan this opens 4223:6063 Send to group (PlanThisSheet). Reviews: 4171:1747, 4229:7065.
 import { useQuery } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
 import { router, type Href, useLocalSearchParams } from 'expo-router';
@@ -10,6 +10,7 @@ import { Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
 import { color, inset, minTap, radius, shadow, space, type } from '@/ui/theme';
 import { useAuth } from '@/features/auth';
 import { WantToDo } from '@/features/bucket/WantToDo';
+import { PublicReviews } from '@/features/reviews';
 import { logEvent } from '@/lib/analytics';
 import { formatDuration, formatMoney, joinMeta } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -128,6 +129,7 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
         {userId && <WantToDo experienceId={experience.id} experienceName={experience.name} userId={userId} />}
 
         <Card variant="default"><Label style={type.headline}>About</Label><Label>{experience.description.trim() || 'Description being checked.'}</Label></Card>
+        {userId && <PublicReviews experienceId={experience.id} />}
         <BookingNotice required={experience.booking_required} providerName={experience.provider_name}
           url={experience.booking_url || url} />
         {userId && experience.origin === 'local_spot' && experience.added_by === userId && <LocalSpotOwner experienceId={experience.id} />}
