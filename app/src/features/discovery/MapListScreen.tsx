@@ -1,4 +1,4 @@
-// Figma: 4223:5823 4.3 Map, 4208:5127 4.1 Discover · revised, 4196:3726 pin preview, 4196:3256 search results
+// Figma: 4223:5823 4.3 Map, 4208:5127 4.1 Discover · revised, 4174:1178 Community, 4196:3726 pin preview, 4196:3256 search results
 // (file 2kbelG2zUMSgjLrSy0YLUF). First built from 28:4763 and 28:4626 in MkYNxuYFuktTR0yGExJnK7, and the layout still
 // follows those; D1 brought the card text, list/map parity, Clear filters and the city choice to the new frames.
 // Map and List share the same filtered results; search, filters and the selected pin are kept when switching.
@@ -8,10 +8,11 @@ import { FlatList, Image, Pressable, ScrollView, StyleSheet, View } from 'react-
 import MapView, { type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, Chip, Empty, ErrorState, Label, Loading, Tag, TextField } from '../../ui';
-import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
+import { color, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { collectionLine, seasonalIds, useCollections, type Collection } from '../bucket/collections';
 import { useBudgetHidden } from '../budget/budget';
 import { useMyGroups } from '../groups/useMyGroups';
+import { CommunityCard, CommunityControls, DiscoverSegments, PremiumInformation } from './Community';
 import { DiscoveryResults } from './DiscoveryResults';
 import { GroupLocationSheet } from './GroupLocationSheet';
 import { GroupPinMarkers, GroupPinsStatus } from './GroupPins';
@@ -28,38 +29,39 @@ import { contextIds, EXPLORE, type MapContext, useSaves } from './saves';
 import { AUSTIN, SEARCH_DELAY_MS } from './search';
 import { useExperiences, type Experience } from './useExperiences';
 
-type Props = { onOpen: (experienceId: string) => void; userId?: string };
+type Props = { onOpen: (experienceId: string) => void; userId?: string; onShareExperience?: () => void };
 type Mode = 'map' | 'list';
 
 const LOCATION_OFF = 'Location is off. Distances are from the city you choose. You can turn location on in Settings.';
 
 /** One card's text, used by List rows and the pin preview alike, so a pin previews exactly what its row says. */
-function Summary({ item, origin }: { item: Experience; origin: Origin }) {
+function Summary({ item, origin, community = false }: { item: Experience; origin: Origin; community?: boolean }) {
   const { overline, meta } = cardMeta(item, origin);
   return <View style={styles.summary}>
     <Label style={styles.overline}>{overline}</Label>
     <Label style={type.headline} numberOfLines={2}>{item.name}</Label>
     <Label style={styles.caption} numberOfLines={1}>{meta}</Label>
     <LocalSpotTags item={item} />
+    {community && <Tag label="Premium" variant="outline" />}
     {item.matchesInterests && <Tag label="Matches your interests" variant="dark" />}
     {item.booking_required && <Tag label="Booking required" variant="outline" />}
   </View>;
 }
 
 /** The card above the title for the selected pin; tapping it opens Detail. */
-function PreviewCard({ item, origin, onOpen }: { item: Experience; origin: Origin; onOpen: () => void }) {
+function PreviewCard({ item, origin, onOpen, community }: { item: Experience; origin: Origin; onOpen: () => void; community: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}, open details`} onPress={onOpen} style={styles.preview}>
     {item.image_url ? <Image source={{ uri: item.image_url }} style={styles.thumb} accessible={false} /> : null}
-    <Summary item={item} origin={origin} />
+    <Summary item={item} origin={origin} community={community} />
   </Pressable>;
 }
 
 /** `groupId` is set when the map shows a group: its opt-in pins and midpoint are drawn and described (D3). */
 type Place = { origin: Origin; locationNote?: string; userId?: string; groupId?: string; groupName: string; onLocate: () => void; onChooseCity: () => void };
 
-function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, place, onAreaAction, onSelect, onOpen, onShowList }: {
+function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, place, community, onAreaAction, onSelect, onOpen, onShowList }: {
   items: Experience[]; offMap: number; selected?: Experience; area?: Region; pendingArea?: Region; top: number; bottom: number;
-  place: Place; onAreaAction: (action: AreaSearchAction) => void;
+  place: Place; community: boolean; onAreaAction: (action: AreaSearchAction) => void;
   onSelect: (id?: string) => void; onOpen: (id: string) => void; onShowList: () => void;
 }) {
   const map = useRef<MapView>(null);
@@ -90,7 +92,7 @@ function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, plac
         <Label style={styles.offMapText}>{offMap === 1 ? '1 result has no map location.' : `${offMap} results have no map location.`}</Label>
         <Button label="See all in list" variant="text" size="small" onPress={onShowList} />
       </View>}
-      {selected && <PreviewCard item={selected} origin={place.origin} onOpen={() => onOpen(selected.id)} />}
+      {selected && <PreviewCard item={selected} origin={place.origin} community={community} onOpen={() => onOpen(selected.id)} />}
       <View style={styles.titleRow} pointerEvents="box-none">
         <Label accessibilityRole="header" style={styles.title}>{place.origin.city.title}</Label>
         <View style={styles.buttons}>
@@ -102,7 +104,7 @@ function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, plac
   </View>;
 }
 
-function ListPane({ items, origin, selectedId, top, onOpen }: { items: Experience[]; origin: Origin; selectedId?: string; top: number; onOpen: (id: string) => void }) {
+function ListPane({ items, origin, selectedId, top, community, onOpen }: { items: Experience[]; origin: Origin; selectedId?: string; top: number; community: boolean; onOpen: (id: string) => void }) {
   const list = useRef<FlatList<Experience>>(null);
   const index = items.findIndex(i => i.id === selectedId);
   // Opening the List scrolls to whatever was selected on the Map.
@@ -111,7 +113,8 @@ function ListPane({ items, origin, selectedId, top, onOpen }: { items: Experienc
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <FlatList ref={list} data={items} keyExtractor={i => i.id} contentContainerStyle={[styles.listContent, { paddingTop: top }]}
     onScrollToIndexFailed={({ averageItemLength }) => list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false })}
-    renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => onOpen(item.id)}
+    renderItem={({ item }) => community ? <CommunityCard item={item} origin={origin} onOpen={() => onOpen(item.id)} />
+      : <Pressable accessibilityRole="button" onPress={() => onOpen(item.id)}
       accessibilityLabel={`${item.name}${item.id === selectedId ? ', selected' : ''}`}
       style={[styles.row, item.id === selectedId && styles.rowSelected]}>
       <Card><Summary item={item} origin={origin} /></Card>
@@ -158,7 +161,10 @@ function Chips({ userId, context, groups, areaApplied, collections, collectionId
   </View>;
 }
 
-export function MapListScreen({ onOpen, userId }: Props) {
+export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
+  const [communitySelected, setCommunitySelected] = useState(false);
+  const [premiumOpen, setPremiumOpen] = useState(false);
+  const community = Boolean(userId && communitySelected);
   const [mode, setMode] = useState<Mode>('map');
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
@@ -236,52 +242,73 @@ export function MapListScreen({ onOpen, userId }: Props) {
     setCollectionId(undefined); setBudgetGroup(undefined);
   }
 
+  function chooseSurface(nextCommunity: boolean) {
+    if (community === nextCommunity) return;
+    clearAll();
+    setContext(EXPLORE);
+    setSelectedId(undefined);
+    setCommunitySelected(nextCommunity);
+    if (nextCommunity) setMode('list');
+  }
+
   const chips = <Chips userId={userId} context={activeContext} groups={groupList} areaApplied={!!areaSearch.applied}
     collections={seasonal.map(s => s.collection)} collectionId={activeCollection?.collection.id} onCollection={setCollectionId}
     budget={budgetGroupId ? { available: budgetAvailable, on: budgetOn, failed: budgetCheck.isError,
       onToggle: () => setBudgetGroup(budgetOn ? undefined : budgetGroupId), onRetry: () => { void budgetCheck.refetch(); } } : undefined}
     onContext={setContext} onClearArea={() => dispatchArea({ type: 'clear' })} />;
 
-  return <View style={styles.screen}>
+  return <View style={[styles.screen, community && styles.communitySurface]}>
     <View style={styles.flex}>
       {activeContext.kind !== 'explore' && !saves.data
         ? <View style={{ paddingTop: headerHeight }}>{saves.isError
           ? <ErrorState message="Couldn’t load saved ideas." onRetry={async () => { await saves.refetch(); }} />
           : <Loading label="Loading saved ideas…" />}</View>
-        : <DiscoveryResults>{results => <Results results={results} allowed={allowed} contextName={activeCollection?.collection.name ?? contextName}
+        : <DiscoveryResults community={community} statusTop={headerHeight}>{results => <Results results={results} community={community} allowed={allowed} contextName={activeCollection?.collection.name ?? contextName}
           fromCollection={!!activeCollection} budgetOn={budgetOn} onBudgetOff={() => setBudgetGroup(undefined)}
           onExplore={() => setContext(EXPLORE)} search={search} mode={mode} area={areaSearch.applied}
           pendingArea={areaSearch.candidate} selectedId={selectedId} onSelect={setSelectedId} onOpen={onOpen}
-          top={headerHeight} bottom={chipsHeight} onAreaAction={dispatchArea} onClearAll={clearAll} onShowList={() => setMode('list')}
-          place={{ origin, locationNote, userId, groupId: activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true) }} />}</DiscoveryResults>}
+          top={headerHeight} bottom={community ? 0 : chipsHeight} onAreaAction={dispatchArea} onClearAll={clearAll} onShowList={() => setMode('list')}
+          place={{ origin, locationNote, userId, groupId: !community && activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true) }} />}</DiscoveryResults>}
     </View>
-    <View style={[styles.header, mode === 'list' && styles.headerSolid, { paddingTop: top }]} pointerEvents="box-none"
+    <View style={[styles.header, mode === 'list' && styles.headerSolid, community && styles.communityHeader, { paddingTop: top }]} pointerEvents="box-none"
       onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
-      <View style={styles.buttons} pointerEvents="box-none">
+      {community ? <View style={styles.buttons}>
+        <View>
+          <Label accessibilityRole="header" style={type.title1}>Discover</Label>
+          <Button label={origin.city.label} onPress={() => setCityOpen(true)} size="compact" variant="text" />
+        </View>
+        <View style={styles.buttons}>
+          <RoundButton icon="map" label="Open Community map" onPress={() => setMode('map')} />
+          {onShareExperience && <RoundButton icon="plus" label="Share an experience from Discover" onPress={onShareExperience} />}
+        </View>
+      </View> : <View style={styles.buttons} pointerEvents="box-none">
         <RoundButton icon={mode === 'map' ? 'list' : 'map'} label={mode === 'map' ? 'Show list' : 'Show map'}
           onPress={() => setMode(mode === 'map' ? 'list' : 'map')} />
         <View style={styles.buttons}>
-          {userId && <RoundButton icon="users" label="Share my location with a group" onPress={() => setShareOpen(true)} />}
+          {userId && !community && <RoundButton icon="users" label="Share my location with a group" onPress={() => setShareOpen(true)} />}
           <RoundButton icon="search" label="Search activities" selected={searchOpen} onPress={() => setSearchOpen(open => !open)} />
           <RoundButton icon="sliders" label={active ? `Filters, ${active} applied` : 'Filters'} onPress={() => setFiltersOpen(true)} />
         </View>
-      </View>
-      {searchOpen && <View style={styles.searchBox}>
+      </View>}
+      {userId && <DiscoverSegments community={community} onChoose={chooseSurface} onPremium={() => setPremiumOpen(true)} />}
+      {community && <CommunityControls mode={mode} typed={typed} onSearch={setTyped} onMode={setMode} onShare={onShareExperience} />}
+      {!community && searchOpen && <View style={styles.searchBox}>
         <TextField label="Search" value={typed} onChangeText={setTyped} placeholder="Name, area or activity"
           returnKeyType="search" autoCorrect={false} clearButtonMode="while-editing" autoFocus />
       </View>}
-      {mode === 'list' && chips}
+      {mode === 'list' && !community && chips}
     </View>
-    {mode === 'map' && <View style={styles.bottom} onLayout={event => setChipsHeight(event.nativeEvent.layout.height)}>{chips}</View>}
+    {mode === 'map' && !community && <View style={styles.bottom} onLayout={event => setChipsHeight(event.nativeEvent.layout.height)}>{chips}</View>}
     {userId && <GroupLocationSheet visible={shareOpen} onClose={() => setShareOpen(false)} userId={userId} />}
+    <PremiumInformation visible={premiumOpen} onClose={() => setPremiumOpen(false)} />
     <FilterSheet visible={filtersOpen} onClose={() => setFiltersOpen(false)} />
     <CitySheet visible={cityOpen} onClose={() => setCityOpen(false)} onDone={chooseCity} locationNote={locationNote}
       current={origin.kind === 'here' ? { kind: 'here' } : { kind: 'city', city: origin.city }} />
   </View>;
 }
 
-function Results({ results, allowed, contextName, fromCollection, budgetOn, onBudgetOff, onExplore, search, mode, area, pendingArea, selectedId, top, bottom, place, onSelect, onOpen, onAreaAction, onClearAll, onShowList }: {
-  results: Experience[]; allowed: Set<string> | null; contextName: string; fromCollection: boolean; budgetOn: boolean; onBudgetOff: () => void; onExplore: () => void; search: string; mode: Mode; area?: Region; pendingArea?: Region; selectedId?: string;
+function Results({ results, community, allowed, contextName, fromCollection, budgetOn, onBudgetOff, onExplore, search, mode, area, pendingArea, selectedId, top, bottom, place, onSelect, onOpen, onAreaAction, onClearAll, onShowList }: {
+  results: Experience[]; community: boolean; allowed: Set<string> | null; contextName: string; fromCollection: boolean; budgetOn: boolean; onBudgetOff: () => void; onExplore: () => void; search: string; mode: Mode; area?: Region; pendingArea?: Region; selectedId?: string;
   top: number; bottom: number; place: Place; onSelect: (id?: string) => void; onOpen: (id: string) => void;
   onAreaAction: (action: AreaSearchAction) => void; onClearAll: () => void; onShowList: () => void;
 }) {
@@ -304,8 +331,8 @@ function Results({ results, allowed, contextName, fromCollection, budgetOn, onBu
   const selected = items.find(i => i.id === selectedId);
   return mode === 'map'
     ? <MapPane items={pins} offMap={offMap} selected={selected} area={area} pendingArea={pendingArea} top={top} bottom={bottom}
-      place={place} onAreaAction={onAreaAction} onSelect={onSelect} onOpen={onOpen} onShowList={onShowList} />
-    : <ListPane items={items} origin={place.origin} selectedId={selected?.id} top={top} onOpen={onOpen} />;
+      place={place} community={community} onAreaAction={onAreaAction} onSelect={onSelect} onOpen={onOpen} onShowList={onShowList} />
+    : <ListPane items={items} origin={place.origin} selectedId={selected?.id} top={top} community={community} onOpen={onOpen} />;
 }
 
 const styles = StyleSheet.create({
@@ -315,6 +342,8 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: space.md },
   headerSolid: { backgroundColor: color.bg },
   buttons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs },
+  communitySurface: { backgroundColor: color.surface },
+  communityHeader: { backgroundColor: color.surface, paddingHorizontal: inset.screen, gap: space.sm },
   searchBox: { padding: space.md, borderRadius: radius.lg, backgroundColor: color.bg, boxShadow: [...shadow.card] },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   chipsBlock: { gap: space.xs },

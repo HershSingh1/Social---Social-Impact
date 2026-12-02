@@ -19,7 +19,8 @@ const experienceColumns = 'name,description,category,address,meeting_point,timin
 
 export default function SuggestionScreen() {
   const { session } = useAuth(); const userId = session!.user.id; const client = useQueryClient();
-  const { edit: editParam, kind: kindParam } = useLocalSearchParams<{ edit?: string; kind?: string }>();
+  const { edit: editParam, kind: kindParam, from } = useLocalSearchParams<{ edit?: string; kind?: string; from?: string }>();
+  const community = from === 'community';
   const editId = Array.isArray(editParam) ? editParam[0] : editParam;
   const mine = useQuery({ queryKey: mineKey(userId), queryFn: () => loadSubmissions(userId) });
   const reviewer = useQuery({ queryKey: reviewerCapabilityKey(userId), queryFn: canReview });
@@ -58,7 +59,7 @@ export default function SuggestionScreen() {
 
   if (mode === 'mine') return <Screen>
     <View style={styles.titleRow}><Label accessibilityRole="header" style={type.title1}>Your suggestions</Label>
-      <Button label="Add" variant="text" size="small" onPress={() => setMode('form')} /></View>
+      <Button label="Add" variant="text" size="small" onPress={() => { if (community) setKind('local_spot'); setMode('form'); }} /></View>
     {notice && <Label accessibilityRole="alert" style={styles.notice}>{notice}</Label>}
     {mine.isPending ? <Loading label="Loading your suggestions…" /> : mine.isError ? <ErrorState message="Couldn’t load your suggestions." onRetry={async () => { await mine.refetch(); }} />
       : !mine.data?.length ? <Empty title="No suggestions yet" description="Add an Austin activity and a reviewer will check it." />
@@ -72,9 +73,9 @@ export default function SuggestionScreen() {
 
   const count = Object.keys(errors).length;
   return <Screen>
-    <View style={styles.titleRow}><Label accessibilityRole="header" style={type.title1}>{editing ? 'Edit your local spot' : kind === 'local_spot' ? 'Add a local spot' : 'Suggest an activity'}</Label>
+    <View style={styles.titleRow}><Label accessibilityRole="header" style={type.title1}>{editing ? 'Edit your local spot' : kind === 'local_spot' ? (community ? 'Share an experience' : 'Add a local spot') : 'Suggest an activity'}</Label>
       <Button label="Your suggestions" variant="text" size="small" onPress={() => setMode('mine')} /></View>
-    {!editing && !resubmitting && <View style={styles.chips}>
+    {!community && !editing && !resubmitting && <View style={styles.chips}>
       <Chip label="An activity" selected={kind === 'listing'} onPress={() => setKind('listing')} />
       <Chip label="A local spot" selected={kind === 'local_spot'} onPress={() => setKind('local_spot')} />
     </View>}
