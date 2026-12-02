@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Interval } from '../../contract';
 import { ACTORS, ELIGIBLE_MEMBERS, GRID, OVERLAP_SCENARIOS, ROUND_ID, START_ROUND, type OverlapScenario } from '../../fixtures/golden';
 import { buildCells, computeOverlap } from '../../overlap';
+import { BestTimesScreen } from '../BestTimesScreen';
 import { MarkAvailabilityScreen } from '../MarkAvailabilityScreen';
 
 type Result = { data: unknown; error: { message: string; details?: string } | null };
@@ -54,7 +55,80 @@ async function show(ui: React.ReactElement) {
   await flush();
 }
 
+const bestTimes = (onCommitted = jest.fn()) => show(<BestTimesScreen viewerId={ACTORS.ana} roundId={ROUND_ID} onBack={() => {}}
+  onShowMine={() => {}} onCommitted={onCommitted} />);
+
 beforeEach(() => { mockRpc.mockReset(); mockKey = 0; });
+
+describe('3.4 Best times', () => {
+  test('alternating answers: no shared time, and a two-hour range counts 0 free', async () => {
+    useScenario(scenario('alternating'));
+    await bestTimes();
+    expect(screen.getByText('No shared time yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sat 2 PM, 1 of 2 free' })).toBeTruthy();
+    await press('Sat 2 PM, 1 of 2 free');
+    await flush();
+    expect(screen.getByText('Sat 2–4 PM')).toBeTruthy();
+    expect(screen.getByText('Selected on calendar · 0 of 2 free')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sat 3 PM, 1 of 2 free, selected' })).toBeTruthy();
+  });
+
+  test('picking Best shows Best first and the same hours again as the selection', async () => {
+    useScenario(scenario('best_is_selected'));
+    await bestTimes();
+    await press(/^Best time: Sat 2–6 PM/, 'radio');
+    await flush();
+    const titles = screen.getAllByText('Sat 2–6 PM');
+    expect(titles).toHaveLength(2);
+    expect(screen.getByText('2 of 2 free')).toBeTruthy();
+    expect(screen.getByText('Selected · 2 of 2 free')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Use selected time' })).not.toBeDisabled();
+  });
+
+  test('an alternate range stays second under Best', async () => {
+    useScenario(scenario('alternate_selected'));
+    await bestTimes();
+    await press('Sun 6 PM, 1 of 2 free');
+    await flush();
+    const rows = screen.getAllByText(/^(Sat|Sun) \d+–\d+ PM$/).map(n => n.props.children);
+    expect(rows).toEqual(['Sat 2–6 PM', 'Sun 6–10 PM']);
+    expect(screen.getByText('Selected on calendar · 1 of 2 free')).toBeTruthy();
+    expect(mockRpc).toHaveBeenCalledWith('get_round_overlap',
+      { round_id: ROUND_ID, preview_start: '2026-12-14T00:00:00Z', preview_end: '2026-12-14T04:00:00Z' });
+  });
+
+  test('nothing is selected at first, so Use selected time is off', async () => {
+    useScenario(scenario('empty_selection'));
+    await bestTimes();
+    expect(screen.getByText('No time selected')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Use selected time' })).toBeDisabled();
+  });
+
+  test('tells "nobody answered" apart from "no shared time"', async () => {
+    useScenario(scenario('no_data'));
+    await bestTimes();
+    expect(screen.getByText('No one has marked their times yet')).toBeTruthy();
+    expect(screen.queryByText('No shared time yet')).toBeNull();
+  });
+
+  test('a changed round refetches and shows the new count instead of committing', async () => {
+    const s = scenario('best_is_selected');
+    useScenario(s);
+    const onCommitted = jest.fn();
+    await bestTimes(onCommitted);
+    await press(/^Best time:/, 'radio');
+    await flush();
+    const base = mockRpc.getMockImplementation()!;
+    mockRpc.mockImplementation(async (fn, args) => fn === 'select_round_window'
+      ? { data: null, error: { message: 'stale_round', details: '4' } } : base(fn, args));
+    await press('Use selected time');
+    await flush();
+    expect(mockRpc).toHaveBeenCalledWith('select_round_window',
+      { round_id: ROUND_ID, start_at: '2026-12-12T20:00:00Z', end_at: '2026-12-13T00:00:00Z', expected_version: 3 });
+    expect(onCommitted).not.toHaveBeenCalled();
+    expect(screen.getByText('Answers changed while you were choosing. This time now has 2 of 2 free.')).toBeTruthy();
+  });
+});
 
 describe('3.3 Mark availability', () => {
   const mark = () => show(<MarkAvailabilityScreen viewerId={ACTORS.ana} roundId={ROUND_ID} onBack={() => {}} onShowGroup={() => {}} />);
