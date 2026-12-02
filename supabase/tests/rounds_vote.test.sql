@@ -150,8 +150,9 @@ select is((select jsonb_agg(a -> 'approvals' order by a ->> 'experience_id') fro
   public.get_round_vote(pg_temp.fx(20)) -> 'activities') a), '[3, 1, 1]'::jsonb, 'Approvals per activity');
 select is((select jsonb_agg(t -> 'votes' order by t -> 'ordinal') from jsonb_array_elements(
   public.get_round_vote(pg_temp.fx(20)) -> 'times') t), '[1, 2]'::jsonb, 'Time votes: Friday 1, Saturday 2');
-select ok(public.get_round_vote(pg_temp.fx(20))::text !~ pg_temp.fx(2)::text
-  and public.get_round_vote(pg_temp.fx(20))::text !~ pg_temp.fx(3)::text, 'The totals name no voter');
+select ok((public.get_round_vote(pg_temp.fx(20)) -> 'times')::text !~ pg_temp.fx(2)::text
+  and (public.get_round_vote(pg_temp.fx(20)) -> 'times')::text !~ pg_temp.fx(3)::text,
+  'Time totals name no voter (approvers are listed per activity, PL2)');
 
 -- The linked pick refuses legacy votes and options.
 select throws_ok(format($$select public.cast_vote(%L, 'yes')$$,

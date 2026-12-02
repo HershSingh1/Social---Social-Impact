@@ -8,5 +8,6 @@ export default function VoteRoute() {
   const { session } = useAuth();
   return <VoteScreen viewerId={session?.user.id ?? ''} roundId={id} onBack={() => router.back()}
     onOpenExperience={experienceId => router.push(`/experience/${experienceId}` as never)}
-    onOpenPlan={planId => router.push(`/plan/${planId}` as never)} />;
+    onOpenPlan={planId => router.push(`/plan/${planId}` as never)}
+    onOpenRound={roundId => router.replace(`/round/${roundId}` as never)} />;
 }

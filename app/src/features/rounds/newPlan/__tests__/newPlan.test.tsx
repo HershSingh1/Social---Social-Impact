@@ -125,6 +125,7 @@ test('a round opens the step it is on', () => {
   expect(roundStep({ stage: 'collecting', mode: 'find_time' }, false)).toBe('availability');
   expect(roundStep({ stage: 'shortlisting', mode: 'quiz' }, true)).toBe('suggestions');
   expect(roundStep({ stage: 'voting', mode: 'quiz' }, true)).toBe('vote');
+  expect(roundStep({ stage: 'cancelled', mode: 'quiz' }, true)).toBe('vote');
 });
 
 async function renderScreen(props: { experienceId?: string } = {}) {

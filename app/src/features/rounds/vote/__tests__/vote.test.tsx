@@ -21,6 +21,7 @@ jest.mock('../../../../lib/supabase', () => ({ supabase: {
     return b;
   },
 } }));
+jest.mock('expo-location', () => ({ getForegroundPermissionsAsync: async () => ({ status: 'denied' }) }));
 let mockKey = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `mutation-${++mockKey}` }));
 
@@ -28,8 +29,10 @@ const ORGANIZER = 'user-ana';
 const VOTER = 'user-ben';
 const inMinutes = (m: number) => new Date(Date.now() + m * 60_000 - 20_000).toISOString();
 const TIMES = [
-  { time_id: 'time-1', ordinal: 1, start_at: '2026-11-14T20:00:00Z', end_at: '2026-11-15T00:00:00Z', experience_ids: ['exp-comedy', 'exp-market'], votes: 5 },
-  { time_id: 'time-2', ordinal: 2, start_at: '2026-11-14T00:00:00Z', end_at: '2026-11-14T04:00:00Z', experience_ids: ['exp-comedy'], votes: 1 },
+  { time_id: 'time-1', ordinal: 1, start_at: '2026-11-14T20:00:00Z', end_at: '2026-11-15T00:00:00Z', experience_ids: ['exp-comedy', 'exp-market'], votes: 5,
+    free_count: 6, sessions: [{ experience_id: 'exp-comedy', start_at: '2026-11-14T21:00:00Z', end_at: '2026-11-14T23:00:00Z' }] },
+  { time_id: 'time-2', ordinal: 2, start_at: '2026-11-14T00:00:00Z', end_at: '2026-11-14T04:00:00Z', experience_ids: ['exp-comedy'], votes: 1,
+    free_count: 4, sessions: [{ experience_id: 'exp-comedy', start_at: '2026-11-14T01:00:00Z', end_at: '2026-11-14T03:00:00Z' }] },
 ];
 let tally: GetRoundVoteResult;
 
@@ -38,6 +41,8 @@ function serve(overrides: Partial<Record<string, (args: Record<string, unknown>)
     const override = overrides[fn];
     if (override) return override(args);
     if (fn === 'get_round_vote') return { data: tally, error: null };
+    if (fn === 'get_profile_cards') return { data: (args.user_ids as string[]).map(id => ({ user_id: id,
+      display_name: id.replace('user-', '').replace(/^./, c => c.toUpperCase()), avatar_path: null })), error: null };
     if (fn === 'submit_round_ballot') return { data: { ballot_version: 1, submitted_at: '2026-11-13T00:00:00Z', totals_version: 3 }, error: null };
     return { data: null, error: { message: 'unexpected' } };
   });
@@ -51,7 +56,7 @@ const press = async (name: string | RegExp, role: 'button' | 'checkbox' | 'radio
 const submitCalls = () => mockRpc.mock.calls.filter(([fn]) => fn === 'submit_round_ballot').map(([, args]) => args);
 
 async function show(viewerId = VOTER) {
-  const h = { onBack: jest.fn(), onOpenExperience: jest.fn(), onOpenPlan: jest.fn() };
+  const h = { onBack: jest.fn(), onOpenExperience: jest.fn(), onOpenPlan: jest.fn(), onOpenRound: jest.fn() };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, refetchInterval: false } } });
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <QueryClientProvider client={client}><VoteScreen viewerId={viewerId} roundId="round-1" {...h} /></QueryClientProvider>
@@ -59,6 +64,9 @@ async function show(viewerId = VOTER) {
   await settle();
   return h;
 }
+
+const NO_VOTES = { stage: 'no_votes' as const, voted: 0, result: { outcome: 'no_votes' as const, plan_id: null, winner: null,
+  tie_reason: null, counts: { ballots: 0, eligible: 6 }, rules_version: 2 as const } };
 
 async function pickAndSubmit() {
   await press(/^Cap City Comedy/, 'checkbox');
@@ -69,7 +77,8 @@ async function pickAndSubmit() {
 beforeEach(() => {
   mockRpc.mockReset(); mockKey = 0; mockFailing.clear();
   tally = { stage: 'voting', vote_by: inMinutes(5 * 60 + 12), eligible: 6, voted: 4, totals_version: 2, version: 6, result: null,
-    activities: [{ experience_id: 'exp-comedy', approvals: 4 }, { experience_id: 'exp-market', approvals: 2 }], times: TIMES };
+    activities: [{ experience_id: 'exp-comedy', approvals: 4, voter_ids: ['user-maya', 'user-jo', 'user-ana', 'user-hal'] },
+      { experience_id: 'exp-market', approvals: 2, voter_ids: ['user-sam', 'user-pri'] }], times: TIMES, replaced_by: null };
   mockTables.planning_rounds = { id: 'round-1', title: 'Saturday hangout', organizer_id: ORGANIZER, time_zone: 'America/Chicago',
     duration_min: 240, vote_by: tally.vote_by, plan_id: null };
   mockTables.round_shortlist = [{ experience_id: 'exp-comedy' }, { experience_id: 'exp-market' }];
@@ -183,6 +192,88 @@ describe('3.6 Vote', () => {
     expect(mockRpc).not.toHaveBeenCalledWith('close_round_vote', expect.anything());
     await press('Close vote now');
     expect(mockRpc).toHaveBeenCalledWith('close_round_vote', { round_id: 'round-1' });
+  });
+
+  test('cards show who approved, each activity’s start, and each time’s free count', async () => {
+    await show();
+    expect(screen.getByRole('checkbox', { name: /^Cap City Comedy.*4 votes, Maya, Jo, Ana, Hal$/ })).toBeTruthy();
+    expect(screen.getByLabelText('Sam, Pri')).toBeTruthy();
+    // The show has a set time, so its line is the session; the market is flexible, so its line is the time itself.
+    expect(screen.getByText('Sat, Nov 14 · 3 PM')).toBeTruthy();
+    expect(screen.getByText('Sat, Nov 14 · 2–6 PM')).toBeTruthy();
+    expect(screen.getByText('All 6 free')).toBeTruthy();
+    expect(screen.getByText('4 of 6 free')).toBeTruthy();
+    await press(/^Cap City Comedy/, 'checkbox');
+    await press(/^Fri 6–10 PM/, 'radio');
+    expect(screen.getByText('Fri, Nov 13 · 7 PM')).toBeTruthy();
+  });
+
+  test('the organizer reminds everyone who hasn’t voted and sees the count; voters get no Remind', async () => {
+    serve({ remind_recipients: () => ({ data: { sent_count: 2, skipped_count: 0 }, error: null }) });
+    await show(ORGANIZER);
+    await press('Remind everyone who hasn’t voted');
+    expect(mockRpc).toHaveBeenCalledWith('remind_recipients',
+      { context_id: 'round-1', kind: 'round_vote', client_key: 'mutation-1', all_pending: true });
+    expect(screen.getByText('Reminder sent to 2 people')).toBeTruthy();
+  });
+
+  test('a voter gets no Remind and no Close vote', async () => {
+    await show();
+    expect(screen.queryByRole('button', { name: /Remind/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close vote' })).toBeNull();
+  });
+
+  test('no votes: the organizer starts a new vote behind a confirmation and opens the new round', async () => {
+    tally = { ...tally, ...NO_VOTES };
+    serve({ restart_round: () => ({ data: { round_id: 'round-2', stage: 'shortlisting', version: 1 }, error: null }) });
+    const h = await show(ORGANIZER);
+    await press('Start a new vote');
+    expect(screen.getByText(/same options and time/)).toBeTruthy();
+    expect(mockRpc).not.toHaveBeenCalledWith('restart_round', expect.anything());
+    await press('Start new vote');
+    expect(mockRpc).toHaveBeenCalledWith('restart_round', { round_id: 'round-1', client_key: expect.stringMatching(/^mutation-/) });
+    expect(h.onOpenRound).toHaveBeenCalledWith('round-2');
+  });
+
+  test('no votes: a time too close to start says so instead of restarting', async () => {
+    tally = { ...tally, ...NO_VOTES };
+    serve({ restart_round: () => ({ data: null, error: { message: 'window_passed' } }) });
+    const h = await show(ORGANIZER);
+    await press('Start a new vote');
+    await press('Start new vote');
+    expect(screen.getByText(/no time for another vote/)).toBeTruthy();
+    expect(h.onOpenRound).not.toHaveBeenCalled();
+  });
+
+  test('no votes: Cancel plan asks first, then every member sees Plan cancelled', async () => {
+    tally = { ...tally, ...NO_VOTES };
+    serve({ cancel_round: () => { tally = { ...tally, stage: 'cancelled' }; return { data: { stage: 'cancelled', version: 9 }, error: null }; } });
+    await show(ORGANIZER);
+    await press('Cancel plan');
+    expect(screen.getByText(/ends for everyone in the group/)).toBeTruthy();
+    await press('Keep plan');
+    expect(mockRpc).not.toHaveBeenCalledWith('cancel_round', expect.anything());
+    await press('Cancel plan');
+    // With the sheet open there are two: the sheet's confirm (rendered with the content) and the footer's.
+    const [confirm] = screen.getAllByRole('button', { name: 'Cancel plan' });
+    await act(async () => { fireEvent.press(confirm!); }); await settle();
+    expect(mockRpc).toHaveBeenCalledWith('cancel_round', { round_id: 'round-1' });
+    expect(screen.getByText('Plan cancelled')).toBeTruthy();
+  });
+
+  test('no votes: a member sees no actions', async () => {
+    tally = { ...tally, ...NO_VOTES };
+    await show();
+    expect(screen.getByText('No one voted')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start a new vote' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel plan' })).toBeNull();
+  });
+
+  test('no votes, restarted: everyone gets a link to the new vote', async () => {
+    tally = { ...tally, ...NO_VOTES, replaced_by: 'round-2' };
+    const h = await show();
+    await press('Go to the new vote');
+    expect(h.onOpenRound).toHaveBeenCalledWith('round-2');
   });
 
   test('a first-load error, then Try again loads', async () => {
