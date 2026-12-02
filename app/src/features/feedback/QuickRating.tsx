@@ -15,17 +15,17 @@ export function QuickRating({ planId, planName, userId }: { planId: string; plan
   const saving = useRef(false);
   const [busy, setBusy] = useState<Rating | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<{ label: string; shared: boolean } | null>(null);
   const [details, setDetails] = useState(false);
 
   async function choose(rating: Rating) {
     if (saving.current) return;
-    saving.current = true; setBusy(rating); setFailed(null); setSaved(false);
+    saving.current = true; setBusy(rating); setFailed(null); setSaved(null);
     try {
       const before = mine.data;
       await setFeedback(planId, { rating, tags: before?.tags ?? [], reason: before?.reason ?? '', shared: before?.shared ?? false });
       await Promise.all([queryClient.invalidateQueries({ queryKey: feedbackKey(planId, userId) }), queryClient.invalidateQueries({ queryKey: summaryKey(planId) })]);
-      setSaved(true);
+      setSaved({ label: RATINGS.find(r => r.value === rating)?.label ?? '', shared: before?.shared ?? false });
     } catch (error) { setFailed(feedbackFailed(error)); }
     finally { saving.current = false; setBusy(null); }
   }
@@ -40,8 +40,8 @@ export function QuickRating({ planId, planName, userId }: { planId: string; plan
       {RATINGS.map(r => <Chip key={r.value} label={r.label} selected={feedback?.rating === r.value} disabled={busy !== null} onPress={() => { void choose(r.value); }} />)}
     </View>
     {busy && <Label accessibilityLiveRegion="polite" style={styles.caption}>Saving…</Label>}
-    {saved && feedback && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={type.bodyStrong}>
-      {`Rating saved: ${RATINGS.find(r => r.value === feedback.rating)?.label}. ${feedback.shared ? 'Shared with the group as a count.' : 'Only you can see it.'}`}
+    {saved && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={type.bodyStrong}>
+      {`Rating saved: ${saved.label}. ${saved.shared ? 'Shared with the group as a count.' : 'Only you can see it.'}`}
     </Label>}
     {failed && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{failed}</Label>}
     {mine.isError && <Label accessibilityRole="alert" style={styles.caption}>Couldn’t refresh your rating. Showing what we loaded last.</Label>}
