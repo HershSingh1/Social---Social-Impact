@@ -111,6 +111,26 @@ Notes:
 - Android is not a target right now (decision D9). Don't build or test for it.
 - Physical iPhone: see [`docs/development-builds.md`](docs/development-builds.md). It needs the paid Apple team.
 
+### Run the admin dashboard (optional)
+
+Figo Admin is a web app in `admin/` for the catalog, collections, moderation, people, groups and demo data. You only need it if your issue touches it, or to set up demo content.
+
+```bash
+cd admin
+npm ci
+cp .env.example .env
+npm run dev
+```
+
+In `admin/.env`, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the same URL and anon key you put in `app/.env`. Vite puts these values in the browser bundle, so never use a `service_role` key here.
+
+Before the first sign-in, someone with access to the Supabase project has to do two things once:
+
+- Add `http://localhost:5173` under Authentication → URL Configuration → Redirect URLs. The dev server always uses that port.
+- Add your Figo account to `private.reviewers`. The admin RPCs reject everyone else.
+
+Then open http://localhost:5173 and sign in with Google. [`admin/README.md`](admin/README.md) has the typecheck, test and build commands.
+
 ## 4. Connect your agent
 
 Your agent needs three things connected, on top of the repo itself:
