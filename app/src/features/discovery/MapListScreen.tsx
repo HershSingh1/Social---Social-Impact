@@ -13,6 +13,8 @@ import { collectionLine, seasonalIds, useCollections, type Collection } from '..
 import { useBudgetHidden } from '../budget/budget';
 import { useMyGroups } from '../groups/useMyGroups';
 import { DiscoveryResults } from './DiscoveryResults';
+import { GroupLocationSheet } from './GroupLocationSheet';
+import { GroupPinMarkers, GroupPinsStatus } from './GroupPins';
 import { LocalSpotTags } from './localSpots';
 import { FilterSheet } from './FilterBar';
 import { useFilters } from './FiltersContext';
@@ -52,7 +54,8 @@ function PreviewCard({ item, origin, onOpen }: { item: Experience; origin: Origi
   </Pressable>;
 }
 
-type Place = { origin: Origin; locationNote?: string; onLocate: () => void; onChooseCity: () => void };
+/** `groupId` is set when the map shows a group: its opt-in pins and midpoint are drawn and described (D3). */
+type Place = { origin: Origin; locationNote?: string; groupId?: string; groupName: string; onLocate: () => void; onChooseCity: () => void };
 
 function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, place, onAreaAction, onSelect, onOpen, onShowList }: {
   items: Experience[]; offMap: number; selected?: Experience; area?: Region; pendingArea?: Region; top: number; bottom: number;
@@ -76,11 +79,13 @@ function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, plac
       onRegionChangeComplete={region => onAreaAction({ type: 'region-complete', region })} accessibilityLabel="Map of activities">
       {items.map(i => <PlaceMarker key={i.id} item={i}
         selected={i.id === selected?.id} onPress={() => onSelect(i.id)} />)}
+      <GroupPinMarkers groupId={place.groupId} />
     </MapView>
     <View style={[styles.overlay, { top, bottom }]} pointerEvents="box-none">
       {pendingArea && <View style={styles.searchArea}><Button label="Search this area" size="small" onPress={() => onAreaAction({ type: 'apply' })} /></View>}
       <View style={styles.flex} pointerEvents="none" />
       {place.locationNote && <Label accessibilityRole="alert" style={styles.note}>{place.locationNote}</Label>}
+      <GroupPinsStatus groupId={place.groupId} groupName={place.groupName} />
       {offMap > 0 && <View style={styles.offMap}>
         <Label style={styles.offMapText}>{offMap === 1 ? '1 result has no map location.' : `${offMap} results have no map location.`}</Label>
         <Button label="See all in list" variant="text" size="small" onPress={onShowList} />
@@ -167,6 +172,7 @@ export function MapListScreen({ onOpen, userId }: Props) {
   const [chipsHeight, setChipsHeight] = useState(0);
   const [origin, setOrigin] = useState<Origin>({ kind: 'city', city: DEFAULT_CITY });
   const [cityOpen, setCityOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [locationNote, setLocationNote] = useState<string>();
   const { top } = useSafeAreaInsets();
   const { filters, clear: clearFilters } = useFilters();
@@ -247,7 +253,7 @@ export function MapListScreen({ onOpen, userId }: Props) {
           onExplore={() => setContext(EXPLORE)} search={search} mode={mode} area={areaSearch.applied}
           pendingArea={areaSearch.candidate} selectedId={selectedId} onSelect={setSelectedId} onOpen={onOpen}
           top={headerHeight} bottom={chipsHeight} onAreaAction={dispatchArea} onClearAll={clearAll} onShowList={() => setMode('list')}
-          place={{ origin, locationNote, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true) }} />}</DiscoveryResults>}
+          place={{ origin, locationNote, groupId: activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true) }} />}</DiscoveryResults>}
     </View>
     <View style={[styles.header, mode === 'list' && styles.headerSolid, { paddingTop: top }]} pointerEvents="box-none"
       onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
@@ -255,6 +261,7 @@ export function MapListScreen({ onOpen, userId }: Props) {
         <RoundButton icon={mode === 'map' ? 'list' : 'map'} label={mode === 'map' ? 'Show list' : 'Show map'}
           onPress={() => setMode(mode === 'map' ? 'list' : 'map')} />
         <View style={styles.buttons}>
+          {userId && <RoundButton icon="users" label="Share my location with a group" onPress={() => setShareOpen(true)} />}
           <RoundButton icon="search" label="Search activities" selected={searchOpen} onPress={() => setSearchOpen(open => !open)} />
           <RoundButton icon="sliders" label={active ? `Filters, ${active} applied` : 'Filters'} onPress={() => setFiltersOpen(true)} />
         </View>
@@ -266,6 +273,7 @@ export function MapListScreen({ onOpen, userId }: Props) {
       {mode === 'list' && chips}
     </View>
     {mode === 'map' && <View style={styles.bottom} onLayout={event => setChipsHeight(event.nativeEvent.layout.height)}>{chips}</View>}
+    {userId && <GroupLocationSheet visible={shareOpen} onClose={() => setShareOpen(false)} userId={userId} />}
     <FilterSheet visible={filtersOpen} onClose={() => setFiltersOpen(false)} />
     <CitySheet visible={cityOpen} onClose={() => setCityOpen(false)} onDone={chooseCity} locationNote={locationNote}
       current={origin.kind === 'here' ? { kind: 'here' } : { kind: 'city', city: origin.city }} />
