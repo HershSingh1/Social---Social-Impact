@@ -10,7 +10,7 @@ import { matchesSearch } from '../discovery/search';
 import { useExperiences, type Experience } from '../discovery/useExperiences';
 import { color, space, type } from '../../ui/theme';
 import {
-  addIdea, checkIdeaForm, emptyIdeaForm, ideaErrorMessage, TITLE_MAX, type BucketIdea, type IdeaForm, type IdeaScope,
+  addIdea, checkIdeaForm, editIdea, emptyIdeaForm, ideaErrorMessage, ideaFormFor, TITLE_MAX, type BucketIdea, type IdeaForm, type IdeaScope,
 } from './ideas';
 
 const DETAILS: { kind: IdeaForm['detail']; label: string }[] = [
@@ -18,10 +18,10 @@ const DETAILS: { kind: IdeaForm['detail']; label: string }[] = [
   { kind: 'progress', label: 'Progress' }, { kind: 'end_date', label: 'End date' },
 ];
 
-type Props = { visible: boolean; onClose: () => void; scope: IdeaScope; listName: string; onAdded: (idea: BucketIdea) => void | Promise<void> };
+type Props = { visible: boolean; onClose: () => void; scope: IdeaScope; listName: string; existing?: BucketIdea; onAdded: (idea: BucketIdea) => void | Promise<void> };
 
-export function AddIdeaSheet({ visible, onClose, scope, listName, onAdded }: Props) {
-  const [form, setForm] = useState<IdeaForm>(emptyIdeaForm);
+export function AddIdeaSheet({ visible, onClose, scope, listName, existing, onAdded }: Props) {
+  const [form, setForm] = useState<IdeaForm>(() => ideaFormFor(existing));
   const [chooseCatalog, setChooseCatalog] = useState(false);
   const [experienceId, setExperienceId] = useState<string>();
   const [datePicker, setDatePicker] = useState(false);
@@ -36,7 +36,9 @@ export function AddIdeaSheet({ visible, onClose, scope, listName, onAdded }: Pro
     const fingerprint = JSON.stringify([scope, checked.title, checked.detail, experienceId]);
     if (sent.current?.fingerprint !== fingerprint) sent.current = { fingerprint, key: randomUUID() };
     try {
-      const idea = await addIdea({ clientKey: sent.current.key, scope, title: checked.title, detail: checked.detail, experienceId });
+      const { key } = sent.current;
+      const idea = existing ? await editIdea(existing, key, checked.title, checked.detail)
+        : await addIdea({ clientKey: key, scope, title: checked.title, detail: checked.detail, experienceId });
       sent.current = null;
       setForm(emptyIdeaForm()); setExperienceId(undefined); setDatePicker(false); setErrors({});
       await onAdded(idea);
@@ -46,11 +48,11 @@ export function AddIdeaSheet({ visible, onClose, scope, listName, onAdded }: Pro
     }
   }
 
-  return <Sheet title="Add to bucket list" visible={visible} onClose={onClose}>
-    <Label style={styles.caption}>{`Adding to ${listName}`}</Label>
+  return <Sheet title={existing ? 'Edit idea' : 'Add to bucket list'} visible={visible} onClose={onClose}>
+    <Label style={styles.caption}>{listName}</Label>
     <TextField label="What do you want to do?" value={form.title} maxLength={TITLE_MAX + 20} onChangeText={title => edit({ title })}
       placeholder="Kayak Lady Bird Lake" error={errors.title} />
-    <Button label={chooseCatalog ? 'Hide catalog' : 'Find in Discover'} variant="text" size="small" onPress={() => setChooseCatalog(open => !open)} />
+    {!existing && <Button label={chooseCatalog ? 'Hide catalog' : 'Find in Discover'} variant="text" size="small" onPress={() => setChooseCatalog(open => !open)} />}
     {chooseCatalog && <CatalogIdeas onChoose={item => {
       setExperienceId(item.id); edit({ title: item.name.slice(0, TITLE_MAX) }); setChooseCatalog(false);
     }} />}
@@ -72,7 +74,7 @@ export function AddIdeaSheet({ visible, onClose, scope, listName, onAdded }: Pro
       {datePicker && <DayPicker day={form.endsOn || chicagoToday()} label="End date" onChange={endsOn => edit({ endsOn })} />}
     </>}
     {errors.form && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={type.bodyStrong}>{errors.form}</Label>}
-    <Button label="Add idea" accessibilityLabel={`Add idea to ${listName}`} onPress={submit} />
+    <Button label={existing ? 'Save changes' : 'Add idea'} accessibilityLabel={existing ? 'Save changes' : `Add idea to ${listName}`} onPress={submit} />
   </Sheet>;
 }
 

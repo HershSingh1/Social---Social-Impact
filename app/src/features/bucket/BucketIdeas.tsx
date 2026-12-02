@@ -17,6 +17,7 @@ type Props = { userId: string; scope: IdeaScope; listName: string };
 export function BucketIdeas({ userId, scope, listName }: Props) {
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<BucketIdea>();
   const key = ideasKey(userId, scope);
   const query = useInfiniteQuery({
     queryKey: key, initialPageParam: null as IdeaCursor | null,
@@ -45,24 +46,30 @@ export function BucketIdeas({ userId, scope, listName }: Props) {
               ? 'Add things you want to try. Only you see them.' : 'Add things the group wants to do. Everyone in the group sees them.'}
             action={{ label: 'Add the first idea', onPress: () => setAdding(true) }} />
             : <>
-              <Section title="To do" ideas={todo} groupId={groupId} onChanged={refresh} />
+              <Section title="To do" ideas={todo} groupId={groupId} onChanged={refresh} onEdit={setEditing} />
               <Section title="Done" ideas={done} groupId={groupId} onChanged={refresh} />
               {query.hasNextPage && <Button label="Show more ideas" variant="text" size="compact" onPress={async () => { await query.fetchNextPage(); }} />}
             </>}
         </>}
+    {editing && <AddIdeaSheet key={editing.id} visible onClose={() => setEditing(undefined)} scope={scope}
+      listName={listName} existing={editing} onAdded={refresh} />}
     <AddIdeaSheet visible={adding} onClose={() => setAdding(false)} scope={scope} listName={listName} onAdded={refresh} />
   </View>;
 }
 
-function Section({ title, ideas, groupId, onChanged }: { title: string; ideas: BucketIdea[]; groupId: string | null; onChanged: () => Promise<void> }) {
+function Section({ title, ideas, groupId, onChanged, onEdit }: {
+  title: string; ideas: BucketIdea[]; groupId: string | null; onChanged: () => Promise<void>; onEdit?: (idea: BucketIdea) => void;
+}) {
   if (ideas.length === 0) return null;
   return <View style={styles.section}>
     <Label accessibilityRole="header" style={type.headline}>{`${title} · ${ideas.length}`}</Label>
-    <Card>{ideas.map(idea => <IdeaRow key={idea.id} idea={idea} groupId={groupId} onChanged={onChanged} />)}</Card>
+    <Card>{ideas.map(idea => <IdeaRow key={idea.id} idea={idea} groupId={groupId} onChanged={onChanged} onEdit={onEdit} />)}</Card>
   </View>;
 }
 
-function IdeaRow({ idea, groupId, onChanged }: { idea: BucketIdea; groupId: string | null; onChanged: () => Promise<void> }) {
+function IdeaRow({ idea, groupId, onChanged, onEdit }: {
+  idea: BucketIdea; groupId: string | null; onChanged: () => Promise<void>; onEdit?: (idea: BucketIdea) => void;
+}) {
   // The same key is resent while the idea is unchanged, so a retried tap never makes a second change.
   const doneKey = useRef<{ version: number; key: string } | null>(null);
   const detail = detailLine(idea);
@@ -77,6 +84,7 @@ function IdeaRow({ idea, groupId, onChanged }: { idea: BucketIdea; groupId: stri
     {!finished && <View style={styles.actions}>
       <Button label="Plan this" size="small" variant="secondary" accessibilityLabel={`Plan ${idea.title}`}
         onPress={() => router.push(planHref(idea, groupId) as Href)} />
+      {onEdit && <Button label="Edit" size="small" variant="text" accessibilityLabel={`Edit ${idea.title}`} onPress={() => onEdit(idea)} />}
       <Button label="Mark done" size="small" variant="secondary" accessibilityLabel={`Mark ${idea.title} done`}
         errorMessage={ideaErrorMessage}
         onPress={async () => {
