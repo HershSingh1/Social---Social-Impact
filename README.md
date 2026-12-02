@@ -17,7 +17,7 @@ Linear issue (agent-ready)  ->  your agent builds it on its own branch  ->  PR i
 - The working branch is **`v2-figma`**, not `main`. Every branch starts from `v2-figma` and every PR goes into it.
 - One issue = one agent = one branch = one PR. Two agents on the same issue or the same files will conflict.
 - **Agents never merge their own PRs.** A person reviews and merges every one.
-- The spec and the team's decisions are the source of truth for what to build. Figma is the source of truth for how it looks. Order of precedence: `docs/spec-decisions.md`, then `docs/spec.md`, then Figma, then `docs/wireframe.html`.
+- For current Figo issues, start with Linear acceptance criteria and the issue’s frames on Drafts · Claude. See [the agent guide](AGENTS.md#what-to-build) for earlier P0–P2 work.
 
 ## 1. What you need before you start
 
@@ -27,7 +27,7 @@ Ask your team lead for these. Nothing below can be found in the repo, and none o
 | --- | --- | --- |
 | Write access to this GitHub repo (or a fork) | Push branches and open PRs | Team lead |
 | A Linear invite to the Sidequest workspace (teams Tech and Product & Design) | Read issues, post verification comments, see which issues are yours | Team lead |
-| Access to the Figma file [Event Planning App](https://www.figma.com/design/CUXYzgoB8YBvoorBUj1Oly/Event-Planning-App?node-id=28-2943) with enough rights for your agent's Figma connection to read frames and variables | Build screens from the real design | Team lead / file owner |
+| Access to the Figma file [Drafts · Claude](https://www.figma.com/design/2kbelG2zUMSgjLrSy0YLUF?node-id=4169-2) with enough rights for your agent's Figma connection to read frames and variables | Build screens from the real design | Team lead / file owner |
 | The Supabase dev project **URL** and **anon (publishable) key**, shared privately | Fill in `app/.env` so the app can talk to the backend | Team lead |
 | Your issue assignment | Only the team assigns owners. Don't pick your own | Team lead |
 | Your own agent subscription and API access | We don't share agent accounts | You |
@@ -36,9 +36,8 @@ Only if you need them:
 
 | You need | When | Who gives it |
 | --- | --- | --- |
-| Your email added to the Supabase org (or the email provider's authorized-recipient list) | To receive the 6-digit sign-in code. The dev project's built-in email only delivers to approved addresses | Team lead |
 | The Expo project ID (`EAS_PROJECT_ID`) and an invite to the Expo org | Only for cloud builds with EAS | Team lead |
-| Membership in the paid Apple Developer team and your phone registered | Only for running on a physical iPhone and for Sign in with Apple. The Simulator works without it | Team lead |
+| Membership in the paid Apple Developer team and your phone registered | For running on a registered physical iPhone. The Simulator works without it | Team lead |
 
 ## 2. Set up your Mac
 
@@ -80,7 +79,7 @@ It prints "Client environment is configured" when the values look right. It does
 
 ## 3. Run the app on the iPhone Simulator
 
-Expo Go will **not** work. The app uses native modules (Sign in with Apple, maps, location, clipboard), so it needs a development build. Building it locally is free.
+Expo Go will **not** work. The app uses native modules (maps, location, clipboard), so it needs a development build. Building it locally is free.
 
 **First time (about 5 to 10 minutes):**
 
@@ -108,8 +107,7 @@ Press `i` to open the Simulator, or open the Sidequest app that is already insta
 
 Notes:
 
-- Signing in uses an email code (or Apple or Google). The first time, you need to be on the allowed-recipients list (see section 1).
-- Sign in with Apple may need the Simulator signed in to an Apple ID. Use the email code if it doesn't work.
+- Use Google to sign in to the Figo development build.
 - Android is not a target right now (decision D9). Don't build or test for it.
 - Physical iPhone: see [`docs/development-builds.md`](docs/development-builds.md). It needs the paid Apple team.
 
@@ -136,11 +134,9 @@ Then run `/mcp` inside Claude Code and sign in to each. Codex and other agents h
 
 ## 5. Your first issue
 
-1. **Get an issue from your lead.** It must be labeled `agent-ready` and assigned to you.
-2. **Check it is safe to start.** In Linear, look at the issue's relations:
-   - Every issue in **Blocked by** should be done. If something is still open, don't start.
-   - If it links to a `PRO-` decision that is not decided, **stop** and write that on the issue. Decisions are recorded in [`docs/spec-decisions.md`](docs/spec-decisions.md) and the Decision Register linked from [`docs/linear.md`](docs/linear.md).
-   - Phases go in order. Phase 2 code doesn't start until Phase 1 has passed on real phones.
+1. **Start with the issue from your lead or queue coordinator.** Follow the claim steps in [Working a Linear issue](AGENTS.md#working-a-linear-issue).
+2. **Check readiness.** Read the issue’s dependencies in both its description and relations, plus any recorded build defaults. Verify prerequisite changes have landed.
+
 3. **Start from a fresh `v2-figma`, on the branch Linear gives the issue.** Copy the branch name from the issue ("Copy git branch name"). It looks like `yourname/tec-12-p0-06-experience-detail`.
 
    ```bash
@@ -150,7 +146,7 @@ Then run `/mcp` inside Claude Code and sign in to each. Codex and other agents h
 
 4. **Give your agent the issue.** Open your agent in the repo and say:
 
-   > Work Linear issue TEC-NN. Follow CLAUDE.md and AGENTS.md exactly. Read the issue and its comments, the matching section of docs/spec.md, docs/spec-decisions.md, and the Figma frame the issue names. Use the branch Linear gives the issue. When done, open a PR into v2-figma with "Fixes TEC-NN" and comment on the issue with what you verified and what you couldn't.
+   > Work Linear issue TEC-NN. Follow CLAUDE.md and AGENTS.md exactly. Read the issue, comments, dependencies, acceptance criteria and named Figma frames. Use the branch Linear gives the issue. Open a PR into v2-figma and record what you verified and what remains on the issue.
 
 5. **Review what it did.** You are responsible for the PR, not the agent. Read the diff. Run the app. Check the states and the rules in section 7.
 
@@ -196,7 +192,7 @@ The full list is in [`AGENTS.md`](AGENTS.md). These come up most:
 1. **Clients never write tables.** Every write is an RPC, RLS is on every table, and permissions are checked on the server. Hiding a button is never the only protection.
 2. **Tables and function signatures in the spec are a team contract.** Changing one needs a `spec-decision` issue first.
 3. **Every create-type write carries a client-generated `client_key`**, so the server can tell a retry from a new request.
-4. **Times are stored in UTC plus `time_zone`** (America/Chicago), shown in that zone.
+4. **Times are stored in UTC plus the outing’s `time_zone`**. Figo displays them in the viewer’s local time.
 5. **Every data screen has four states:** Loading, Empty, Error ("Try again" keeps what was on screen) and Ready. Form errors go under the field and never clear input. Slow buttons show progress and can't be double-tapped.
 6. **Device permissions** (location, contacts, notifications) are asked at the moment of use, and every flow works when denied.
 7. **Accessibility:** 44 x 44 pt targets, labels on every control, works at 200% text, status in words and never color alone.
@@ -216,7 +212,7 @@ gh pr create --base v2-figma --title "TEC-NN <short title>" --body "Fixes TEC-NN
 Careful: push your own branch by name. Never push to `v2-figma` directly.
 
 - **One issue per PR**, under about 400 lines of non-generated code. Split it if it's bigger.
-- The PR body starts with `Fixes TEC-NN` and says what changed and how you checked it.
+- Use `Fixes TEC-NN` for completed scope or `Refs TEC-NN` for partial work and pending device evidence. Describe what changed and how you checked it.
 - Don't merge it. Ask a person to review.
 - **Comment on the Linear issue** with what you verified and what you couldn't. Be honest: "not run on a phone" is a fine thing to write.
 - If your work changes what the issue does, update the issue's **In plain words** summary, in plain language.
@@ -252,7 +248,6 @@ Data rules in short: react-query for reads (`supabase.from().select()`, RLS deci
 | `Port 8081 is being used by another process` | Another Metro is running (maybe another agent's). Stop it, or use the port Expo suggests |
 | Blank or old screen after pulling | `npm ci`, then `npx expo start --dev-client --clear` |
 | `npm run check:env` fails | `app/.env` still has the placeholder values. Ask your lead for the real ones |
-| The sign-in code never arrives | Your email isn't on the allowed list yet (section 1). The dev project sends very few emails per hour, so wait between tries |
 | Your agent says it can't read Linear or Figma | Reconnect the MCP server and sign in again (`/mcp` in Claude Code) |
 
 Don't use `npm install <pkg>` for native packages. Use `npx expo install <pkg>` so versions match the Expo SDK, and tell your lead, because everyone will need to rebuild.
