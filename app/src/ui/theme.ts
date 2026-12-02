@@ -64,7 +64,8 @@ export const inset = {
   tag: 8, // horizontal (4:175)
   field: 14, // horizontal, Input field (4:201)
   fieldGap: 6, // between an Input's label and its field (4:199)
-  cardX: 16, cardY: 12, // Card (28:5705)
+  cardX: 16, cardY: 12, // Card (28:5705); the original 16 x 12 padding, kept for existing call sites
+  card: 16, cardDense: 12, // Card padding on all sides, default and dense (vote options, results). Text formats 4212:5070
   sheetX: 20, sheetTop: 10, sheetGap: 14, // Bottom sheet (28:4876); its bottom padding is the 34 pt home-indicator inset
   screen: 20, // side padding of screen content: 157 elements sit at x = 20 in the 390 pt frames (only the sides are measured)
   avatarOverlap: 0.3, // share of an avatar's width that the next one covers: 24 pt steps 17 pt (7 pt), 32 pt steps 22 pt (10 pt)
@@ -74,6 +75,7 @@ export const inset = {
 export const size = {
   buttonLarge: 52, // (4:157)
   buttonSmall: 36, // (4:159)
+  buttonCompact: 28, // in-row action such as Vote or Try again (Error Home 4175:1742); hit area stays 44
   chip: 34, // (4:170)
   tag: 24, // (4:175)
   field: 48, // (4:201)
@@ -90,6 +92,7 @@ export const size = {
   mapIcon: 18, // glyph inside a map button
   iconTile: 36, // rounded tile behind a row icon (2.1 Home 28:3386)
   homePhoto: 120, // height of the Up next photo (2.1 Home 28:3386)
+  skeletonThumb: 88, // image block in a loading card (Loading Discover 4175:1254)
 } as const;
 
 // Shadows as measured in Figma, as React Native `boxShadow` layers (supported on RN 0.88).
@@ -124,13 +127,17 @@ export const type = {
   subhead: { fontFamily: inter.medium, fontSize: 13, lineHeight: 18, letterSpacing: 0 }, // Hi-Fi/Subhead
   caption: { fontFamily: inter.regular, fontSize: 12, lineHeight: 16, letterSpacing: 0 }, // Hi-Fi/Caption
   captionStrong: { fontFamily: inter.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0 }, // Hi-Fi/Caption Strong
-  overline: { fontFamily: inter.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 0.8 }, // Hi-Fi/Overline
+  // Text is stored in normal case; the style uppercases it (Text formats 4212:5070).
+  overline: { fontFamily: inter.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 0.8, textTransform: 'uppercase' }, // Hi-Fi/Overline
   tab: { fontFamily: inter.semibold, fontSize: 10, lineHeight: 12, letterSpacing: 0.1 }, // Hi-Fi/Tab
 
   // Names the existing components already use
   title: title1,
   heading: title2,
 } as const;
+
+/** Disabled controls are the same component at 40% opacity (Text formats 4212:5070). Pressed feedback is 50%. */
+export const opacity = { disabled: 0.4, pressed: 0.5 } as const;
 
 /** Minimum tap target (spec: 44 x 44 pt). */
 export const minTap = 44;

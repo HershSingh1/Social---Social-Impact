@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
-  ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps,
+  ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { color, inset, minTap, radius, shadow, size, space, type } from './theme';
+import Feather from '@expo/vector-icons/Feather';
+import { color, inset, minTap, opacity, radius, shadow, size, space, type } from './theme';
 
 export function Label({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.bodyText, style]} />;
@@ -16,7 +17,10 @@ type ButtonProps = {
   label: string;
   accessibilityLabel?: string;
   variant?: 'primary' | 'secondary' | 'text';
-  size?: 'large' | 'small';
+  /** `compact` is the 28 pt in-row action (Vote, Add, Try again) with a 44 pt tap area. */
+  size?: 'large' | 'small' | 'compact';
+  /** The revised 12 pt corner from the text guide (4212:5070). Small buttons keep 10 pt until their screens move. */
+  revised?: boolean;
   loading?: boolean;
   disabled?: boolean;
   /** What to show under the button when `onPress` throws. A function gets the error, so a feature can
@@ -25,16 +29,18 @@ type ButtonProps = {
   onPress: () => void | Promise<void>;
 };
 
-// The visible button is 52 pt (large) or 36 pt (small), as in Figma. The pressable around it is never
-// smaller than 44 x 44 pt, so the tap target and the layout box both meet the accessibility rule.
+// The visible button is 52 pt (large), 36 pt (small) or 28 pt (compact), as in Figma. The pressable around it is
+// never smaller than 44 x 44 pt, so the tap target and the layout box both meet the accessibility rule. A button
+// inside a tappable card is its own accessible element and takes its own touches, so it never opens the card.
 export function Button({ label, accessibilityLabel = label, variant = 'primary', size: buttonSize = 'large',
-  loading = false, disabled = false, errorMessage = DEFAULT_ERROR, onPress }: ButtonProps) {
+  revised = false, loading = false, disabled = false, errorMessage = DEFAULT_ERROR, onPress }: ButtonProps) {
   const locked = useRef(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const busy = loading || pending;
   const foreground = variant === 'primary' ? color.onPrimary : color.text;
-  const small = buttonSize === 'small';
+  const small = buttonSize !== 'large';
+  const sizeStyle = buttonSize === 'compact' ? styles.buttonCompact : small ? styles.buttonSmall : styles.buttonLarge;
   async function press() {
     if (locked.current || disabled || busy) return;
     locked.current = true;
@@ -48,8 +54,8 @@ export function Button({ label, accessibilityLabel = label, variant = 'primary',
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy}
       onPress={() => { void press(); }} style={styles.hitArea}>
-      {({ pressed }) => <View style={[styles.control, small ? styles.buttonSmall : styles.buttonLarge, styles[variant],
-        variant === 'primary' && !disabled && styles.buttonShadow, (disabled || pressed) && styles.dimmed]}>
+      {({ pressed }) => <View style={[styles.control, sizeStyle, revised && styles.revised, styles[variant],
+        variant === 'primary' && !disabled && styles.buttonShadow, pressed && styles.pressed, disabled && styles.disabled]}>
         {busy && <ActivityIndicator color={foreground} accessible={false} />}
         <Label style={[small ? type.subhead : type.headline, styles.buttonText, { color: foreground }]}>
           {busy ? `${label}…` : label}
@@ -62,13 +68,15 @@ export function Button({ label, accessibilityLabel = label, variant = 'primary',
 
 type FieldProps = Omit<TextInputProps, 'value' | 'onChangeText'> & {
   label: string; value: string; onChangeText: (value: string) => void; error?: string;
+  /** The revised 12 pt corner from the text guide (4212:5070). */
+  revised?: boolean;
 };
-export function TextField({ label, error, style, accessibilityLabel = label, ...props }: FieldProps) {
+export function TextField({ label, error, style, revised = false, accessibilityLabel = label, ...props }: FieldProps) {
   return <View style={styles.fieldWrap}>
     <Label style={styles.fieldLabel}>{label}</Label>
     <TextInput {...props} accessibilityLabel={accessibilityLabel}
       accessibilityHint={error ? `Error: ${error}` : props.accessibilityHint}
-      placeholderTextColor={color.textMuted} style={[styles.input, style]} />
+      placeholderTextColor={color.textMuted} style={[styles.input, revised && styles.revised, style]} />
     {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
   </View>;
 }
@@ -80,14 +88,20 @@ export function Chip({ label, selected = false, disabled = false, onPress }: {
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label}
     accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress}
     style={[styles.hitArea, styles.hug]}>
-    <View style={[styles.chip, selected ? styles.chipSelected : styles.chipDefault, disabled && styles.dimmed]}>
+    <View style={[styles.chip, selected ? styles.chipSelected : styles.chipDefault, disabled && styles.disabled]}>
       <Label style={[type.subhead, { color: selected ? color.onPrimary : color.text }]}>{selected ? `✓ ${label}` : label}</Label>
     </View>
   </Pressable>;
 }
 
-export function Card({ children }: { children: ReactNode }) {
-  return <View style={styles.card}>{children}</View>;
+// Padding: `default` is 16 on all sides and `dense` 12 (vote options, results), per the text guide (4212:5070).
+// Leaving `variant` out keeps the original 16 x 12 padding so existing screens don't move until they migrate.
+export function Card({ children, variant, style }: {
+  children: ReactNode; variant?: 'default' | 'dense'; style?: StyleProp<ViewStyle>;
+}) {
+  return <View style={[styles.card, variant && { padding: variant === 'dense' ? inset.cardDense : inset.card }, style]}>
+    {children}
+  </View>;
 }
 
 type AvatarSize = keyof typeof size.avatar;
@@ -163,20 +177,94 @@ export function Sheet({ title, visible, onClose, children }: {
   </Modal>;
 }
 
-export function Loading({ label = 'Loading…' }: { label?: string }) {
+// Shared states (Figma: Loading Discover 4175:1254, Empty Activity 4175:1518, Error Home kept content 4175:1742,
+// Error Group hub nothing loaded 4175:2022). Each looks different so people can tell a first load, an empty
+// result, a first-load failure and a failed refresh apart.
+type FeatherName = keyof typeof Feather.glyphMap;
+
+function StateIcon({ name, tile }: { name: FeatherName; tile: 'state' | 'notice' }) {
+  return <View style={tile === 'state' ? styles.stateTile : styles.noticeTile}
+    accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Feather name={name} size={tile === 'state' ? size.tabIcon : size.mapIcon} color={color.text} />
+  </View>;
+}
+
+function SkeletonRows({ rows }: { rows: number }) {
+  return <View style={styles.skeletonList}>
+    {Array.from({ length: rows }, (_, row) => <View key={row} style={styles.skeletonCard}>
+      <View style={styles.skeletonThumb} />
+      <View style={styles.skeletonLines}>
+        {['35%', '75%', '55%', '45%'].map(width => <View key={width} style={[styles.skeletonLine, { width: width as `${number}%` }]} />)}
+      </View>
+    </View>)}
+  </View>;
+}
+
+// `skeleton` stands in for a list of cards while it loads (Loading Discover). The default spinner is unchanged.
+export function Loading({ label = 'Loading…', variant = 'spinner', rows = 3 }: {
+  label?: string; variant?: 'spinner' | 'skeleton'; rows?: number;
+}) {
+  if (variant === 'skeleton') return <View accessible accessibilityLabel={label} accessibilityState={{ busy: true }}>
+    <SkeletonRows rows={rows} />
+  </View>;
   return <View style={styles.state} accessibilityState={{ busy: true }} accessible accessibilityLabel={label}>
     <ActivityIndicator color={color.primary} /><Label>{label}</Label>
   </View>;
 }
-export function Empty({ title, description }: { title: string; description: string }) {
-  return <View style={styles.state}><Label style={type.title2}>{title}</Label><Label>{description}</Label></View>;
-}
-// Render alongside retained content. Retrying never owns or clears feature state.
-export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void | Promise<void> }) {
-  return <View style={styles.state}>
-    <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{message}</Label>
-    <Button label="Try again" variant="secondary" onPress={onRetry} />
+
+type StateAction = { label: string; onPress: () => void | Promise<void> };
+
+// With an `icon` or `action`, the empty state is centered under an icon tile (Empty Activity). Without them it
+// keeps the original left-aligned layout.
+export function Empty({ title, description, icon, action }: {
+  title: string; description: string; icon?: FeatherName; action?: StateAction;
+}) {
+  if (!icon && !action) return <View style={styles.state}><Label style={type.title2}>{title}</Label><Label>{description}</Label></View>;
+  return <View style={styles.centered}>
+    {icon && <StateIcon name={icon} tile="state" />}
+    <Label accessibilityRole="header" style={styles.stateTitle}>{title}</Label>
+    <Label style={[type.callout, styles.centeredText, { color: color.textSecondary }]}>{description}</Label>
+    {action && <Button label={action.label} variant="secondary" size="small" revised onPress={action.onPress} />}
   </View>;
+}
+
+// Nothing loaded yet and the load failed. Passing `title` gives the centered full-retry state (Error Group hub,
+// "Couldn’t load plans"); without it this is the original message and Try again. Retrying never owns or clears
+// feature state.
+export function ErrorState({ message, onRetry, title, icon = 'help-circle', retryLabel = 'Try again' }: {
+  message: string; onRetry: () => void | Promise<void>; title?: string; icon?: FeatherName; retryLabel?: string;
+}) {
+  if (!title) return <View style={styles.state}>
+    <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{message}</Label>
+    <Button label={retryLabel} variant="secondary" onPress={onRetry} />
+  </View>;
+  return <View style={styles.centered}>
+    <StateIcon name={icon} tile="state" />
+    <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.stateTitle}>{title}</Label>
+    <Label style={[type.callout, styles.centeredText, { color: color.textSecondary }]}>{message}</Label>
+    <Button label={retryLabel} variant="secondary" size="small" revised onPress={onRetry} />
+  </View>;
+}
+
+// A refresh failed but earlier content is still on screen (Error Home kept content). Render it above that content
+// and keep the content; Try again refetches the same query.
+export function RefreshNotice({ onRetry, title = 'Couldn’t refresh', message = 'Showing what was here before.' }: {
+  onRetry: () => void | Promise<void>; title?: string; message?: string;
+}) {
+  return <View style={styles.notice}>
+    <StateIcon name="help-circle" tile="notice" />
+    <View style={styles.noticeText} accessible accessibilityRole="alert" accessibilityLiveRegion="polite"
+      accessibilityLabel={`${title}. ${message}`}>
+      <Label style={type.subhead}>{title}</Label>
+      <Label style={styles.secondaryText}>{message}</Label>
+    </View>
+    <Button label="Try again" accessibilityLabel={`Try again: ${title.toLowerCase()}`} variant="secondary" size="compact" onPress={onRetry} />
+  </View>;
+}
+
+// The card date line and section labels. The overline style uppercases the text, so pass normal case.
+export function Overline({ style, ...props }: TextProps) {
+  return <Label {...props} style={[type.overline, { color: color.textSecondary }, style]} />;
 }
 
 const styles = StyleSheet.create({
@@ -191,12 +279,16 @@ const styles = StyleSheet.create({
   control: { alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: space.sm },
   buttonLarge: { minHeight: size.buttonLarge, minWidth: minTap, paddingHorizontal: inset.buttonLarge, paddingVertical: space.sm, borderRadius: radius.md },
   buttonSmall: { minHeight: size.buttonSmall, minWidth: minTap, paddingHorizontal: inset.buttonSmall, paddingVertical: space.sm, borderRadius: radius.sm },
+  // 28 pt at normal text size; the 4 pt vertical padding lets it grow at 200% text instead of clipping.
+  buttonCompact: { minHeight: size.buttonCompact, paddingHorizontal: inset.buttonSmall, paddingVertical: space.xs, borderRadius: radius.md },
+  revised: { borderRadius: radius.md },
   primary: { backgroundColor: color.primary },
   secondary: { backgroundColor: color.bg, borderColor: color.lineStrong, borderWidth: 1 },
   text: { backgroundColor: 'transparent' },
   buttonShadow: { boxShadow: [...shadow.button] },
   buttonText: { textAlign: 'center' },
-  dimmed: { opacity: 0.5 },
+  pressed: { opacity: opacity.pressed },
+  disabled: { opacity: opacity.disabled },
   fieldWrap: { gap: inset.fieldGap },
   fieldLabel: { ...type.subhead, color: color.textSecondary },
   input: { ...type.body, color: color.text, minHeight: size.field, paddingHorizontal: inset.field, paddingVertical: space.sm, backgroundColor: color.bg,
@@ -221,6 +313,23 @@ const styles = StyleSheet.create({
     borderTopWidth: 1, borderTopColor: color.line },
   content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.lg, flexGrow: 1 },
   state: { padding: space.lg, gap: space.md },
+  centered: { alignItems: 'center', paddingHorizontal: inset.screen, paddingVertical: space.xxl, gap: space.sm },
+  centeredText: { textAlign: 'center' },
+  stateTitle: { ...type.title2, textAlign: 'center' },
+  stateTile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.orange,
+    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.xs },
+  noticeTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange,
+    backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, backgroundColor: color.bg,
+    borderRadius: radius.lg, boxShadow: [...shadow.card] },
+  noticeText: { flex: 1, gap: space.xxs },
+  secondaryText: { ...type.caption, color: color.textSecondary },
+  skeletonList: { gap: space.md, paddingVertical: space.lg },
+  skeletonCard: { flexDirection: 'row', gap: space.md, padding: space.md, backgroundColor: color.bg, borderRadius: radius.lg,
+    boxShadow: [...shadow.card] },
+  skeletonThumb: { width: size.skeletonThumb, height: size.skeletonThumb, borderRadius: radius.md, backgroundColor: color.muted },
+  skeletonLines: { flex: 1, gap: space.sm, paddingTop: space.xs },
+  skeletonLine: { height: space.md, borderRadius: radius.xs, backgroundColor: color.muted },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: color.overlay, opacity: 0.5 },
   sheet: { maxHeight: '100%', backgroundColor: color.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },

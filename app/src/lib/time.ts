@@ -61,3 +61,36 @@ export function zoneLabel(date: Date): string {
 export function formatClock(iso: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: PLAN_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
+
+/** An instant as the formatters accept it: an ISO string from the database, a Date or epoch milliseconds. */
+export type Instant = string | Date | number;
+
+/** The wall-clock fields of an instant in an IANA zone. `weekday` is 0 (Sunday) to 6, `hour` is 0 to 23. */
+export type ZonedParts = { year: number; month: number; day: number; weekday: number; hour: number; minute: number };
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const partFormatters = new Map<string, Intl.DateTimeFormat>();
+
+export function toDate(instant: Instant): Date {
+  return instant instanceof Date ? instant : new Date(instant);
+}
+
+/** Reads the wall clock in `timeZone` (default America/Chicago) without depending on the device's zone. */
+export function zonedParts(instant: Instant, timeZone: string = PLAN_TIME_ZONE): ZonedParts {
+  let formatter = partFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23',
+    });
+    partFormatters.set(timeZone, formatter);
+  }
+  const p = Object.fromEntries(formatter.formatToParts(toDate(instant)).map(x => [x.type, x.value]));
+  return { year: +p.year, month: +p.month, day: +p.day, weekday: WEEKDAYS.indexOf(p.weekday), hour: +p.hour % 24, minute: +p.minute };
+}
+
+/** Whole calendar days from `from` to `to` as seen in `timeZone` (1 = `to` is the next day there). */
+export function calendarDaysBetween(from: Instant, to: Instant, timeZone: string = PLAN_TIME_ZONE): number {
+  const a = zonedParts(from, timeZone);
+  const b = zonedParts(to, timeZone);
+  return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000);
+}
