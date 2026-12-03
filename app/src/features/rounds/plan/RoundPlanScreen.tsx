@@ -2,15 +2,14 @@
 // The plan a round's vote confirmed: photo, when, where with directions, tickets, About, Yes / Maybe / No through
 // respond_v2, the reply counts (No reply kept apart from Maybe) and the review region. usePlan keeps it live, so two
 // devices converge on the same revision; a stale answer refetches and asks again.
-import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type ComponentProps } from 'react';
-import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatDate, formatMoney, formatTimeRange, joinMeta } from '@/lib/format';
-import { AvatarStack, Avatar, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag } from '@/ui';
-import { color, inset, minTap, opacity, radius, screenGradient, shadow, size, space, type } from '@/ui/theme';
-import { createLink, planLinkUrl } from '../../plans/invites';
+import { Avatar, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag } from '@/ui';
+import { color, minTap, radius, screenGradient, space, type } from '@/ui/theme';
+import { HeroButton, InfoRow, PlanHero, planStyles, RosterRow, Segmented, sharePlan } from '../../plans/PlanParts';
 import { planKey, type Plan } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
 import { RoundCommandError } from '../availability/api';
@@ -31,7 +30,7 @@ export function RoundPlanScreen({ viewerId, roundId, onBack }: Props) {
   const round = usePlanRound(viewerId, roundId);
   if (round.data?.plan_id) return <PlanBody viewerId={viewerId} planId={round.data.plan_id} onBack={onBack} />;
   return <SafeAreaView style={styles.screen}>
-    <Circle icon="chevron-left" label="Back" onPress={onBack} />
+    <HeroButton icon="chevron-left" label="Back" onPress={onBack} />
     {round.isPending ? <Loading label="Loading the plan…" />
       : round.error ? <ErrorState title="Couldn’t load the plan" message="Check your connection and try again."
         onRetry={async () => { await round.refetch(); }} />
@@ -43,7 +42,7 @@ function PlanBody({ viewerId, planId, onBack }: { viewerId: Id; planId: Id; onBa
   const plan = usePlan(planId);
   const listing = usePlanListing(plan.data?.experienceId ?? null);
   if (!plan.data) return <SafeAreaView style={styles.screen}>
-    <Circle icon="chevron-left" label="Back" onPress={onBack} />
+    <HeroButton icon="chevron-left" label="Back" onPress={onBack} />
     {plan.error ? <ErrorState title="Couldn’t load the plan" message="Check your connection and try again."
       onRetry={async () => { await plan.refetch(); }} /> : <Loading label="Loading the plan…" />}
   </SafeAreaView>;
@@ -58,7 +57,6 @@ function Ready({ viewerId, plan, listing, onBack, refreshFailed, onRefresh }: {
   const [pending, setPending] = useState<Answer | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);
-  const [imageFailed, setImageFailed] = useState(false);
   // Read once per mount; the server refuses an answer after the start anyway (answers_locked).
   const [openedAt] = useState(() => Date.now());
   const rev = plan.current;
@@ -93,23 +91,10 @@ function Ready({ viewerId, plan, listing, onBack, refreshFailed, onRefresh }: {
     }
   }
 
-  async function share() {
-    const when = `${formatDate(rev.startAt, { timeZone: zone })}, ${formatTimeRange(rev.startAt, rev.endAt, { timeZone: zone, style: 'full' })}`;
-    const link = isOrganizer ? ` ${planLinkUrl(await createLink(plan.id))}` : '';
-    await Share.share({ message: `${plan.name} · ${when}${link}` });
-  }
-
   return <SafeAreaView style={styles.screen} edges={['bottom']}>
     <ScrollView contentContainerStyle={styles.content}>
-      <View style={styles.hero}>
-        {listing?.image_url && !imageFailed
-          ? <Image source={{ uri: listing.image_url }} style={styles.heroImage} accessibilityLabel={`${plan.name} photo`}
-            onError={() => setImageFailed(true)} />
-          : <View style={[styles.heroImage, styles.placeholder]} />}
-        <Circle icon="chevron-left" label="Back" onPress={onBack} />
-        <Circle icon="share" label="Share plan" onPress={() => { void share(); }} right />
-      </View>
-      <View style={styles.body}>
+      <PlanHero name={plan.name} imageUrl={listing?.image_url} onBack={onBack} onShare={() => { void sharePlan(plan, isOrganizer); }} />
+      <View style={planStyles.body}>
         {refreshFailed && <RefreshNotice onRetry={onRefresh} />}
         <Tag label={plan.state === 'cancelled' ? 'Cancelled' : 'Confirmed by group vote'} variant="dark" />
         <Text accessibilityRole="header" style={type.title1}>{plan.name}</Text>
@@ -124,29 +109,13 @@ function Ready({ viewerId, plan, listing, onBack, refreshFailed, onRefresh }: {
 
         {open && <>
           <Overline accessibilityRole="header">Are you going?</Overline>
-          <View style={styles.segmented} accessibilityRole="radiogroup">
-            {ANSWERS.map(a => {
-              const active = shown === a.value;
-              const blocked = isOrganizer && a.value !== 'going';
-              return <Pressable key={a.value} accessibilityRole="radio" accessibilityLabel={a.label}
-                accessibilityState={{ checked: active, disabled: blocked || !!pending, busy: pending === a.value }}
-                accessibilityHint={blocked ? 'The organizer stays Going' : undefined}
-                disabled={blocked || !!pending} onPress={() => { void answer(a.value); }} style={styles.segmentHit}>
-                <View style={[styles.segment, active && styles.segmentActive, blocked && styles.dim]}>
-                  <Text style={[type.subhead, { color: active ? color.text : color.textSecondary }]}>{a.label}</Text>
-                </View>
-              </Pressable>;
-            })}
-          </View>
+          <Segmented selected={shown as Answer | undefined} busy={pending} onSelect={value => { void answer(value); }}
+            options={ANSWERS.map(a => isOrganizer && a.value !== 'going' ? { ...a, disabled: true, hint: 'The organizer stays Going' } : a)} />
         </>}
         {notice && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
 
-        <Pressable accessibilityRole="button" accessibilityLabel={`Who’s going: ${summary}`} onPress={() => setRosterOpen(true)}
-          style={styles.roster}>
-          <AvatarStack people={plan.invitees.slice(0, 4).map(i => ({ id: i.userId, name: i.name, uri: i.avatar }))} />
-          <Text style={[styles.callout, styles.flex]}>{summary}</Text>
-          <Feather name="chevron-right" size={size.mapIcon} color={color.textSecondary} />
-        </Pressable>
+        <RosterRow summary={summary} onPress={() => setRosterOpen(true)}
+          people={plan.invitees.map(i => ({ id: i.userId, name: i.name, uri: i.avatar }))} />
 
         <Overline accessibilityRole="header">Reviews</Overline>
         <View style={styles.reviews}><Text style={styles.callout}>No reviews yet.</Text></View>
@@ -168,62 +137,11 @@ function Ready({ viewerId, plan, listing, onBack, refreshFailed, onRefresh }: {
   </SafeAreaView>;
 }
 
-type FeatherName = ComponentProps<typeof Feather>['name'];
-
-function Circle({ icon, label, onPress, right = false }: { icon: FeatherName; label: string; onPress: () => void; right?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.circleHit, right ? styles.right : styles.left]}>
-    <View style={styles.circle}><Feather name={icon} size={size.mapIcon} color={color.text} /></View>
-  </Pressable>;
-}
-
-function InfoRow({ icon, title, detail, action, onPress }: {
-  icon: FeatherName; title: string; detail?: string; action?: { label: string; onPress: () => void }; onPress?: () => void;
-}) {
-  const row = <View style={styles.infoRow}>
-    <View style={styles.tile}><Feather name={icon} size={size.mapIcon} color={color.text} /></View>
-    <View style={styles.flex}>
-      <Text style={type.bodyStrong}>{title}</Text>
-      {detail ? <Text style={styles.caption}>{detail}</Text> : null}
-    </View>
-    {action && <Pressable accessibilityRole="link" accessibilityLabel={action.label} onPress={action.onPress} style={styles.linkHit}>
-      <Text style={type.subhead}>{action.label}</Text>
-    </Pressable>}
-    {onPress && <Feather name="chevron-right" size={size.mapIcon} color={color.textSecondary} />}
-  </View>;
-  return onPress
-    ? <Pressable accessibilityRole="link" accessibilityLabel={title} onPress={onPress}>{row}</Pressable>
-    : <View accessible={!action} accessibilityLabel={joinMeta([title, detail])}>{row}</View>;
-}
-
-const HERO = 210;
-const CIRCLE = 40;
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   content: { paddingBottom: space.xxl },
-  hero: { height: HERO, backgroundColor: color.muted },
-  heroImage: { width: '100%', height: '100%' },
-  placeholder: { backgroundColor: color.orangeSoft },
-  circleHit: { position: 'absolute', top: space.xxl, minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
-  left: { left: space.lg },
-  right: { right: space.lg },
-  circle: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, backgroundColor: color.bg, alignItems: 'center',
-    justifyContent: 'center', boxShadow: [...shadow.card] },
-  body: { paddingHorizontal: inset.screen, paddingTop: space.md, gap: space.md },
-  flex: { flex: 1, gap: space.xxs },
-  callout: { ...type.callout, color: color.textSecondary },
-  caption: { ...type.caption, color: color.textSecondary },
-  infoRow: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
-    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
-  linkHit: { minHeight: minTap, minWidth: minTap, justifyContent: 'center' },
-  segmented: { flexDirection: 'row', gap: space.xxs, padding: space.xxs + 1, borderRadius: radius.sm, backgroundColor: color.muted },
-  segmentHit: { flex: 1, minHeight: minTap, justifyContent: 'center' },
-  segment: { minHeight: size.buttonCompact + space.xs, borderRadius: radius.sm - 2, alignItems: 'center', justifyContent: 'center' },
-  segmentActive: { backgroundColor: color.bg, boxShadow: [...shadow.card] },
-  dim: { opacity: opacity.disabled },
+  callout: planStyles.callout,
   notice: { ...type.callout, color: color.orangeInk, backgroundColor: color.orangeSoft, padding: space.md, borderRadius: radius.md },
-  roster: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, padding: space.md,
-    backgroundColor: color.bg, borderRadius: radius.lg, boxShadow: [...shadow.card] },
   reviews: { padding: space.lg, backgroundColor: color.bg, borderRadius: radius.lg },
   group: { gap: space.sm },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },

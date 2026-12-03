@@ -3,9 +3,11 @@ import { supabase } from '../../lib/supabase';
 import { toChicagoLocal } from '../../lib/time';
 import { sourceUrl } from '../discovery/experience';
 
-/** What a plan needs from its activity's catalog row: where to book, and the listed sessions (hints, G6). */
+/** What a plan needs from its activity's catalog row: where to book, the listed sessions (hints, G6), and the
+ * photo, About text and address that 3.7 shows. */
 export type Listing = {
   providerName: string | null; bookingUrl: string | null;
+  imageUrl: string | null; description: string | null; address: string | null; area: string | null;
   timingKind: string;
   /** Listed session starts as Austin wall-clock "YYYY-MM-DDTHH:MM". */
   sessionStarts: string[];
@@ -19,6 +21,8 @@ export function toListing(row: Record<string, unknown>): Listing {
   return {
     providerName: (row.provider_name ?? null) as string | null,
     bookingUrl: (row.booking_url as string | null) || sourceUrl(String(row.source ?? '')),
+    imageUrl: (row.image_url ?? null) as string | null, description: (row.description ?? null) as string | null,
+    address: (row.address ?? null) as string | null, area: (row.area ?? null) as string | null,
     timingKind: String(row.timing_kind),
     sessionStarts: sessions.flatMap(s => typeof s?.start_local === 'string' ? [s.start_local.replace(' ', 'T').slice(0, 16)] : []),
   };
@@ -26,7 +30,7 @@ export function toListing(row: Record<string, unknown>): Listing {
 
 /** Reads only. `null` when the listing is gone or hidden from the viewer. */
 async function fetchListing(experienceId: string): Promise<Listing | null> {
-  const { data, error } = await supabase.from('experiences').select('provider_name, booking_url, source, timing_kind, sessions')
+  const { data, error } = await supabase.from('experiences').select('provider_name, booking_url, source, timing_kind, sessions, image_url, description, address, area')
     .eq('id', experienceId).maybeSingle();
   if (error) throw error;
   return data ? toListing(data as Record<string, unknown>) : null;
