@@ -8,12 +8,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
 import { Avatar, Label, Sheet } from '../../ui';
 import { color, minTap, opacity, space, type } from '../../ui/theme';
-import { rosterKey, formatCode } from './api';
+import { fetchRoster, formatCode, rosterKey } from './api';
 import { ActionMenu, type MenuAction } from './ActionMenu';
 import { ManageSheet, type Action, type Person } from './GroupManage';
 import { allowBack, fetchRemoved, leaveGroup, regenerateCode, removedKey, removeMember, revokeCode, transferOwner } from './manage';
 import { fetchGroupExtras, groupExtrasKey, myGroupsKey } from './overview';
-import { useGroupRoster } from './useGroupRoster';
 
 type Props = {
   groupId: string;
@@ -33,14 +32,16 @@ const PICKER_TITLE: Record<Picker, string> = { remove: 'Remove member', transfer
 
 export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice, onOpenMembers }: Props) {
   const queryClient = useQueryClient();
-  const roster = useGroupRoster(groupId);
-  const extras = useQuery({ queryKey: groupExtrasKey(groupId), queryFn: () => fetchGroupExtras(groupId), refetchInterval: 30_000 });
+  // The lobby and the hub already hold and refresh these (and the roster's realtime channel); the menu shares their
+  // cache and only reads when it is open, so it never opens a second subscription for the same group.
+  const roster = useQuery({ queryKey: rosterKey(groupId), queryFn: () => fetchRoster(groupId), enabled: visible });
+  const extras = useQuery({ queryKey: groupExtrasKey(groupId), queryFn: () => fetchGroupExtras(groupId), enabled: visible });
   // Names seen on the roster, so a person the owner just removed still shows their name under Removed.
   const knownNames = useRef(new Map<string, string>());
   useEffect(() => { for (const m of roster.data?.members ?? []) knownNames.current.set(m.userId, m.name); }, [roster.data]);
   const members = roster.data?.members ?? [];
   const isOwner = members.some(m => m.userId === userId && m.isOwner);
-  const removed = useQuery({ queryKey: removedKey(groupId), queryFn: () => fetchRemoved(groupId, knownNames.current), enabled: isOwner });
+  const removed = useQuery({ queryKey: removedKey(groupId), queryFn: () => fetchRemoved(groupId, knownNames.current), enabled: isOwner && visible });
   const [action, setAction] = useState<Action | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
 

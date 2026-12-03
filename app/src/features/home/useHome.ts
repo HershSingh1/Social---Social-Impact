@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { myGroupsKey, profileCards } from '../groups/overview';
+import { uniqueChannel } from '../../lib/channel';
 
 export type UpNextDetails = { imageUrl: string | null; going: { id: string; name: string; uri?: string }[]; goingCount: number };
 
@@ -47,9 +48,6 @@ export function useDisplayName(userId: string) {
 }
 
 /** Realtime only invalidates queries (never writes state). The Plans hub query has its own channel in the tab layout. */
-// Each mount gets its own channel name (see usePlansHubRealtime).
-let channelCount = 0;
-
 export function useHomeRealtime() {
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -57,7 +55,7 @@ export function useHomeRealtime() {
       void queryClient.invalidateQueries({ queryKey: myGroupsKey });
       void queryClient.invalidateQueries({ queryKey: ['home-up-next'] });
     };
-    const channel = supabase.channel(`home-live:${++channelCount}`);
+    const channel = supabase.channel(uniqueChannel('home-live'));
     for (const table of ['groups', 'group_members', 'picks', 'plans', 'plan_revisions', 'rsvps']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, refresh);
     }
