@@ -1,4 +1,4 @@
-// Figma: 4223:6111 Post an Event (compose), 4197:4026 preview, 4171:941 submitted, 4197:4130 location,
+// Figma: 4223:6111 Post an Event (compose; nav bar with Close and Preview, cover upload 110 pt, 14 pt corners), 4197:4026 preview, 4171:941 submitted, 4197:4130 location,
 // 4197:4333 date and time, 4197:4431 cover photo (file 2kbelG2zUMSgjLrSy0YLUF). Personal posting only (D24): there is no
 // "Posting as" choice, no Verify organization step and no open event group. Compose, Preview and Publish share one draft.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,8 +7,8 @@ import { useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../auth';
-import { Button, Chip, ErrorState, Label, Loading, Sheet, TextField } from '../../ui';
-import { color, screenGradient, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
+import { Button, Chip, ErrorState, Label, Loading, NavBar, NavIconButton, Sheet, TextField } from '../../ui';
+import { color, screenGradient, inset, radius, size, space, type } from '../../ui/theme';
 import { supabase } from '../../lib/supabase';
 import { formatDate, formatTime } from '../../lib/format';
 import { chooseListingPhoto, PhotoPermissionDenied } from '../discovery/listingPhoto';
@@ -45,16 +45,11 @@ function PickerField({ label, value, placeholder, error, onPress }: { label: str
   </View>;
 }
 
-function NavBar({ title, onClose, right }: { title: string; onClose: () => void; right?: { label: string; onPress: () => void } }) {
-  return <View style={styles.nav}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.navSide}>
-      <Icon name="x" size={size.tabIcon + 2} color={color.text} />
-    </Pressable>
-    <Label accessibilityRole="header" style={[type.headline, styles.navTitle]}>{title}</Label>
-    <View style={[styles.navSide, styles.navRight]}>
-      {right && <Button label={right.label} variant="text" size="small" onPress={right.onPress} />}
-    </View>
-  </View>;
+/** Close on the left and an optional text action on the right, in the shared 52 pt bar (4223:6111). */
+function PostNav({ title, onClose, right }: { title: string; onClose: () => void; right?: { label: string; onPress: () => void } }) {
+  return <NavBar title={title}
+    left={<NavIconButton label="Close" onPress={onClose} icon={<Icon name="x" size={24} color={color.text} />} />}
+    right={right && <Button label={right.label} variant="text" size="small" onPress={right.onPress} />} />;
 }
 
 export default function PublishScreen() {
@@ -111,7 +106,7 @@ export default function PublishScreen() {
   function place({ location, lat, lng }: Place) { setDraft(d => ({ ...d, location, lat, lng })); setErrors(e => ({ ...e, location: undefined })); setSheet(undefined); }
 
   if (resubmitId && !editable) return <SafeAreaView style={styles.screen}>
-    <NavBar title="Post an event" onClose={() => router.back()} />
+    <PostNav title="Post an event" onClose={() => router.back()} />
     <View style={styles.body}>
       {mine.isPending ? <Loading label="Loading your event…" />
         : mine.isError ? <ErrorState message="Couldn’t load your event." onRetry={async () => { await mine.refetch(); }} />
@@ -123,7 +118,7 @@ export default function PublishScreen() {
   const published = step === 'submitted';
   const label = resubmitting ? 'Resend for review' : 'Publish event';
   return <SafeAreaView style={styles.screen}>
-    <NavBar title={TITLES[step]} onClose={() => router.back()}
+    <PostNav title={TITLES[step]} onClose={() => router.back()}
       right={step === 'compose' ? { label: 'Preview', onPress: async () => { setStep('preview'); } } : undefined} />
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {step === 'preview' && <EventPreview draft={draft} hostName={hostName} onBack={() => setStep('compose')} />}
@@ -144,7 +139,7 @@ export default function PublishScreen() {
                 onPress={() => { setDraft(d => ({ ...d, photoConfirmed: !d.photoConfirmed })); setErrors(e => ({ ...e, photoConfirmed: undefined })); }} />
             </>
             : <Pressable accessibilityRole="button" accessibilityLabel="Add a cover photo" onPress={() => setSheet('cover')} style={styles.coverEmpty}>
-              <Icon name="upload" size={size.tabIcon} color={color.text} />
+              <Icon name="upload" size={size.tabIcon} color={color.textSecondary} />
               <Label style={styles.coverText}>Add a cover photo</Label>
             </Pressable>}
           {errors.photoConfirmed && <Label accessibilityRole="alert">{errors.photoConfirmed}</Label>}
@@ -185,10 +180,6 @@ export default function PublishScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient }, flex: { flex: 1 },
-  nav: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.sm },
-  navSide: { minWidth: 84, minHeight: minTap, justifyContent: 'center', alignItems: 'flex-start', paddingLeft: space.md },
-  navRight: { alignItems: 'flex-end', paddingLeft: 0 },
-  navTitle: { flex: 1, textAlign: 'center' },
   body: { paddingHorizontal: inset.screen, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md },
   footer: { paddingHorizontal: inset.screen, paddingTop: space.md, paddingBottom: space.xs, backgroundColor: color.bg, borderTopWidth: 1, borderTopColor: color.line },
   notice: { ...type.callout, backgroundColor: color.orangeSoft, color: color.orangeInk, padding: space.md },
@@ -198,8 +189,9 @@ const styles = StyleSheet.create({
   placeholder: { color: color.textMuted },
   multiline: { minHeight: 120, textAlignVertical: 'top', paddingTop: space.md },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }, half: { flexGrow: 1, flexBasis: 140 },
-  coverEmpty: { minHeight: 110, alignItems: 'center', justifyContent: 'center', gap: space.sm, backgroundColor: color.bg, borderRadius: radius.lg,
-    borderWidth: 1, borderStyle: 'dashed', borderColor: color.lineStrong, boxShadow: [...shadow.card] },
+  // Cover upload (4223:6111): 110 pt, 14 pt corners, a solid 1 pt border and no shadow.
+  coverEmpty: { minHeight: 110, alignItems: 'center', justifyContent: 'center', gap: space.xs, backgroundColor: color.bg, borderRadius: 14,
+    borderWidth: 1, borderColor: color.lineStrong },
   coverText: { ...type.subhead, color: color.textSecondary },
   cover: { width: '100%', height: 160, borderRadius: radius.lg, backgroundColor: color.muted },
 });

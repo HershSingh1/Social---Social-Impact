@@ -1,10 +1,11 @@
-// Figma: 4197:3750 Organizer page (file 2kbelG2zUMSgjLrSy0YLUF). Personal hosts only (D24): the "Verified organization"
-// line becomes "Personal events", the share button is left out, and past rows show the date without an attendance count.
+// Figma: 4197:3750 Organizer page (file 2kbelG2zUMSgjLrSy0YLUF), nav bar with back and share. Personal hosts only (D24): the
+// "Verified organization" line becomes "Personal events" and past rows show the date without an attendance count.
 import { useQuery } from '@tanstack/react-query';
 import { router, type Href, useLocalSearchParams } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import * as Linking from 'expo-linking';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Avatar, Empty, ErrorState, Label, Loading, Overline, RefreshNotice } from '../../ui';
+import { Avatar, Empty, ErrorState, Label, Loading, NavBar, NavIconButton, Overline, RefreshNotice } from '../../ui';
 import { color, screenGradient, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { formatDate, formatMoney, formatTime, joinMeta } from '../../lib/format';
 import { deviceZone } from './EventPreview';
@@ -31,7 +32,7 @@ function EventRow({ event, past }: { event: OrganizerEvent; past: boolean }) {
       <Label style={type.subhead}>{event.name}</Label>
       {meta ? <Label style={styles.meta}>{meta}</Label> : null}
     </View>
-    <Icon name="chevron-right" size={size.mapIcon} color={color.text} />
+    <Icon name="chevron-right" size={16} color={color.text} />
   </Pressable>;
 }
 
@@ -74,19 +75,16 @@ export default function OrganizerScreen() {
   }
 
   return <SafeAreaView style={styles.screen}>
-    <View style={styles.nav}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.back}>
-        <Icon name="chevron-left" size={size.tabIcon} color={color.text} />
-      </Pressable>
-    </View>
+    <NavBar title=""
+      left={<NavIconButton label="Back" onPress={() => router.back()} icon={<Icon name="chevron-left" size={24} color={color.text} />} />}
+      right={hostId && organizer.data ? <NavIconButton label="Share this host" icon={<Icon name="share" size={24} color={color.text} />}
+        onPress={() => { void Share.share({ message: `${organizer.data?.display_name?.trim() || 'Events'} on Sidequest: ${Linking.createURL(`/organizer/${hostId}`)}` }); }} /> : undefined} />
     <ScrollView contentContainerStyle={styles.content}>{body}</ScrollView>
   </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
-  nav: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm },
-  back: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: inset.screen, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md },
   header: { alignItems: 'center', gap: space.sm, paddingTop: space.md, paddingBottom: space.sm },
   card: { backgroundColor: color.bg, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.xs, boxShadow: [...shadow.card] },
