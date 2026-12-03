@@ -46,7 +46,8 @@ jest.mock('expo-notifications', () => ({
 }));
 let mockLast: unknown = null;
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
+const mockBack = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), back: () => mockBack() } }));
 
 const UNDETERMINED: Perm = { granted: false, canAskAgain: true, status: 'undetermined' };
 const GRANTED: Perm = { granted: true, canAskAgain: true, status: 'granted' };
@@ -117,6 +118,16 @@ test('quiet hours start off with 10 PM to 8 AM ready, and a failed save keeps th
   await fireEvent.press(screen.getByLabelText('Done'));
   await waitFor(() => expect(mockRpc).toHaveBeenLastCalledWith('set_quiet_hours',
     { enabled: true, start_time: '22:00', end_time: '08:00', time_zone: expect.any(String) }));
+});
+
+test('the nav bar has a Back button, and the rows carry no On or Off text beside the switches', async () => {
+  await wrap(<NotificationSettingsScreen />);
+  expect(await screen.findByLabelText('Plan sent to you')).toBeTruthy();
+  // The quiet hours row still reads "Off" when no window is set; the seven switch rows have no such text.
+  expect(screen.queryByText('On')).toBeNull();
+  expect(screen.getAllByText('Off')).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
 test('settings shows seven switches, on unless the person turned one off, and saves a change', async () => {
