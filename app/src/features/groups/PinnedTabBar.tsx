@@ -70,7 +70,8 @@ const styles = StyleSheet.create({
   iconBox: { width: size.tabBarIcon, height: size.tabBarIcon, alignItems: 'center', justifyContent: 'center' },
   create: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
   pressed: { opacity: opacity.pressed },
-  label: { ...type.tab, color: color.textTertiary },
+  // Raised 6 pt: the native bar's label centre is 6 pt higher than icon box + 4 pt gap puts it (measured on iPhone 17).
+  label: { ...type.tab, color: color.textTertiary, marginTop: -6 },
   plus: { width: size.createButton.width, height: size.createButton.height, borderRadius: radius.md, backgroundColor: color.primary,
     alignItems: 'center', justifyContent: 'center',
     boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: -2, color: 'rgba(67,29,45,0.3)' }] },
