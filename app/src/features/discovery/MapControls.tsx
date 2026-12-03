@@ -48,10 +48,35 @@ export function CategoryRow() {
   </ScrollView>;
 }
 
-// Every pin has the same width, so the photo's centre can sit on the coordinate.
+// Every labelled pin has the same width, so the photo's centre can sit on the coordinate.
 const LABEL_WIDTH = 112;
 const PIN_PADDING = space.xs;
 const PIN_WIDTH = PIN_PADDING * 2 + size.mapPinSelected + space.sm + LABEL_WIDTH;
+const LABEL_HEIGHT = type.captionStrong.lineHeight + type.caption.lineHeight;
+const PHOTO_WIDTH = PIN_PADDING * 2 + size.mapPinSelected;
+
+/** The pins whose name and price fit on screen without touching another label or photo, as in 4.3. `points` are the
+ * pins' screen positions from the map. The selected pin goes first, then the rest in list order; a pin whose label
+ * would collide keeps only its photo. */
+export function labelledPins(points: { id: string; x: number; y: number }[], selectedId?: string): Set<string> {
+  const ordered = [...points.filter(p => p.id === selectedId), ...points.filter(p => p.id !== selectedId)];
+  const labels: { x: number; y: number }[] = [];
+  const shown = new Set<string>();
+  const radius = size.mapPin / 2;
+  for (const pin of ordered) {
+    // The two text lines sit right of the photo, centred on it. Another photo touching them, or another label in the
+    // same band, hides this one.
+    const left = pin.x + radius + space.sm;
+    const right = pin.x - radius - PIN_PADDING + PIN_WIDTH;
+    const blockedByPhoto = points.some(p => p.id !== pin.id && Math.abs(p.y - pin.y) < LABEL_HEIGHT / 2 + radius
+      && p.x + radius > left && p.x - radius < right);
+    const blockedByLabel = labels.some(l => Math.abs(l.x - pin.x) < PIN_WIDTH && Math.abs(l.y - pin.y) < LABEL_HEIGHT);
+    if (blockedByPhoto || blockedByLabel) continue;
+    labels.push(pin);
+    shown.add(pin.id);
+  }
+  return shown;
+}
 
 function PinLabel({ item }: { item: Experience }) {
   // Map pin = price · day/time (Text formats 4212:5070).
@@ -64,10 +89,12 @@ function PinLabel({ item }: { item: Experience }) {
 }
 
 /** A round photo with the name and "price · when" beside it. The selected one has a larger photo with a dark ring (Figma puts it on a white card, but a background on a pin paints over its photo and text in the map's snapshot). */
-export function PlaceMarker({ item, selected, onPress }: { item: Experience; selected: boolean; onPress: () => void }) {
+export function PlaceMarker({ item, selected, showLabel = true, onPress }: {
+  item: Experience; selected: boolean; showLabel?: boolean; onPress: () => void;
+}) {
   const [loaded, setLoaded] = useState(false);
   const [settledLook, setSettledLook] = useState<string>();
-  const look = `${selected}-${loaded}`;
+  const look = `${selected}-${loaded}-${showLabel}`;
   // The map draws a custom pin once, so keep it redrawing until the photo is in and the selected look has settled.
   useEffect(() => {
     const timer = setTimeout(() => setSettledLook(look), 600);
@@ -75,15 +102,16 @@ export function PlaceMarker({ item, selected, onPress }: { item: Experience; sel
   }, [look]);
   const photo = selected ? size.mapPinSelected : size.mapPin;
   const centerX = PIN_PADDING + photo / 2;
+  const width = showLabel ? PIN_WIDTH : PHOTO_WIDTH;
   return <Marker identifier={item.id} accessibilityLabel={item.name} coordinate={{ latitude: item.lat!, longitude: item.lng! }}
-    anchor={{ x: centerX / PIN_WIDTH, y: 0.5 }} centerOffset={{ x: PIN_WIDTH / 2 - centerX, y: 0 }}
+    anchor={{ x: centerX / width, y: 0.5 }}
     tracksViewChanges={settledLook !== look || selected} onPress={event => { event.stopPropagation(); onPress(); }}>
-    <View style={styles.pin}>
+    <View style={[styles.pin, { width }]}>
       {item.image_url
         ? <Image source={{ uri: item.image_url }} onLoadEnd={() => setLoaded(true)} accessible={false}
           style={[styles.photo, selected && styles.photoSelected, { width: photo, height: photo, borderRadius: photo / 2 }]} />
         : <View style={[styles.photo, selected && styles.photoSelected, styles.noPhoto, { width: photo, height: photo, borderRadius: photo / 2 }]} />}
-      <PinLabel item={item} />
+      {showLabel && <PinLabel item={item} />}
     </View>
   </Marker>;
 }
@@ -100,7 +128,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: color.orange, alignItems: 'center', justifyContent: 'center' },
   circleSelected: { backgroundColor: color.primary, borderColor: color.primary },
   categoryLabel: { ...type.caption, color: color.text, textAlign: 'center' },
-  pin: { width: PIN_WIDTH, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: PIN_PADDING },
+  pin: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: PIN_PADDING },
   // A border, not the card shadow: the map snapshots a pin once, and a boxShadow layer comes out blank in the snapshot.
   photo: { borderWidth: 2, borderColor: color.bg },
   photoSelected: { borderWidth: 3, borderColor: color.primary },
