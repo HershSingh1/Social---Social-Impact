@@ -28,7 +28,7 @@ import { cardMeta, catalogView, DEFAULT_CITY, type Origin, originPoint } from '.
 import { type CityChoice, CitySheet } from './CitySheet';
 import { chicagoToday, dateFilterLabel } from './dates';
 import { countActiveFilters } from './filters';
-import { CategoryRow, PlaceMarker, RoundButton } from './MapControls';
+import { CategoryRow, labelledPins, PlaceMarker, RoundButton } from './MapControls';
 import { contextIds, EXPLORE, isSavedAnywhere, type MapContext, useSaves } from './saves';
 import { SaveSheet } from './SaveSheet';
 import { AUSTIN, SEARCH_DELAY_MS } from './search';
@@ -79,12 +79,26 @@ function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, plac
     map.current?.animateToRegion({ ...AUSTIN, ...center });
   }, [center.latitude, center.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Screen positions of the pins, read from the map after each move, decide which pins have room for a label.
+  const [points, setPoints] = useState<{ id: string; x: number; y: number }[]>([]);
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    let current = true;
+    const located = items.filter(i => i.lat != null && i.lng != null);
+    void Promise.all(located.map(async i => ({ id: i.id, ...await map.current!.pointForCoordinate({ latitude: i.lat!, longitude: i.lng! }) })))
+      .then(next => { if (current) setPoints(next); })
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, [items, moved]);
+  const labelled = useMemo(() => labelledPins(points, selected?.id), [points, selected?.id]);
+
   return <View style={styles.flex}>
     {/* Coming back from List reopens on the searched area, so the pins match the results. */}
     <MapView ref={map} style={styles.flex} initialRegion={area ?? { ...AUSTIN, ...center }} onPress={() => onSelect(undefined)}
       onTouchStart={() => onAreaAction({ type: 'user-touch' })}
-      onRegionChangeComplete={region => onAreaAction({ type: 'region-complete', region })} accessibilityLabel="Map of activities">
-      {items.map(i => <PlaceMarker key={i.id} item={i}
+      onMapReady={() => setMoved(n => n + 1)}
+      onRegionChangeComplete={next => { setMoved(n => n + 1); onAreaAction({ type: 'region-complete', region: next }); }} accessibilityLabel="Map of activities">
+      {items.map(i => <PlaceMarker key={i.id} item={i} showLabel={labelled.has(i.id)}
         selected={i.id === selected?.id} onPress={() => onSelect(i.id)} />)}
       <GroupPinMarkers userId={place.userId} groupId={place.groupId} />
     </MapView>
@@ -344,7 +358,8 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
           <RoundButton icon="sliders" label={active ? `Filters, ${active} applied` : 'Filters'} onPress={() => setFiltersOpen(true)} />
         </View>
       </View>}
-      {userId && <DiscoverSegments community={community} onChoose={chooseSurface} onPremium={() => setPremiumOpen(true)} />}
+      {/* 4.3 Map (4223:5823) has no Events & places / Community switch; the feed and Community keep it. */}
+      {userId && community && <DiscoverSegments community={community} onChoose={chooseSurface} onPremium={() => setPremiumOpen(true)} />}
       {community && <CommunityControls mode={mode} typed={typed} onSearch={setTyped} onMode={setMode} onShare={onShareExperience} />}
       {!community && searchOpen && <View style={styles.searchBox}>
         <TextField label="Search" value={typed} onChangeText={setTyped} placeholder="Name, area or activity"
