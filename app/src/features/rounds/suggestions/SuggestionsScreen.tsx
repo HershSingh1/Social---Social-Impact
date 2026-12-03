@@ -127,7 +127,7 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
       : <Text style={styles.waiting}>The organizer picks what goes to the vote.</Text>;
   }
 
-  return <RoundFrame title="Suggestions" subtitle={subtitle} onBack={onBack} footer={footer}>
+  return <RoundFrame title="Suggestions" subtitle={subtitle} onBack={onBack} footer={footer} gap={space.md + 2}>
     <Card style={styles.banner}>
       <View style={styles.bannerTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Icon name="sparkles" size={size.mapIcon} color={color.text} />
@@ -168,7 +168,7 @@ function SuggestionCard({ item, zone, windowStart, position, added, canEdit, bus
         : <View style={[styles.image, styles.placeholder]}><Text style={type.subhead}>{item.category}</Text></View>}
       <View style={styles.cardText}>
         {when && <Overline>{when}</Overline>}
-        <Text style={type.title2} numberOfLines={2}>{item.name}</Text>
+        <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
         {meta ? <Text style={styles.caption} numberOfLines={1}>{meta}</Text> : null}
       </View>
     </Pressable>
@@ -188,7 +188,7 @@ function SuggestionCard({ item, zone, windowStart, position, added, canEdit, bus
 
 const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  bannerTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+  bannerTile: { width: size.iconTile, height: size.iconTile, borderRadius: 9, borderWidth: 1, borderColor: color.tileBorder,
     backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   bannerText: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },
@@ -196,10 +196,12 @@ const styles = StyleSheet.create({
   notice: { ...type.callout, color: color.orangeInk, backgroundColor: color.orangeSoft, padding: space.md, borderRadius: radius.md },
   card: { gap: space.sm },
   cardTap: { gap: space.sm, minHeight: minTap },
-  image: { width: '100%', height: size.skeletonThumb + space.sm, borderRadius: radius.md, backgroundColor: color.muted },
+  image: { width: '100%', height: size.skeletonThumb + space.sm, borderRadius: radius.sm, backgroundColor: color.muted },
   placeholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.orangeSoft },
-  cardText: { gap: space.xxs },
+  // Card text and actions sit 4 pt in from the image edge (4223:5632).
+  cardText: { gap: space.xxs, paddingHorizontal: space.xs },
+  name: { ...type.headline, color: color.text },
   tags: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
-  cardActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  cardActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs },
   waiting: { ...type.callout, color: color.textSecondary, textAlign: 'center', paddingVertical: space.sm },
 });

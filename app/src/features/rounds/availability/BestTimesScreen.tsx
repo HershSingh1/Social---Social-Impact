@@ -82,7 +82,7 @@ export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommi
     </>;
   }
 
-  return <RoundFrame title="Best times" onBack={onBack} scrollEnabled={!dragging}
+  return <RoundFrame title="Best times" onBack={onBack} scrollEnabled={!dragging} gap={space.lg}
     subtitle={view ? formatProgress(view.responded, view.eligible, 'responded') : undefined}
     footer={view && view.responded > 0 ? <Button label="Use selected time" revised disabled={!preview}
       loading={commit.isPending} errorMessage="Couldn’t use this time. Try again." onPress={useSelected} /> : undefined}>
@@ -126,13 +126,16 @@ function SummaryRow({ checked, title, detail, best = false }: { checked: boolean
       <Text style={styles.rowTitle}>{title}</Text>
       <Text style={styles.rowDetail}>{detail}</Text>
     </View>
-    {best && <Tag label="Best" variant="dark" />}
+    {best && <View style={styles.bestTag}><Tag label="Best" variant="dark" /></View>}
   </View>;
 }
 
 const RADIO = 22;
 const styles = StyleSheet.create({
-  summary: { gap: space.xs, paddingTop: space.lg },
+  // Top times card (4207:4786): p16 16 12 16, gap 4.
+  summary: { gap: space.xs, paddingTop: space.lg, paddingBottom: space.md },
+  // The dark Best tag carries a soft shadow: 0 2 6 -1 rgba(67,29,45,.25).
+  bestTag: { borderRadius: radius.xs, boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 6, spreadDistance: -1, color: 'rgba(67,29,45,0.25)' }] },
   overline: { color: color.textSecondary },
   rowHit: { minHeight: minTap },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
