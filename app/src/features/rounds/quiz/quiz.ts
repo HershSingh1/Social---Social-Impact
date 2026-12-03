@@ -1,7 +1,7 @@
 // PLAN-2 (TEC-164): the round's own Yes/Maybe/No quiz. Answers go to put_round_quiz for this round only; nothing
 // here reads or writes the person's saved interests (set_interests belongs to the onboarding quiz).
 import { supabase } from '../../../lib/supabase';
-import { formatProgress } from '../../../lib/format';
+import { formatPriceLevel, formatProgress } from '../../../lib/format';
 import { rpc } from '../api';
 import type { Id, PutRoundQuizArgs, PutRoundQuizResult, QuizValue } from '../contract';
 
@@ -18,6 +18,8 @@ export type RoundQuiz = {
   submitted: boolean;
   completed: number;
   eligible: number;
+  /** Who has finished, for the avatar stack under the answers. */
+  finishedIds: Id[];
 };
 
 export const roundQuizKey = (viewerId: string, roundId: string) => ['round', viewerId, roundId, 'quiz'] as const;
@@ -58,6 +60,7 @@ export async function fetchRoundQuiz(roundId: Id, viewerId: Id): Promise<RoundQu
     submitted: Boolean(me?.quiz_submitted_at),
     completed: roster.filter(m => m.quiz_submitted_at).length,
     eligible: roster.length,
+    finishedIds: roster.filter(m => m.quiz_submitted_at).map(m => m.user_id),
   };
 }
 
@@ -80,3 +83,10 @@ export const completionText = (completed: number, eligible: number) => formatPro
 
 /** After a stale_answer: the server's answers, with the answers on this phone that never reached it on top. */
 export const rebase = (server: QuizAnswers, unsent: QuizAnswers): QuizAnswers => ({ ...server, ...unsent });
+
+/** "$" to "$$$$" for the price tag on a card. The catalog has no price level, so it comes from the highest price. */
+export function priceTag(activity: Pick<QuizActivity, 'priceMin' | 'priceMax' | 'free'>): string | null {
+  const top = activity.priceMax ?? activity.priceMin;
+  if (activity.free || top == null) return null;
+  return formatPriceLevel(top < 15 ? 1 : top < 40 ? 2 : top < 100 ? 3 : 4);
+}

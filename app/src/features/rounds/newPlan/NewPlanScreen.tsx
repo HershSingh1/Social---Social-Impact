@@ -1,10 +1,10 @@
 // Figma: 4223:5388 3.1 New Plan · 4171:1194 own idea · 4216:5053 own idea, find a time · 4171:1348 saved ideas ·
 // 4193:2533 voting deadline · 4193:2721 repeat · 4193:2864 sending (file 2kbelG2zUMSgjLrSy0YLUF).
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { Button, Card, ErrorState, Label, Loading, Overline, Screen, Segmented, Sheet, Tag, TextField } from '@/ui';
-import { color, minTap, radius, size, space, type } from '@/ui/theme';
+import { color, minTap, radius, shadow, size, space, type } from '@/ui/theme';
 import { formatDateRange } from '@/lib/format';
 import { detailLine, fetchIdeasPage, ideasKey, type IdeaCursor, type IdeaScope } from '../../bucket/ideas';
 import { fetchActiveRoundId, RoundError, roundErrorMessage } from '../api';
@@ -15,6 +15,7 @@ import {
   type DeadlinePreset, type NewPlanDraft, type NewPlanMode, type RangePreset,
 } from './draft';
 import { sendRound } from './send';
+import { RoundFrame } from '../availability/RoundFrame';
 import { Icon, type IconName } from '@/ui/Icon';
 
 type Props = {
@@ -91,14 +92,8 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
     {error?.activeRoundId && <Button label="Open it" variant="secondary" size="small" onPress={() => onOpen(`/round/${error.activeRoundId}`)} />}
     <Button label={cta} revised loading={sending} disabled={draft.mode === 'saved' && picked === 0} onPress={send} />
   </View>;
-  const header = (title: string, back: boolean) => <View style={styles.header}>
-    <Pressable accessibilityRole="button" accessibilityLabel={back ? 'Back' : 'Close'} onPress={back ? () => setView('choose') : onClose} style={styles.tap}>
-      <Icon name={back && view === 'saved' ? 'chevron-left' : 'x'} size={size.tabIcon} color={color.text} />
-    </Pressable>
-    <View style={styles.headerText}><Label accessibilityRole="header" style={type.headline}>{title}</Label>
-      <Label style={styles.caption}>{groupName}</Label></View>
-    <View style={styles.tap} />
-  </View>;
+  const frame = (title: string, back: boolean, body: ReactNode) => <RoundFrame title={title} subtitle={groupName} close={!back}
+    onBack={back ? () => setView('choose') : onClose} footer={footer}>{body}</RoundFrame>;
   const deadlineRow = <Row icon="clock" title="Voting deadline" line={DEADLINE_LABEL[draft.deadline]} onPress={() => setPicker('deadline')} />;
   const sheets = <>
     {picker === 'range' && <Choice title="Dates" value={draft.range} labels={RANGE_LABEL}
@@ -123,8 +118,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
       edit({ experienceIds: draft.experienceIds.includes(id)
         ? draft.experienceIds.filter(x => x !== id) : [...draft.experienceIds, id] });
     }
-    return <Screen tinted footer={footer}>
-      {header('Pick from saved ideas', true)}
+    return frame('Pick from saved ideas', true, <>
       <Segmented options={[{ key: 'group', label: groupName }, { key: 'mine', label: 'Mine' }]} value={tab} onChange={setTab} />
       {bucket.isError && <ErrorState message="Couldn’t load the bucket list." onRetry={async () => {
         await (bucket.isFetchNextPageError ? bucket.fetchNextPage() : bucket.refetch());
@@ -157,92 +151,110 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
         <Label>Pick a listing to propose or several to vote. A free-text idea opens a new proposal.</Label>
       </>}
       {bucket.hasNextPage && <Button label="Show more ideas" variant="text" onPress={async () => { await bucket.fetchNextPage(); }} />}
-    </Screen>;
+    </>);
   }
 
-  if (view === 'idea') return <Screen tinted footer={footer}>
-    {header('New plan', true)}
+  if (view === 'idea') return frame('New plan', true, <>
     <Label accessibilityRole="header" style={type.title2}>What’s the idea?</Label>
     <TextField label="Activity" revised value={draft.title} maxLength={80} onChangeText={title => edit({ title })}
       error={error?.field === 'title' ? error.message : undefined} />
     <Overline>Details</Overline>
-    <Card variant="default">
+    <View style={styles.details}>
       <Segmented options={TIMING} value={draft.timing} onChange={timing => edit({ timing })} />
       {draft.timing === 'fixed'
         ? <Row icon="clock" title="Date and time" line="Set on the next screen" onPress={send} />
         : <><Row icon="clock" title="Date range" line={rangeLine} onPress={() => setPicker('range')} />{deadlineRow}</>}
       {error?.field === 'timing' && <Label accessibilityRole="alert">{error.message}</Label>}
-    </Card>
+    </View>
     <TextField label="Description" revised multiline value={draft.description} placeholder="Add a short note for the group"
       onChangeText={description => edit({ description })} style={styles.note} />
     {sheets}
-  </Screen>;
+  </>);
 
-  return <Screen tinted footer={footer}>
-    {header('New plan', false)}
+  return frame('New plan', false, <>
     <Label accessibilityRole="header" style={type.title1}>How do you want to plan?</Label>
     {MODES.map(m => <Pressable key={m.mode} accessibilityRole="radio" accessibilityLabel={m.title} accessibilityHint={m.line}
       accessibilityState={{ selected: draft.mode === m.mode }} style={[styles.mode, draft.mode === m.mode && styles.modeOn]}
       onPress={() => { edit({ mode: m.mode, experienceIds: m.mode === 'saved' ? [] : draft.experienceIds }); if (m.mode !== 'decide') setView(m.mode); }}>
-      <Tile icon={m.icon} />
+      <Tile icon={m.icon} large />
       <View style={styles.grow}><View style={styles.row}><Label style={type.bodyStrong}>{m.title}</Label>
         {m.mode === 'decide' && <Tag label="Recommended" variant="accent" />}</View><Label style={styles.caption}>{m.line}</Label></View>
       <View style={[styles.radio, draft.mode === m.mode && styles.radioOn]} />
     </Pressable>)}
-    {draft.mode === 'decide' && <Card variant="default">
+    {draft.mode === 'decide' && <View style={styles.details}>
       <Overline>Details</Overline>
       <TextField label="Plan name" revised value={draft.title} maxLength={80} placeholder="Saturday hangout" onChangeText={title => edit({ title })} />
-      <Row icon="calendar" title="Find a time from calendars" line={rangeLine} onPress={() => setPicker('range')} />
+      <Row icon="calendar" title="Find a time from calendars" line={draft.timing === 'find_time' ? rangeLine : 'Not using calendars'}
+        onPress={draft.timing === 'find_time' ? () => setPicker('range') : undefined}
+        trailing={<Switch accessibilityLabel="Find a time from calendars" value={draft.timing === 'find_time'}
+          onValueChange={on => edit({ timing: on ? 'find_time' : 'fixed' })} trackColor={{ true: color.primary, false: color.muted }} />} />
       {deadlineRow}
       <Row icon="repeat" title="Repeat" line={REPEAT_LABEL[draft.repeat ?? 'none']} onPress={() => setPicker('repeat')} />
       {error?.field === 'ideas' && <Label accessibilityRole="alert">{error.message}</Label>}
-    </Card>}
+    </View>}
     {sheets}
-  </Screen>;
+  </>);
 }
 
-function Tile({ icon }: { icon: IconName }) {
-  return <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Icon name={icon} size={size.mapIcon} color={color.text} /></View>;
+// The mode cards use the 40 pt tile with a 20 pt icon; rows in the Details card use 36 pt with 18 pt (4223:5388).
+function Tile({ icon, large = false }: { icon: IconName; large?: boolean }) {
+  return <View style={[styles.tile, large && styles.tileLarge]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Icon name={icon} size={large ? size.tabIcon - 2 : size.mapIcon} color={color.text} /></View>;
 }
 
-function Row({ icon, title, line, onPress }: { icon: IconName; title: string; line: string; onPress: () => void }) {
+// A row opens a picker (chevron), or carries its own control (`trailing`) and then only the text opens the picker.
+function Row({ icon, title, line, onPress, trailing }: {
+  icon: IconName; title: string; line: string; onPress?: () => void; trailing?: ReactNode;
+}) {
+  const text = <><Tile icon={icon} /><View style={styles.grow}><Label style={type.bodyStrong}>{title}</Label>
+    <Label style={styles.caption}>{line}</Label></View></>;
+  if (trailing) return <View style={styles.rowItem}>
+    {onPress
+      ? <Pressable accessibilityRole="button" accessibilityLabel={`Dates: ${line}`} onPress={onPress} style={styles.rowText}>{text}</Pressable>
+      : <View style={styles.rowText}>{text}</View>}
+    {trailing}
+  </View>;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${line}`} onPress={onPress} style={styles.rowItem}>
-    <Tile icon={icon} /><View style={styles.grow}><Label style={type.bodyStrong}>{title}</Label><Label style={styles.caption}>{line}</Label></View>
-    <Icon name="chevron-right" size={size.mapIcon} color={color.textSecondary} />
+    {text}<Icon name="chevron-right" size={size.mapIcon} color={color.textSecondary} />
   </Pressable>;
 }
 
-// Mounted only while open, so each opening starts from the saved value.
+// Mounted only while open, so each opening starts from the saved value. Picker sheets have no Close (4193:2533);
+// the scrim, a swipe and Done close them.
 function Choice({ title, value, labels, onDone, onClose }: {
   title: string; value: string; labels: Record<string, string>; onDone: (value: string) => void; onClose: () => void;
 }) {
   const [choice, setChoice] = useState(value);
-  return <Sheet title={title} visible onClose={onClose}>
+  return <Sheet title={title} visible onClose={onClose} showClose={false}>
     {Object.entries(labels).map(([key, label]) => <Pressable key={key} accessibilityRole="radio" accessibilityLabel={label}
-      accessibilityState={{ selected: choice === key }} onPress={() => setChoice(key)} style={styles.rowItem}>
-      <Label style={styles.grow}>{label}</Label><View style={[styles.radio, choice === key && styles.radioOn]} /></Pressable>)}
+      accessibilityState={{ selected: choice === key }} onPress={() => setChoice(key)} style={styles.choiceRow}>
+      <Label style={[type.subhead, styles.grow]}>{label}</Label><View style={[styles.radio, choice === key && styles.radioOn]} /></Pressable>)}
     <Button label="Done" revised onPress={() => onDone(choice)} />
   </Sheet>;
 }
 
 const styles = StyleSheet.create({
   gap: { gap: space.sm },
-  header: { flexDirection: 'row', alignItems: 'center' },
-  headerText: { flex: 1, alignItems: 'center' },
-  tap: { minWidth: minTap, minHeight: minTap, justifyContent: 'center' },
   caption: { ...type.caption, color: color.textSecondary },
   grow: { flex: 1, gap: space.xxs },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
   center: { textAlign: 'center' },
-  mode: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, backgroundColor: color.bg,
-    borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
-  modeOn: { borderColor: color.primary, borderWidth: 1.5 },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+  // Mode card (4223:5388): px16 py14, card shadow and no border until selected, then a 1.5 primary border. The border is
+  // always 1.5 wide (transparent when unselected) and the padding gives that width back, so selecting never moves anything.
+  mode: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingHorizontal: space.lg - 1.5, paddingVertical: 14 - 1.5,
+    backgroundColor: color.bg, borderRadius: radius.lg, borderWidth: 1.5, borderColor: 'transparent', boxShadow: shadow.card },
+  modeOn: { borderColor: color.primary },
+  // Details card: pt14 px14 pb6, gap 4.
+  details: { paddingTop: 14, paddingHorizontal: 14, paddingBottom: space.xs + space.xxs, gap: space.xs, backgroundColor: color.bg,
+    borderRadius: radius.lg, boxShadow: shadow.card },
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: 9, borderWidth: 1, borderColor: color.tileBorder,
     backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
-  radio: { width: space.xl, height: space.xl, borderRadius: radius.pill, borderWidth: 1.5, borderColor: color.lineStrong },
+  tileLarge: { width: 40, height: 40, borderRadius: radius.sm },
+  radio: { width: 22, height: 22, borderRadius: radius.pill, borderWidth: 1.5, borderColor: color.lineStrong },
   radioOn: { borderWidth: 7, borderColor: color.primary },
-  rowItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
+  rowItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: space.sm },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
+  rowText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, borderBottomWidth: 1, borderBottomColor: color.line },
   box: { width: space.xl, height: space.xl, borderRadius: radius.xs, borderWidth: 1.5, borderColor: color.lineStrong,
     alignItems: 'center', justifyContent: 'center' },

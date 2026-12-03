@@ -192,3 +192,14 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'group', group_id: GROUP_ID }));
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'mine', group_id: null }));
 });
+
+test('Find a time from calendars is a switch that hides the date range when off', async () => {
+  fakeServer();
+  await renderScreen();
+  const toggle = await screen.findByLabelText('Find a time from calendars');
+  expect(toggle.props.value).toBe(true);
+  expect(screen.getByLabelText(/^Dates: /)).toBeTruthy();
+  await fireEvent(toggle, 'valueChange', false);
+  expect(screen.getByText('Not using calendars')).toBeTruthy();
+  expect(screen.queryByLabelText(/^Dates: /)).toBeNull();
+});
