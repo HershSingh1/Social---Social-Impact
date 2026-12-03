@@ -11,7 +11,7 @@ type StartAction = Extract<NewPlanAction, { kind: 'start_round' }>;
 /** The parts of the form a person chose; deadlines and dates resolved from "now" are not part of it. */
 export function fingerprint(draft: NewPlanDraft, action: StartAction): string {
   const { mode, title, description, timing, range, deadline, repeat, groupId } = draft;
-  return JSON.stringify([groupId, mode, title.trim(), description.trim(), timing, range, deadline, repeat, action]);
+  return JSON.stringify([groupId, mode, title.trim(), description.trim(), timing, range, deadline, repeat, draft.useCalendars !== false, action]);
 }
 
 /** The request to send: the saved one when the form is unchanged since it went out, otherwise a fresh one. */

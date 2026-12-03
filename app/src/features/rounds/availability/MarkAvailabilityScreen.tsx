@@ -21,6 +21,7 @@ export function saveErrorMessage(error: unknown): string {
     case 'not_collecting':
     case 'collection_closed': return 'Availability is closed for this round. Your changes weren’t saved.';
     case 'slot_not_in_round': return 'This round’s times changed. Your changes weren’t saved.';
+    case 'calendar_off_for_round': return 'This plan doesn’t use calendars. Mark your times by hand.';
     default: return 'Couldn’t save. Your changes are still here. Try again.';
   }
 }
@@ -41,7 +42,8 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
   const changes = useMemo(() => Object.entries(draft)
     .filter(([id, status]) => answers[id]?.status !== status || answers[id]?.source !== 'manual')
     .map(([slot_id, status]) => ({ slot_id, status, source: 'manual' as const })), [draft, answers]);
-  const syncedFromCalendar = Object.values(answers).some(a => a.source === 'calendar');
+  // A round that skips calendars (decision PL5) never shows the calendar legend or the synced line.
+  const syncedFromCalendar = meta.data?.use_calendars !== false && Object.values(answers).some(a => a.source === 'calendar');
 
   function paint(ids: Id[], status: AvailabilityStatus) {
     setDraft(current => ({ ...current, ...Object.fromEntries(ids.map(id => [id, status])) }));

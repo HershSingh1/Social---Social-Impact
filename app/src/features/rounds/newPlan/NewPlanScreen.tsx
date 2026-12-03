@@ -187,10 +187,9 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
     {draft.mode === 'decide' && <View style={styles.details}>
       <Overline>Details</Overline>
       <TextField label="Plan name" revised value={draft.title} maxLength={80} placeholder="Saturday hangout" onChangeText={title => edit({ title })} />
-      <Row icon="calendar" title="Find a time from calendars" line={draft.timing === 'find_time' ? rangeLine : 'Not using calendars'}
-        onPress={draft.timing === 'find_time' ? () => setPicker('range') : undefined}
-        trailing={<Switch accessibilityLabel="Find a time from calendars" value={draft.timing === 'find_time'}
-          onValueChange={on => edit({ timing: on ? 'find_time' : 'fixed' })} trackColor={{ true: color.primary, false: color.muted }} />} />
+      <Row icon="calendar" title="Find a time from calendars" line={rangeLine} onPress={() => setPicker('range')}
+        trailing={<Switch accessibilityLabel="Find a time from calendars" value={draft.useCalendars !== false}
+          onValueChange={useCalendars => edit({ useCalendars })} trackColor={{ true: color.primary, false: color.muted }} />} />
       {deadlineRow}
       <Row icon="repeat" title="Repeat" line={REPEAT_LABEL[draft.repeat ?? 'none']} onPress={() => setPicker('repeat')} />
       {error?.field === 'ideas' && <Label accessibilityRole="alert">{error.message}</Label>}

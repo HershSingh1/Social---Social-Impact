@@ -195,13 +195,24 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'mine', group_id: null }));
 });
 
-test('Find a time from calendars is a switch that hides the date range when off', async () => {
+test('Find a time from calendars is a switch, and off sends use_calendars false', async () => {
   fakeServer();
-  await renderScreen();
+  const { onStarted } = await renderScreen();
   const toggle = await screen.findByLabelText('Find a time from calendars');
   expect(toggle.props.value).toBe(true);
-  expect(screen.getByLabelText(/^Dates: /)).toBeTruthy();
   await fireEvent(toggle, 'valueChange', false);
-  expect(screen.getByText('Not using calendars')).toBeTruthy();
-  expect(screen.queryByLabelText(/^Dates: /)).toBeNull();
+  expect(screen.getByLabelText('Find a time from calendars').props.value).toBe(false);
+  await fireEvent.press(screen.getByText('Send quiz to 1 member'));
+  await waitFor(() => expect(onStarted).toHaveBeenCalled());
+  const [, args] = mockRpc.mock.calls.find(([fn]) => fn === 'start_round')!;
+  expect(args).toMatchObject({ mode: 'quiz', use_calendars: false });
+});
+
+test('use_calendars is left out unless the round skips calendars', () => {
+  const action = { kind: 'start_round', mode: 'quiz', experienceIds: quizIds } as const;
+  expect(startRoundArgs(draft(), action, now)).not.toHaveProperty('use_calendars');
+  expect(startRoundArgs(draft({ useCalendars: true }), action, now)).not.toHaveProperty('use_calendars');
+  expect(startRoundArgs(draft({ useCalendars: false }), action, now)).toMatchObject({ use_calendars: false });
+  // I already have an idea never carries it, even if the switch was turned off before changing mode.
+  expect(startRoundArgs(draft({ mode: 'idea', useCalendars: false }), { ...action, mode: 'find_time' }, now)).not.toHaveProperty('use_calendars');
 });
