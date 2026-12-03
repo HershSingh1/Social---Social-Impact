@@ -3,8 +3,8 @@
 // Two additions Figma doesn't draw: "Manage groups", so Join with code and the group list stay one tap away, and "All plans"
 // beside UP NEXT, which opens the full plans list with saved drafts (the Activity tab no longer shows it).
 import Feather from '@expo/vector-icons/Feather';
-import { useRouter } from 'expo-router';
-import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvatarStack, Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
@@ -73,6 +73,10 @@ export default function HomeScreen({ userId }: { userId: string }) {
   const name = useDisplayName(userId);
   useHomeRealtime();
   const [refreshing, setRefreshing] = useState(false);
+  // Home stays mounted behind the other tabs, so a group added somewhere else (another device, an admin seed)
+  // showed up on Profile and Manage groups but not here. Look again whenever the tab comes back.
+  const { refetch: refetchGroups } = groups;
+  useFocusEffect(useCallback(() => { void refetchGroups(); }, [refetchGroups]));
 
   const now = new Date();
   const upNext = useMemo(() => (hub.data ? pickUpNext(hub.data.plans) : null), [hub.data]);
