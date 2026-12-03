@@ -13,9 +13,15 @@ import { useAuth } from '../auth';
 import { buildPlansHub } from '../plans/hub';
 import { usePlansHubQuery } from '../plans/usePlansHub';
 
-// The native tab bar is 49 pt plus the bottom inset tall with 8 pt above its items (tabBarStyle in `(tabs)/_layout.tsx`);
-// each item has 5 pt padding and a 31 x 28 icon box, and the label sits 4 pt under it (react-navigation BottomTabItem).
+// The native tab bar is 49 pt plus the bottom inset tall. Measured on an iPhone 17 (874 pt tall) its icon centres are 31 pt
+// under the bar's top edge and the + 30 pt, with the label 16 pt below the icon centre. The offsets below put ours there;
+// they are measured, not derived from react-navigation's own padding, which the native bar absorbs into its fixed height.
 const TABBAR_HEIGHT = 49;
+const ICON_TOP = 19; // bar top to the top of a 24 pt icon
+const PLUS_TOP = 12; // bar top to the top of the 36 pt + button
+// Phones without a home indicator have no inset and a bar of 49 pt, where the same offsets would push the label out.
+const COMPACT_ICON_TOP = 5;
+const COMPACT_PLUS_TOP = 6;
 
 const ITEMS: { label: string; icon: IconName; href: string }[] = [
   { label: 'Home', icon: 'house', href: '/' },
@@ -27,6 +33,7 @@ const ITEMS: { label: string; icon: IconName; href: string }[] = [
 /** `createHref` is where + goes; on a group's hub it names the group so the Create sheet starts with it. */
 export function PinnedTabBar({ createHref = '/create' }: { createHref?: string }) {
   const insets = useSafeAreaInsets();
+  const tall = insets.bottom > 0;
   const { session } = useAuth();
   const hub = usePlansHubQuery();
   const badge = session && hub.data ? buildPlansHub(hub.data).badgeCount : 0;
@@ -35,7 +42,7 @@ export function PinnedTabBar({ createHref = '/create' }: { createHref?: string }
     const spoken = label === 'Activity' && badge
       ? `Activity, ${badge} ${badge === 1 ? 'item needs' : 'items need'} your response` : label;
     return <Pressable key={label} accessibilityRole="button" accessibilityLabel={spoken} onPress={open(href)}
-      style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.item, { paddingTop: tall ? ICON_TOP : COMPACT_ICON_TOP }, pressed && styles.pressed]}>
       <View style={styles.iconBox}>
         <Icon name={icon} size={size.tabBarIcon} color={color.textTertiary} />
         {label === 'Activity' && badge > 0 && <View style={styles.badge}><Label style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Label></View>}
@@ -43,11 +50,11 @@ export function PinnedTabBar({ createHref = '/create' }: { createHref?: string }
       <Label style={styles.label} maxFontSizeMultiplier={1.3}>{label}</Label>
     </Pressable>;
   };
-  return <View style={[styles.bar, { height: TABBAR_HEIGHT + insets.bottom, paddingBottom: insets.bottom }]}>
+  return <View style={[styles.bar, { height: TABBAR_HEIGHT + insets.bottom }]}>
     {item(ITEMS[0])}
     {item(ITEMS[1])}
     <Pressable accessibilityRole="button" accessibilityLabel="Create, new plan or new group" onPress={() => { router.push(createHref as Href); }}
-      style={styles.create}>
+      style={[styles.create, { paddingTop: tall ? PLUS_TOP : COMPACT_PLUS_TOP }]}>
       {({ pressed }) => <View style={[styles.plus, pressed && styles.pressed]}>
         <Icon name="plus" size={size.tabIcon} color={color.onPrimary} />
       </View>}
@@ -58,9 +65,9 @@ export function PinnedTabBar({ createHref = '/create' }: { createHref?: string }
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', paddingTop: space.sm, backgroundColor: color.bg, borderTopWidth: 1, borderTopColor: color.line },
-  item: { flex: 1, padding: 5, alignItems: 'center', justifyContent: 'flex-start', gap: space.xs },
-  iconBox: { width: 31, height: 28, alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', backgroundColor: color.bg, borderTopWidth: 1, borderTopColor: color.line },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', gap: space.xs },
+  iconBox: { width: size.tabBarIcon, height: size.tabBarIcon, alignItems: 'center', justifyContent: 'center' },
   create: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
   pressed: { opacity: opacity.pressed },
   label: { ...type.tab, color: color.textTertiary },
