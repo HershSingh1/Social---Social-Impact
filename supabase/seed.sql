@@ -7,7 +7,8 @@
 --
 -- Still missing before TEC-28 can close:
 --   * `checked_on` is null on every row (nobody has checked anything yet).
---   * `image_url` is null on every row (no licensed images chosen). Spec allows a category placeholder meanwhile.
+--   * `image_url` is null on every row except the three demo rows (photos at the end of this file). Spec allows a
+--     category placeholder meanwhile.
 --   * `lat`/`lng` are approximate where given and null where I could not place the venue (HOPE,
 --     several studios and operators). Acceptance requires coordinates inside Austin on every row.
 --   * Weekly trivia nights are `timing_kind = 'fixed'` with `sessions` null: nobody has confirmed dates yet.
@@ -383,3 +384,19 @@ values
 update public.experiences
 set sessions = '[{"start_local":"2026-11-17T20:00","end_local":"2026-11-17T22:00"},{"start_local":"2026-11-24T20:00","end_local":"2026-11-24T22:00"},{"start_local":"2026-12-01T20:00","end_local":"2026-12-01T22:00"},{"start_local":"2026-12-08T20:00","end_local":"2026-12-08T22:00"}]'::jsonb
 where name = 'Trivia at Gibson Street Bar' and sessions is null;
+
+-- =====================================================================================================
+-- Demo photos (Dec 2). Each is public domain on Wikimedia Commons, released by its photographer, so no credit is
+-- needed. Hill of Life has no public-domain photo of its own; it uses Barton Creek in the Greenbelt, where the
+-- trail ends. Commons pages:
+--   Mount Bonnell        https://commons.wikimedia.org/wiki/File:Mount_Bonnell_2008.jpg
+--   Barton Springs swim  https://commons.wikimedia.org/wiki/File:360_Barton_Springs_5July08_(9).JPG
+--   Hill of Life picnic  https://commons.wikimedia.org/wiki/File:BartonCreekGreenbelt.jpg
+-- =====================================================================================================
+update public.experiences e set image_url = photo.url
+from (values
+  ('Mount Bonnell', 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/68/Mount_Bonnell_2008.jpg/960px-Mount_Bonnell_2008.jpg'),
+  ('Barton Springs swim', 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/cf/360_Barton_Springs_5July08_%289%29.JPG/960px-360_Barton_Springs_5July08_%289%29.JPG'),
+  ('Hill of Life picnic', 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0a/BartonCreekGreenbelt.jpg/960px-BartonCreekGreenbelt.jpg')
+) as photo (name, url)
+where e.name = photo.name;

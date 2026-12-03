@@ -68,13 +68,14 @@ try {
   await db.exec(await sql('catalog.sql'));
   check('catalog.sql changes nothing on a seeded database',
     await rows('select md5(e::text) h from public.experiences e order by id'), before);
-  const outdoorsUnder25 = (await rows(`select name, lat is not null and lng is not null as pin, address is not null as meet
+  const outdoorsUnder25 = (await rows(`select name, lat is not null and lng is not null as pin, address is not null as meet,
+    image_url is not null as photo
     from public.experiences where status = 'published' and category = 'Outdoors'
       and (price_kind = 'free' or (price_kind in ('exact', 'estimated') and coalesce(price_max, price_min) <= 25))
     order by name`));
   for (const name of ['Barton Springs swim', 'Hill of Life picnic', 'Mount Bonnell'])
-    check(`${name} shows under Outdoors + Under $25 with a pin and a meeting point`,
-      outdoorsUnder25.find(row => row.name === name), { name, pin: true, meet: true });
+    check(`${name} shows under Outdoors + Under $25 with a pin, a meeting point and a photo`,
+      outdoorsUnder25.find(row => row.name === name), { name, pin: true, meet: true, photo: true });
   check('every Outdoors + Under $25 row has a pin', outdoorsUnder25.filter(row => !row.pin).map(row => row.name), []);
 
   // People.
