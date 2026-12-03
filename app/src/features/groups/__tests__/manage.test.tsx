@@ -48,20 +48,21 @@ function renderAs(userId: string, onBack = () => {}) {
   </QueryClientProvider>);
 }
 const press = (name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
+const menu = () => press('Group menu');
 
 test('members see Leave group but none of the owner controls', async () => {
   await renderAs('jordan');
   expect(await screen.findByText('K7Q 2MX')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Leave Saturday crew' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Revoke group code' })).toBeNull();
-  expect(screen.queryByRole('button', { name: /^Manage/ })).toBeNull();
+  await menu();
+  expect(screen.getByRole('button', { name: 'Leave group' })).toBeTruthy();
+  for (const name of ['New code', 'Revoke code', 'Remove member', 'Transfer ownership']) expect(screen.queryByRole('button', { name })).toBeNull();
 });
 
 test('the owner revokes the code after confirming', async () => {
   await renderAs('maya');
   await screen.findByText('K7Q 2MX');
-  expect(screen.queryByRole('button', { name: 'Manage Maya' })).toBeNull();
-  await press('Revoke group code');
+  await menu();
+  await press('Revoke code');
   expect(screen.getByText('Revoke K7Q 2MX?')).toBeTruthy();
   await press('Revoke code');
   expect(mockCalls).toContainEqual(['revoke_code', { group_id: 'g1' }]);
@@ -72,8 +73,9 @@ test('the owner removes a member, and a server refusal stays on the sheet', asyn
   mockRpc.remove_member = () => ({ data: null, error: { message: 'not_owner' } });
   await renderAs('maya');
   await screen.findByText('K7Q 2MX');
-  await press('Manage Jordan');
-  await press('Remove Jordan from the group');
+  await menu();
+  await press('Remove member');
+  await press('Remove member: Jordan');
   expect(screen.getByText('Remove Jordan?')).toBeTruthy();
   await press('Remove');
   expect(await screen.findByText('Only the group’s owner can do that.')).toBeTruthy();
@@ -83,8 +85,11 @@ test('the owner removes a member, and a server refusal stays on the sheet', asyn
 test('removed people are listed for the owner with Allow back', async () => {
   mockRemoved = { data: [{ user_id: 'sam', removed_at: '2026-11-11T18:00:00Z' }], error: null };
   await renderAs('maya');
-  await screen.findByText('Removed');
-  await press('Allow Removed member back');
+  await screen.findByText('K7Q 2MX');
+  await menu();
+  await press('Removed members');
+  await press('Removed members: Removed member');
+  expect(screen.getByText('Allow Removed member back?')).toBeTruthy();
   await press('Allow back');
   expect(mockCalls).toContainEqual(['allow_back', { group_id: 'g1', user_id: 'sam' }]);
 });
@@ -93,7 +98,8 @@ test('a member leaves after confirming and goes back', async () => {
   const onBack = jest.fn();
   await renderAs('jordan', onBack);
   await screen.findByText('K7Q 2MX');
-  await press('Leave Saturday crew');
+  await menu();
+  await press('Leave group');
   await press('Leave group');
   expect(mockCalls).toContainEqual(['leave_group', { group_id: 'g1' }]);
   expect(onBack).toHaveBeenCalled();
