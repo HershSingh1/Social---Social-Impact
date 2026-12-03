@@ -89,7 +89,7 @@ export function TextField({ label, error, style, revised = false, accessibilityL
 
 // 34 pt tall in Figma; the pressable around it is 44 pt.
 // Figma 4.1 Discover · parity (4322:7779): selected is amber (#ffdfa6, 1.5 #eda545 border, soft amber shadow), unselected
-// is white with a 1 pt #e2cbcf border. Selected keeps its check so the state is never colour alone.
+// is white with a 1 pt #e2cbcf border. No check mark, as in Figma; screen readers get the checked state.
 // `variant` is kept so existing callers compile; the amber fill now belongs to the selected state, not to a variant.
 export function Chip({ label, selected = false, disabled = false, onPress }: {
   label: string; selected?: boolean; disabled?: boolean; variant?: 'default' | 'quick'; onPress: () => void;
@@ -99,7 +99,7 @@ export function Chip({ label, selected = false, disabled = false, onPress }: {
     style={[styles.hitArea, styles.hug]}>
     <View style={[styles.chip, selected ? styles.chipSelected : styles.chipDefault,
       disabled && styles.disabled]}>
-      <Label style={[type.subhead, { color: selected ? color.primary : color.text }]}>{selected ? `✓ ${label}` : label}</Label>
+      <Label style={[type.subhead, { color: selected ? color.primary : color.text }]}>{label}</Label>
     </View>
   </Pressable>;
 }

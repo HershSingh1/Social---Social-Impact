@@ -41,8 +41,9 @@ test('a row with no friend shows no friend line', async () => {
   expect(screen.queryByText(/interested|saved this/)).toBeNull();
 });
 
-test('a selected chip reports checked and keeps its check mark', async () => {
+test('a selected chip reports checked and shows no check mark', async () => {
   await render(<Chip label="Music" selected onPress={() => undefined} />);
   expect(screen.getByRole('checkbox', { name: 'Music' }).props.accessibilityState.checked).toBe(true);
-  expect(screen.getByText('✓ Music')).toBeTruthy();
+  expect(screen.getByText('Music')).toBeTruthy();
+  expect(screen.queryByText(/✓/)).toBeNull();
 });
