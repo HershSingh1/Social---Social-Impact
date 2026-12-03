@@ -1,14 +1,15 @@
 // Figma: 4196:4148 Map → group picker, 4171:472 Location sharing opt-in (file 2kbelG2zUMSgjLrSy0YLUF).
 // Visual fidelity unverified: built from node IDs and the Save sheet pattern while the Figma MCP was rate-limited.
+import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Empty, ErrorState, Label, Loading, Sheet } from '../../ui';
-import { color, minTap, radius, space, type } from '../../ui/theme';
+import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { formatTime } from '../../lib/format';
 import { groupLocationKey, locationShareMessage, myLocationSharesKey, setGroupLocation, type LocationShare } from '../groups/api';
 import { useMyGroups } from '../groups/useMyGroups';
-import { currentFix, useMyLocationShares } from './groupLocation';
+import { currentFix, useGroupLocation, useMyLocationShares } from './groupLocation';
 
 type Props = { visible: boolean; onClose: () => void; userId: string };
 type Notice = { groupId: string; text: string };
@@ -35,18 +36,17 @@ function Row({ name, share, busy, onToggle, onRefresh }: {
   </View>;
 }
 
-// Group picker + opt-in (D3). Everything starts Off. Turning a group On asks the phone for location at that moment,
-// then shares one approximate spot with that group only; Off removes it. Denied leaves it Off and says why.
-export function GroupLocationSheet({ visible, onClose, userId }: Props) {
+/** Turns sharing with one group on or off. On asks the phone for location at that moment and sends one approximate
+ * spot to that group only; Off removes it. Denied leaves it Off and says why. A second tap while busy does nothing. */
+export function useShareChange(userId: string) {
   const queryClient = useQueryClient();
-  const groups = useMyGroups(userId);
-  const shares = useMyLocationShares(userId);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const locked = useRef(false);
 
-  async function change(groupId: string, on: boolean) {
-    if (locked.current) return;
+  /** Resolves true when the change was saved. */
+  async function change(groupId: string, on: boolean): Promise<boolean> {
+    if (locked.current) return false;
     locked.current = true;
     setBusyId(groupId);
     setNotice(null);
@@ -56,7 +56,7 @@ export function GroupLocationSheet({ visible, onClose, userId }: Props) {
         const fix = await currentFix();
         if (fix.status !== 'granted') {
           setNotice({ groupId, text: fix.status === 'denied' ? LOCATION_DENIED : 'Couldn’t read your location, so nothing was shared. Try again.' });
-          return;
+          return false;
         }
         point = fix.point;
       }
@@ -65,13 +65,23 @@ export function GroupLocationSheet({ visible, onClose, userId }: Props) {
         queryClient.invalidateQueries({ queryKey: myLocationSharesKey }),
         queryClient.invalidateQueries({ queryKey: groupLocationKey(userId, groupId) }),
       ]);
+      return true;
     } catch (error) {
       setNotice({ groupId, text: locationShareMessage(error) });
+      return false;
     } finally {
       locked.current = false;
       setBusyId(null);
     }
   }
+  return { busyId, notice, change };
+}
+
+// Group picker (D3). Everything starts Off; each group is turned on separately.
+export function GroupLocationSheet({ visible, onClose, userId }: Props) {
+  const groups = useMyGroups(userId);
+  const shares = useMyLocationShares(userId);
+  const { busyId, notice, change } = useShareChange(userId);
 
   const sharing = new Map((shares.data ?? []).map(share => [share.groupId, share]));
   const list = groups.data ?? [];
@@ -94,7 +104,32 @@ export function GroupLocationSheet({ visible, onClose, userId }: Props) {
   </Sheet>;
 }
 
+// Groups already asked about this session. "Not now" or a decision is not asked again until the app restarts.
+const asked = new Set<string>();
+
+/** 4171:472 Location sharing opt-in: asked the first time the Map shows a group the viewer isn't sharing with. Sharing
+ * stays off until they agree. */
+export function LocationOptIn({ userId, groupId, groupName }: { userId?: string; groupId?: string; groupName: string }) {
+  const location = useGroupLocation(userId, groupId);
+  const { notice, change } = useShareChange(userId ?? '');
+  const [, setDecided] = useState(0);
+  const ask = Boolean(userId && groupId) && location.data?.state === 'not_sharing' && !asked.has(groupId!);
+  function close() {
+    asked.add(groupId!);
+    setDecided(n => n + 1);
+  }
+  return <Sheet title={`Share your location with ${groupName}?`} visible={ask} onClose={close} showClose={false}
+    leading={<View style={styles.optInIcon}><Feather name="map-pin" size={size.mapIcon} color={color.orangeInk} /></View>}>
+    <Label style={styles.caption}>They’ll see an approximate spot on this map. You can turn it off anytime.</Label>
+    {notice && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice.text}</Label>}
+    <Button label="Share approximate location"
+      onPress={async () => { if (await change(groupId!, true)) close(); }} />
+    <Button label="Not now" variant="text" onPress={close} />
+  </Sheet>;
+}
+
 const styles = StyleSheet.create({
+  optInIcon: { width: minTap, height: minTap, borderRadius: radius.sm, backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
   list: { gap: space.xs },
   caption: { ...type.caption, color: color.textSecondary },

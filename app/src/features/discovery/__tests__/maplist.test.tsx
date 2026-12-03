@@ -1,11 +1,13 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import * as Location from 'expo-location';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { chicagoToday } from '../dates';
 import { FiltersProvider } from '../FiltersContext';
 import { MapListScreen } from '../MapListScreen';
 import { matchesSearch } from '../search';
+import { groupLocationKey } from '../../groups/api';
 import { myGroupsKey } from '../../groups/overview';
 import { savesKey } from '../saves';
 import { EXPERIENCES_KEY, type Experience } from '../useExperiences';
@@ -186,7 +188,7 @@ test('context chips switch between all of Austin, my saves and a group', async (
   expect(screen.queryByRole('button', { name: 'Pin Barton Springs Pool' })).toBeNull();
 });
 
-test('the controls follow Figma 4.3: round buttons, a title and the category circles', async () => {
+test('the controls follow Figma 4.3: round buttons, a title and the quick-filter circles', async () => {
   await show();
   for (const name of ['Show list', 'Search activities', 'Filters', 'Locate me']) expect(screen.getByRole('button', { name })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Austin.' })).toBeTruthy();
@@ -194,7 +196,7 @@ test('the controls follow Figma 4.3: round buttons, a title and the category cir
   expect(screen.getByRole('checkbox', { name: 'Outdoors' })).toBeTruthy();
 });
 
-test('a category circle and a quick filter narrow the pins, and tapping again clears them', async () => {
+test('a quick-filter circle narrows the pins, and tapping it again clears it', async () => {
   await show();
   await press('checkbox', 'Outdoors');
   expect(screen.getByRole('checkbox', { name: 'Outdoors' }).props.accessibilityState.checked).toBe(true);
@@ -209,6 +211,74 @@ test('a category circle and a quick filter narrow the pins, and tapping again cl
   expect(screen.getByRole('button', { name: 'Pin Barton Springs Pool' })).toBeTruthy();
 });
 
+test('signed in, 4.3 shows all seven quick filters and no share-location button; they combine and carry to the List', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const tonight = `${chicagoToday()}T19:00`;
+  client.setQueryData(EXPERIENCES_KEY, [...CATALOG,
+    row('e', 'Night market', 'Food and drink', 'East Austin', { timing_kind: 'fixed', sessions: [{ start_local: tonight, end_local: null }] })]);
+  client.setQueryData([...savesKey, 'me'], [
+    { experience_id: 'a', user_id: 'me', group_id: null },
+    { experience_id: 'e', user_id: 'me', group_id: 'g1' },
+    { experience_id: 'c', user_id: 'maya', group_id: 'g1' },
+  ]);
+  client.setQueryData([...myGroupsKey, 'me'], [{ id: 'g1', name: 'Saturday crew', memberCount: 2, faces: [], next: '' }]);
+  await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={onOpen} userId="me" /></FiltersProvider></QueryClientProvider>
+  </SafeAreaProvider>);
+  await press('button', 'Show map');
+  const circles = screen.getByLabelText('Quick filters');
+  expect(within(circles).getAllByRole('checkbox').map(c => c.props.accessibilityLabel))
+    .toEqual(['Top picks', 'Events', 'Friends', 'Tonight', 'Free', 'Outdoors', 'Saved']);
+  expect(screen.queryByRole('button', { name: 'Share my location with a group' })).toBeNull();
+  const pins = () => screen.queryAllByRole('button', { name: /^Pin / }).map(pin => pin.props.accessibilityLabel.replace('Pin ', '')).sort();
+
+  await press('checkbox', 'Saved');
+  expect(pins()).toEqual(['Barton Springs Pool', 'Night market']);
+  await press('checkbox', 'Tonight');
+  expect(pins()).toEqual(['Night market']);
+  await press('checkbox', 'Saved');
+  await press('checkbox', 'Tonight');
+  await press('checkbox', 'Friends');
+  expect(pins()).toEqual(['Sketch and stroll']);
+
+  await press('button', 'Show list');
+  expect(screen.getByRole('checkbox', { name: 'Friends' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByRole('button', { name: 'Sketch and stroll' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Barton Springs Pool' })).toBeNull();
+  await press('checkbox', 'Friends');
+  expect(screen.queryByRole('checkbox', { name: 'Friends' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Barton Springs Pool' })).toBeTruthy();
+});
+
+test('when nothing in the results has a map position, the Map says so and offers the List', async () => {
+  await show([row('x', 'Trivia night', 'Games and trivia', 'Downtown', { lat: null, lng: null })]);
+  expect(screen.queryAllByRole('button', { name: /^Pin / })).toHaveLength(0);
+  expect(screen.getByText('None of these have a map location yet.')).toBeTruthy();
+  await press('button', 'See them in the list');
+  expect(screen.getByRole('button', { name: 'Trivia night' })).toBeTruthy();
+});
+
+test('a group with nothing saved keeps its map, so location sharing can still start there', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(EXPERIENCES_KEY, CATALOG);
+  client.setQueryData([...savesKey, 'me'], [{ experience_id: 'a', user_id: 'me', group_id: null }]);
+  client.setQueryData([...myGroupsKey, 'me'], [{ id: 'g2', name: 'Climbers', memberCount: 3, faces: [], next: '' }]);
+  client.setQueryData(groupLocationKey('me', 'g2'), { state: 'not_sharing', pins: [], minSharers: 3, midpoint: null });
+  await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={onOpen} userId="me" /></FiltersProvider></QueryClientProvider>
+  </SafeAreaProvider>);
+  await press('button', 'Show map');
+  await press('checkbox', 'Climbers');
+  expect(screen.getByText('Share your location with Climbers?')).toBeTruthy();
+  await press('button', 'Not now');
+  expect(screen.getByTestId('map')).toBeTruthy();
+  expect(screen.queryAllByRole('button', { name: /^Pin / })).toHaveLength(0);
+  expect(screen.getByText('Nothing saved in Climbers yet. Open an activity and tap Save to add it here.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Share my location' })).toBeTruthy();
+  await press('button', 'Explore Austin');
+  expect(screen.getByRole('button', { name: 'Pin Clay and conversation' })).toBeTruthy();
+});
+
 test('the filter button opens the Filters sheet', async () => {
   await show();
   await press('button', 'Filters');
@@ -219,11 +289,12 @@ test('map pins, the pin preview and list rows show the same items and words for 
   await show([...CATALOG, row('d', 'Pop-up market', 'Food and drink', 'Downtown', { lat: null, lng: null, price_kind: 'unknown', price_min: null, price_max: null })]);
   await press('checkbox', 'Under $25');
   const pins = screen.getAllByRole('button', { name: /^Pin / }).map(pin => pin.props.accessibilityLabel.replace('Pin ', ''));
-  expect(screen.getByText('1 result has no map location.')).toBeTruthy();
+  expect(pins).not.toContain('Pop-up market'); // no coordinates, so no pin and, as in 4.3, no banner about it
+  expect(screen.queryByText(/no map location/)).toBeNull();
   await press('button', 'Pin Clay and conversation');
   const preview = screen.getByText(/^\$20 · .* mi · Make something$/).props.children;
 
-  await press('button', 'See all in list');
+  await press('button', 'Show list');
   const names = [...pins, 'Pop-up market'];
   const rows = screen.getAllByRole('button').map(button => String(button.props.accessibilityLabel).replace(', selected', ''))
     .filter(label => names.includes(label) || CATALOG.some(item => item.name === label));

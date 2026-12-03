@@ -21,8 +21,9 @@ export function GroupPinMarkers({ userId, groupId }: { userId?: string; groupId?
   </>;
 }
 
-/** The status line over the map: Loading, Error (Try again keeps the pins), Empty and Ready in words. */
-export function GroupPinsStatus({ userId, groupId, groupName }: { userId?: string; groupId?: string; groupName: string }) {
+/** The status line over the map: Loading, Error (Try again keeps the pins), Empty and Ready in words. `onShare` opens
+ * the sharing sheet, to start sharing after "Not now" or to stop; 4.3 has no header button for it. */
+export function GroupPinsStatus({ userId, groupId, groupName, onShare }: { userId?: string; groupId?: string; groupName: string; onShare?: () => void }) {
   const query = useGroupLocation(userId, groupId);
   if (!groupId) return null;
   if (query.gone) return <View style={styles.note}>
@@ -37,6 +38,7 @@ export function GroupPinsStatus({ userId, groupId, groupName }: { userId?: strin
   return <View style={styles.note}>
     {query.isError && <Label accessibilityRole="alert">Couldn’t refresh. Showing what was here before.</Label>}
     <Label accessibilityLiveRegion="polite">{locationSummary(groupName, query.data)}</Label>
+    {onShare && <Button label={query.data.state === 'not_sharing' ? 'Share my location' : 'Sharing settings'} size="small" variant="secondary" onPress={onShare} />}
     {query.isError && <Button label="Try again" size="small" variant="secondary" onPress={async () => { await query.refetch(); }} />}
   </View>;
 }

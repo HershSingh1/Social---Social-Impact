@@ -1,11 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 import { Label } from '../../ui';
 import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { useFilters } from './FiltersContext';
-import { ACTIVITY_CATEGORIES, type ActivityCategory } from './filters';
+import { QUICK_LABEL, type QuickFilter } from './quick';
 import { cardPrice, isEvent, nextSession } from './catalog';
 import { formatCardDateLine, joinMeta } from '../../lib/format';
 import type { Experience } from './useExperiences';
@@ -25,24 +26,39 @@ export function RoundButton({ icon, label, selected, onPress }: {
   </Pressable>;
 }
 
-const CATEGORY_ICON: Record<ActivityCategory, IconName> = {
-  'Art and walks': 'image', 'Make something': 'tool', Outdoors: 'sun', 'Food and drink': 'coffee',
-  'Games and trivia': 'target', 'Music and film': 'music', Active: 'activity',
-};
+type QuickIcon = { feather: IconName } | { mci: ComponentProps<typeof MaterialCommunityIcons>['name'] };
+type QuickItem = { label: string; icon: QuickIcon; on: boolean; toggle: () => void };
 
-/** The row of category circles under the chips. Tapping one sets the Activity filter; tapping it again clears it. */
-export function CategoryRow() {
-  const { filters, setActivity } = useFilters();
+/** The 4.3 quick filters under the chips: Top picks, Events, Friends, Tonight, Free, Outdoors, Saved. Each one is a
+ * toggle and they combine. Free and Outdoors are the Filters sheet's price and activity, so the sheet shows them too.
+ * Friends and Saved need an account. */
+export function QuickFilterRow({ on, onToggle, signedIn }: { on: ReadonlySet<QuickFilter>; onToggle: (filter: QuickFilter) => void; signedIn: boolean }) {
+  const { filters, setPrice, setActivity } = useFilters();
+  const quick = (filter: QuickFilter, icon: QuickIcon): QuickItem =>
+    ({ label: QUICK_LABEL[filter], icon, on: on.has(filter), toggle: () => onToggle(filter) });
+  const free = filters.price === 'free';
+  const outdoors = filters.activity === 'Outdoors';
+  const items: QuickItem[] = [
+    quick('top-picks', { mci: 'star-four-points-outline' }),
+    quick('events', { mci: 'ticket-outline' }),
+    ...(signedIn ? [quick('friends', { feather: 'users' })] : []),
+    quick('tonight', { feather: 'clock' }),
+    { label: 'Free', icon: { feather: 'dollar-sign' }, on: free, toggle: () => setPrice(free ? 'any' : 'free') },
+    { label: 'Outdoors', icon: { feather: 'compass' }, on: outdoors, toggle: () => setActivity(outdoors ? 'all' : 'Outdoors') },
+    ...(signedIn ? [quick('saved', { feather: 'bookmark' })] : []),
+  ];
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={styles.categories}
-    accessibilityRole="radiogroup" accessibilityLabel="Activity">
-    {ACTIVITY_CATEGORIES.map(category => {
-      const selected = filters.activity === category;
-      return <Pressable key={category} accessibilityRole="checkbox" accessibilityLabel={category}
-        accessibilityState={{ checked: selected }} onPress={() => setActivity(selected ? 'all' : category)} style={styles.category}>
-        <View style={[styles.circle, selected && styles.circleSelected]}>
-          <Feather name={CATEGORY_ICON[category]} size={size.mapIcon} color={selected ? color.onPrimary : color.orangeInk} />
+    accessibilityLabel="Quick filters">
+    {items.map(item => {
+      const tint = item.on ? color.onPrimary : color.text;
+      return <Pressable key={item.label} accessibilityRole="checkbox" accessibilityLabel={item.label}
+        accessibilityState={{ checked: item.on }} onPress={item.toggle} style={styles.category}>
+        <View style={[styles.circle, item.on && styles.circleSelected]}>
+          {'feather' in item.icon
+            ? <Feather name={item.icon.feather} size={size.mapIcon} color={tint} />
+            : <MaterialCommunityIcons name={item.icon.mci} size={size.mapIcon} color={tint} />}
         </View>
-        <Label style={styles.categoryLabel} numberOfLines={2}>{category}</Label>
+        <Label style={styles.categoryLabel} numberOfLines={2}>{item.label}</Label>
       </Pressable>;
     })}
   </ScrollView>;

@@ -18,7 +18,7 @@ import { useMyGroups } from '../groups/useMyGroups';
 import { CommunityCard, CommunityControls, DiscoverSegments, PremiumInformation } from './Community';
 import { DiscoveryResults } from './DiscoveryResults';
 import { FeedHeader, FeedRow, SearchRow, SeasonalCard } from './Feed';
-import { GroupLocationSheet } from './GroupLocationSheet';
+import { GroupLocationSheet, LocationOptIn } from './GroupLocationSheet';
 import { GroupPinMarkers, GroupPinsStatus } from './GroupPins';
 import { LocalSpotTags } from './localSpots';
 import { FilterSheet } from './FilterBar';
@@ -28,7 +28,8 @@ import { cardMeta, catalogView, DEFAULT_CITY, type Origin, originPoint } from '.
 import { type CityChoice, CitySheet } from './CitySheet';
 import { chicagoToday, dateFilterLabel } from './dates';
 import { countActiveFilters } from './filters';
-import { CategoryRow, labelledPins, PlaceMarker, RoundButton } from './MapControls';
+import { labelledPins, PlaceMarker, QuickFilterRow, RoundButton } from './MapControls';
+import { QUICK_LABEL, quickMatcher, type QuickFilter } from './quick';
 import { contextIds, EXPLORE, isSavedAnywhere, type MapContext, useSaves } from './saves';
 import { SaveSheet } from './SaveSheet';
 import { AUSTIN, SEARCH_DELAY_MS } from './search';
@@ -62,13 +63,17 @@ function PreviewCard({ item, origin, onOpen, community }: { item: Experience; or
 }
 
 /** `groupId` is set when the map shows a group: its opt-in pins and midpoint are drawn and described (D3). */
-type Place = { origin: Origin; locationNote?: string; userId?: string; groupId?: string; groupName: string; onLocate: () => void; onChooseCity: () => void };
+type Place = { origin: Origin; locationNote?: string; userId?: string; groupId?: string; groupName: string; onLocate: () => void; onChooseCity: () => void; onShareLocation: () => void };
 
-function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, place, community, onAreaAction, onSelect, onOpen, onShowList }: {
-  items: Experience[]; offMap: number; selected?: Experience; area?: Region; pendingArea?: Region; top: number; bottom: number;
-  place: Place; community: boolean; onAreaAction: (action: AreaSearchAction) => void;
+/** What the map says when it has no pins: by default that none of the results has a map position. */
+type MapEmpty = { text: string; action: string; onPress: () => void };
+
+function MapPane({ items, selected, area, pendingArea, top, bottom, place, community, empty, onAreaAction, onSelect, onOpen, onShowList }: {
+  items: Experience[]; selected?: Experience; area?: Region; pendingArea?: Region; top: number; bottom: number;
+  place: Place; community: boolean; empty?: MapEmpty; onAreaAction: (action: AreaSearchAction) => void;
   onSelect: (id?: string) => void; onOpen: (id: string) => void; onShowList: () => void;
 }) {
+  const note = empty ?? { text: 'None of these have a map location yet.', action: 'See them in the list', onPress: onShowList };
   const map = useRef<MapView>(null);
   const center = originPoint(place.origin);
   const first = useRef(true);
@@ -106,10 +111,12 @@ function MapPane({ items, offMap, selected, area, pendingArea, top, bottom, plac
       {pendingArea && <View style={styles.searchArea}><Button label="Search this area" size="small" onPress={() => onAreaAction({ type: 'apply' })} /></View>}
       <View style={styles.flex} pointerEvents="none" />
       {place.locationNote && <Label accessibilityRole="alert" style={styles.note}>{place.locationNote}</Label>}
-      <GroupPinsStatus userId={place.userId} groupId={place.groupId} groupName={place.groupName} />
-      {offMap > 0 && <View style={styles.offMap}>
-        <Label style={styles.offMapText}>{offMap === 1 ? '1 result has no map location.' : `${offMap} results have no map location.`}</Label>
-        <Button label="See all in list" variant="text" size="small" onPress={onShowList} />
+      <GroupPinsStatus userId={place.userId} groupId={place.groupId} groupName={place.groupName} onShare={place.onShareLocation} />
+      <LocationOptIn userId={place.userId} groupId={place.groupId} groupName={place.groupName} />
+      {/* 4.3 has no off-map banner; this shows only when there are no pins, so the map isn't blank without a word. */}
+      {items.length === 0 && <View style={styles.unplaced}>
+        <Label accessibilityLiveRegion="polite" style={styles.unplacedText}>{note.text}</Label>
+        <Button label={note.action} variant="text" size="small" onPress={note.onPress} />
       </View>}
       {selected && <PreviewCard item={selected} origin={place.origin} community={community} onOpen={() => onOpen(selected.id)} />}
       <View style={styles.titleRow} pointerEvents="box-none">
@@ -159,12 +166,14 @@ type ChipsProps = {
   /** "Fits everyone's budget" (P1-05): drawn only when the server returned a list for the chosen group. */
   budget?: { available: boolean; on: boolean; failed: boolean; onToggle: () => void; onRetry: () => void };
   onContext: (context: MapContext) => void; onClearArea: () => void;
-  /** On the 4.1 feed the filter chips take the quick style and the category circles are left out. */
+  /** The 4.3 quick filters that are on. The Map draws them as circles; the 4.1 feed lists them as chips. */
+  quickOn: ReadonlySet<QuickFilter>; onQuick: (filter: QuickFilter) => void;
+  /** On the 4.1 feed the filter chips take the quick style and the quick-filter circles are left out. */
   feed: boolean;
 };
 
-// The group chips, quick filters and category circles. On the Map they sit at the bottom, on the List under the buttons.
-function Chips({ userId, context, groups, areaApplied, collections, collectionId, onCollection, budget, onContext, onClearArea, feed }: ChipsProps) {
+// The group chips, filter chips and quick-filter circles. On the Map they sit at the bottom, on the List under the buttons.
+function Chips({ userId, context, groups, areaApplied, collections, collectionId, onCollection, budget, onContext, onClearArea, quickOn, onQuick, feed }: ChipsProps) {
   const { filters, setPrice, setDate, setIncludeUnknownPrices } = useFilters();
   const quick = feed ? 'quick' : 'default';
   const weekend = filters.date === 'this-weekend';
@@ -178,7 +187,9 @@ function Chips({ userId, context, groups, areaApplied, collections, collectionId
           onPress={() => onContext({ kind: 'group', groupId: group.id })} />)}
       </View>}
       <Chip label="This weekend" variant={quick} selected={weekend} onPress={() => setDate(weekend ? 'any' : 'this-weekend')} />
-      <Chip label="Free" variant={quick} selected={filters.price === 'free'} onPress={() => setPrice(filters.price === 'free' ? 'any' : 'free')} />
+      {/* On the Map, Free is one of the quick-filter circles. */}
+      {feed && <Chip label="Free" variant={quick} selected={filters.price === 'free'} onPress={() => setPrice(filters.price === 'free' ? 'any' : 'free')} />}
+      {feed && [...quickOn].map(filter => <Chip key={filter} label={QUICK_LABEL[filter]} selected onPress={() => onQuick(filter)} />)}
       <Chip label="Under $25" variant={quick} selected={filters.price === 'under25'} onPress={() => setPrice(filters.price === 'under25' ? 'any' : 'under25')} />
       {budget?.available && <Chip label="Fits everyone’s budget" selected={budget.on} onPress={budget.onToggle} />}
       {filters.date !== 'any' && !weekend && <Chip label={dateFilterLabel(filters.date)} selected onPress={() => setDate('any')} />}
@@ -194,7 +205,7 @@ function Chips({ userId, context, groups, areaApplied, collections, collectionId
       <Label accessibilityRole="alert" style={type.bodyStrong}>Couldn’t check the group’s budgets. Showing every activity.</Label>
       <Button label="Try again" size="small" variant="secondary" onPress={budget.onRetry} />
     </View>}
-    {!feed && <CategoryRow />}
+    {!feed && <QuickFilterRow on={quickOn} onToggle={onQuick} signedIn={Boolean(userId)} />}
   </View>;
 }
 
@@ -210,6 +221,7 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
   const [selectedId, setSelectedId] = useState<string>();
   const [context, setContext] = useState<MapContext>(EXPLORE);
   const [collectionId, setCollectionId] = useState<string>();
+  const [quick, setQuick] = useState<ReadonlySet<QuickFilter>>(new Set());
   const [budgetGroup, setBudgetGroup] = useState<string>(); // the group the budget chip is on for
   const [headerHeight, setHeaderHeight] = useState(0);
   const [chipsHeight, setChipsHeight] = useState(0);
@@ -230,6 +242,8 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
   const catalog = useExperiences().data;
   const collections = useCollections();
   const today = chicagoToday();
+  const matchesQuick = useMemo(() => (quick.size ? quickMatcher(quick, { saves: saves.data ?? [], userId, today }) : undefined),
+    [quick, saves.data, userId, today]);
   const seasonal = useMemo(() => (collections.data ?? [])
     .filter(collection => collectionState(collection, catalog ?? [], today) === 'valid')
     .map(collection => ({ collection, ids: seasonalIds(collection, catalog ?? [], today) })),
@@ -286,6 +300,15 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
     clearFilters();
     dispatchArea({ type: 'clear' });
     setCollectionId(undefined); setBudgetGroup(undefined);
+    setQuick(new Set());
+  }
+
+  function toggleQuick(filter: QuickFilter) {
+    setQuick(on => {
+      const next = new Set(on);
+      if (!next.delete(filter)) next.add(filter);
+      return next;
+    });
   }
 
   function chooseSurface(nextCommunity: boolean) {
@@ -301,7 +324,7 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
     collections={seasonal.map(s => s.collection)} collectionId={activeCollection?.collection.id} onCollection={setCollectionId}
     budget={budgetGroupId ? { available: budgetAvailable, on: budgetOn, failed: budgetCheck.isError,
       onToggle: () => setBudgetGroup(budgetOn ? undefined : budgetGroupId), onRetry: () => { void budgetCheck.refetch(); } } : undefined}
-    onContext={setContext} onClearArea={() => dispatchArea({ type: 'clear' })} feed={inFeed} />;
+    onContext={setContext} onClearArea={() => dispatchArea({ type: 'clear' })} quickOn={quick} onQuick={toggleQuick} feed={inFeed} />;
 
   // 4.1 Discover · revised (4208:5127): the header sits above the feed instead of floating over a map.
   const feedHeader = <View style={[styles.feedTop, { paddingTop: top + space.sm }]}>
@@ -321,12 +344,12 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
         ? <View style={{ paddingTop: inFeed ? 0 : headerHeight }}>{saves.isError
           ? <ErrorState message="Couldn’t load saved ideas." onRetry={async () => { await saves.refetch(); }} />
           : <Loading label="Loading saved ideas…" />}</View>
-        : <DiscoveryResults community={community} statusTop={inFeed ? 0 : headerHeight}>{results => <Results results={results} community={community} allowed={allowed} contextName={activeCollection?.collection.name ?? contextName}
+        : <DiscoveryResults community={community} statusTop={inFeed ? 0 : headerHeight}>{results => <Results results={results} matchesQuick={matchesQuick} community={community} allowed={allowed} contextName={activeCollection?.collection.name ?? contextName}
           fromCollection={!!activeCollection} budgetOn={budgetOn} onBudgetOff={() => setBudgetGroup(undefined)}
           onExplore={() => setContext(EXPLORE)} search={search} mode={mode} area={areaSearch.applied}
           pendingArea={areaSearch.candidate} selectedId={selectedId} onSelect={setSelectedId} onOpen={onOpen}
           top={inFeed ? 0 : headerHeight} bottom={community ? 0 : chipsHeight} feed={feed} onAreaAction={dispatchArea} onClearAll={clearAll} onShowList={() => setMode('list')}
-          place={{ origin, locationNote, userId, groupId: !community && activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true) }} />}</DiscoveryResults>}
+          place={{ origin, locationNote, userId, groupId: !community && activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true), onShareLocation: () => setShareOpen(true) }} />}</DiscoveryResults>}
     </View>
     {!inFeed && <View style={[styles.header, mode === 'list' && styles.headerSolid, community && styles.communityHeader, { paddingTop: top }]} pointerEvents="box-none"
       onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
@@ -353,7 +376,6 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
         <RoundButton icon={mode === 'map' ? 'list' : 'map'} label={mode === 'map' ? 'Show list' : 'Show map'}
           onPress={() => setMode(mode === 'map' ? 'list' : 'map')} />
         <View style={styles.buttons}>
-          {userId && !community && <RoundButton icon="users" label="Share my location with a group" onPress={() => setShareOpen(true)} />}
           <RoundButton icon="search" label="Search activities" selected={searchOpen} onPress={() => setSearchOpen(open => !open)} />
           <RoundButton icon="sliders" label={active ? `Filters, ${active} applied` : 'Filters'} onPress={() => setFiltersOpen(true)} />
         </View>
@@ -377,13 +399,21 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
   </View>;
 }
 
-function Results({ results, community, allowed, contextName, fromCollection, budgetOn, onBudgetOff, onExplore, search, mode, area, pendingArea, selectedId, top, bottom, feed, place, onSelect, onOpen, onAreaAction, onClearAll, onShowList }: {
-  results: Experience[]; community: boolean; allowed: Set<string> | null; contextName: string; fromCollection: boolean; budgetOn: boolean; onBudgetOff: () => void; onExplore: () => void; search: string; mode: Mode; area?: Region; pendingArea?: Region; selectedId?: string;
+function Results({ results: all, matchesQuick, community, allowed, contextName, fromCollection, budgetOn, onBudgetOff, onExplore, search, mode, area, pendingArea, selectedId, top, bottom, feed, place, onSelect, onOpen, onAreaAction, onClearAll, onShowList }: {
+  results: Experience[]; matchesQuick?: (item: Experience) => boolean; community: boolean; allowed: Set<string> | null; contextName: string; fromCollection: boolean; budgetOn: boolean; onBudgetOff: () => void; onExplore: () => void; search: string; mode: Mode; area?: Region; pendingArea?: Region; selectedId?: string;
   top: number; bottom: number; feed?: Feed; place: Place; onSelect: (id?: string) => void; onOpen: (id: string) => void;
   onAreaAction: (action: AreaSearchAction) => void; onClearAll: () => void; onShowList: () => void;
 }) {
+  const results = useMemo(() => (matchesQuick ? all.filter(matchesQuick) : all), [all, matchesQuick]);
   const inContext = useMemo(() => (allowed ? results.filter(result => allowed.has(result.id)) : results), [allowed, results]);
-  const { items, pins, offMap } = useMemo(() => catalogView(results, { allowed, search, area }), [allowed, area, results, search]);
+  const { items, pins } = useMemo(() => catalogView(results, { allowed, search, area }), [allowed, area, results, search]);
+  const nothingSaved = allowed?.size === 0 && !fromCollection && !budgetOn;
+  // A group with nothing saved keeps its map, so location sharing with that group can still start there.
+  if (nothingSaved && mode === 'map' && place.groupId) {
+    return <MapPane items={[]} area={area} pendingArea={pendingArea} top={top} bottom={bottom} place={place} community={community}
+      empty={{ text: `Nothing saved in ${contextName} yet. Open an activity and tap Save to add it here.`, action: 'Explore Austin', onPress: onExplore }}
+      onAreaAction={onAreaAction} onSelect={onSelect} onOpen={onOpen} onShowList={onShowList} />;
+  }
   if (allowed && inContext.length === 0) {
     return <View style={[styles.empty, { paddingTop: top + space.lg }]}>
       <Empty title={budgetOn ? 'Nothing fits everyone’s budget' : allowed.size === 0 && !fromCollection ? `Nothing saved in ${contextName} yet` : `Nothing in ${contextName} matches your filters`}
@@ -400,7 +430,7 @@ function Results({ results, community, allowed, contextName, fromCollection, bud
   }
   const selected = items.find(i => i.id === selectedId);
   return mode === 'map'
-    ? <MapPane items={pins} offMap={offMap} selected={selected} area={area} pendingArea={pendingArea} top={top} bottom={bottom}
+    ? <MapPane items={pins} selected={selected} area={area} pendingArea={pendingArea} top={top} bottom={bottom}
       place={place} community={community} onAreaAction={onAreaAction} onSelect={onSelect} onOpen={onOpen} onShowList={onShowList} />
     : <ListPane items={items} origin={place.origin} selectedId={selected?.id} top={top} community={community} feed={feed} onOpen={onOpen} />;
 }
@@ -434,8 +464,8 @@ const styles = StyleSheet.create({
   summary: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },
   overline: { ...type.overline, color: color.textSecondary },
-  offMap: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: color.bg, paddingHorizontal: space.sm, borderRadius: radius.sm },
-  offMapText: { ...type.caption, color: color.text, flex: 1 },
+  unplaced: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: color.bg, paddingHorizontal: space.sm, borderRadius: radius.sm },
+  unplacedText: { ...type.caption, color: color.text, flex: 1 },
   listContent: { padding: space.lg, gap: space.sm },
   // 4.1 feed: 20 pt sides like the other revised screens; rows sit 12 pt apart with no card behind them.
   feedContent: { paddingHorizontal: inset.screen, gap: space.md },
