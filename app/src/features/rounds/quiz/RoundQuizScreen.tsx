@@ -2,8 +2,9 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag } from '@/ui';
+import { useSlideIn } from '@/ui/motion';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import { formatDuration, formatMoney, joinMeta } from '@/lib/format';
 import { RoundError, roundErrorMessage } from '../api';
@@ -38,6 +39,8 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
   const [submitted, setSubmitted] = useState(quiz.submitted);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Each question slides in from the right; Reduce Motion skips it.
+  const slide = useSlideIn(index);
 
   async function flush() {
     const s = sync.current;
@@ -108,6 +111,7 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
     <View style={styles.track} accessible accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: activities.length, now: Object.keys(answers).length }}>
       <View style={[styles.fill, { width: `${(Object.keys(answers).length / activities.length) * 100}%` }]} /></View>
+    <Animated.View style={[styles.question, slide]}>
     <Card variant="default" style={styles.card}>
       {activity.imageUrl && <Image source={{ uri: activity.imageUrl }} style={styles.photo} accessible={false} />}
       <View style={styles.cardText}>
@@ -116,6 +120,8 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
         {meta ? <Label style={styles.secondary}>{meta}</Label> : null}
       </View>
     </Card>
+    </Animated.View>
+    <Animated.View style={[styles.question, slide]}>
     <Label style={[type.bodyStrong, styles.center]}>Would you do this with the group?</Label>
     <View style={styles.choices}>{CHOICES.map(c => {
       const on = answers[activity.id] === c.value;
@@ -125,6 +131,7 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
         <Label style={type.subhead}>{c.label}</Label>
       </Pressable>;
     })}</View>
+    </Animated.View>
     {finished}
     {saving && allAnswered(activities, answers) && <Loading label="Saving your answers…" />}
     {failure && <View style={styles.failure}>
@@ -143,6 +150,7 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   track: { height: space.xs, borderRadius: radius.pill, backgroundColor: color.muted, overflow: 'hidden' },
   fill: { height: space.xs, backgroundColor: color.primary },
+  question: { gap: space.lg },
   card: { padding: 0, overflow: 'hidden', gap: 0 },
   photo: { width: '100%', aspectRatio: 1.5, backgroundColor: color.muted },
   cardText: { padding: space.lg, gap: space.sm },

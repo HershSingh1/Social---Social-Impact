@@ -9,7 +9,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag } from '../../ui';
+import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Segmented, Tag } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { closesIn, formatWhen } from '../../lib/time';
 import { BucketIdeas } from '../bucket/BucketIdeas';
@@ -33,6 +33,7 @@ type Props = {
 
 const TABS = ['Plans', 'Ideas', 'Memories'] as const;
 type Tab = (typeof TABS)[number];
+const TAB_OPTIONS = TABS.map(name => ({ key: name, label: name }));
 const STEP_WORDS: Record<StepState, string> = { done: 'done', current: 'now', todo: 'not yet' };
 
 function LinkRow({ title, detail, onPress }: { title: string; detail: string; onPress: () => void }) {
@@ -114,12 +115,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
     </GroupHeader>
     {(roster.isError || extras.isError) && <ErrorState message="Couldn’t refresh this group. Showing what we loaded last." onRetry={retry} />}
 
-    <View style={styles.tabs} accessibilityRole="tablist">
-      {TABS.map(name => <Pressable key={name} accessibilityRole="tab" accessibilityLabel={name} accessibilityState={{ selected: tab === name }}
-        onPress={() => setTab(name)} style={[styles.tab, tab === name && styles.tabOn]}>
-        <Label style={type.subhead}>{name}</Label>
-      </Pressable>)}
-    </View>
+    <Segmented options={TAB_OPTIONS} value={tab} onChange={setTab} />
 
     {tab === 'Plans' && <>
       {round.data === undefined
@@ -167,9 +163,6 @@ const styles = StyleSheet.create({
   thumbFallback: { backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
-  tabs: { flexDirection: 'row', backgroundColor: color.muted, borderRadius: radius.md, padding: space.xs },
-  tab: { flex: 1, minHeight: minTap, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
-  tabOn: { backgroundColor: color.bg },
   step: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
   stepMark: { width: space.xl, height: space.xl, borderRadius: radius.pill, borderWidth: 1, borderColor: color.lineStrong,
     alignItems: 'center', justifyContent: 'center' },

@@ -8,28 +8,16 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Avatar, Button, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Sheet } from '@/ui';
+import { Avatar, Button, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Segmented, Sheet } from '@/ui';
 import { color, screenGradient, inset, minTap, radius, size, space, type } from '@/ui/theme';
 import { activityKey, answerGroupInvite, type ActivityFilter } from './api';
 import { myGroupsKey } from '../groups/overview';
 import { EMPTY_COPY, sections, toRow, type Row } from './model';
 import { useActivity, useMarkRead } from './useActivity';
 
-const SEGMENTS: { filter: ActivityFilter; label: string }[] = [
-  { filter: 'all', label: 'All' }, { filter: 'invites', label: 'Invites' }, { filter: 'reminders', label: 'Reminders' },
+const SEGMENTS: { key: ActivityFilter; label: string }[] = [
+  { key: 'all', label: 'All' }, { key: 'invites', label: 'Invites' }, { key: 'reminders', label: 'Reminders' },
 ];
-
-function Segmented({ value, onChange }: { value: ActivityFilter; onChange: (next: ActivityFilter) => void }) {
-  return <View accessibilityRole="tablist" style={styles.segmented}>
-    {SEGMENTS.map(({ filter, label }) => {
-      const selected = filter === value;
-      return <Pressable key={filter} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }}
-        onPress={() => onChange(filter)} style={[styles.segment, selected && styles.segmentOn]}>
-        <Label style={[type.subhead, selected ? styles.segmentTextOn : styles.secondary]}>{label}</Label>
-      </Pressable>;
-    })}
-  </View>;
-}
 
 function Lead({ row }: { row: Row }) {
   if (row.person) return <Avatar name={row.person} size="md" />;
@@ -117,7 +105,7 @@ export default function ActivityScreen() {
           <Feather name="settings" size={size.tabIcon} color={color.text} />
         </Pressable>
       </View>
-      <Segmented value={filter} onChange={setFilter} />
+      <Segmented options={SEGMENTS} value={filter} onChange={setFilter} />
 
       {feed.isPending ? <Loading label="Loading your activity…" />
         : !feed.data ? <ErrorState title="Couldn’t load activity" message="Check your connection and try again."
@@ -155,10 +143,6 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   secondary: { color: color.textSecondary },
-  segmented: { flexDirection: 'row', gap: 2, padding: 3, borderRadius: radius.sm, backgroundColor: color.muted },
-  segment: { flex: 1, minHeight: minTap, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm - 2 },
-  segmentOn: { backgroundColor: color.bg },
-  segmentTextOn: { color: color.text },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: space.xl },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap', minHeight: minTap, paddingVertical: space.sm },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: space.md, flex: 1, minWidth: 200, minHeight: minTap },

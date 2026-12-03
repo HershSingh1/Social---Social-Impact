@@ -12,7 +12,8 @@ import { usePlansHubQuery, usePlansHubRealtime } from '@/features/plans/usePlans
 import { useAuth } from '@/features/auth';
 
 const activeTint = color.primary;
-const inactiveTint = color.textSecondary;
+// text/tertiary, as on the Figma tab bar (4208:4941)
+const inactiveTint = color.textTertiary;
 
 function tabIcon(name: ComponentProps<typeof Feather>['name']) {
   return function TabIcon({ focused }: { focused: boolean }) {
@@ -51,6 +52,8 @@ export default function TabsLayout() {
     <FiltersProvider>
       <Tabs screenOptions={{
         headerShown: false,
+        // Cross-fade when switching tabs; drill-ins keep the native stack push.
+        animation: 'fade',
         tabBarActiveTintColor: activeTint,
         tabBarInactiveTintColor: inactiveTint,
         tabBarLabelStyle: tabLabel,

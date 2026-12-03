@@ -8,6 +8,10 @@ import Feather from '@expo/vector-icons/Feather';
 import { color, inset, minTap, opacity, radius, screenGradient, shadow, size, space, type } from './theme';
 import { useReducedMotion } from './motion';
 
+export { NavBar, NavIconButton } from './NavBar';
+export { Segmented } from './Segmented';
+export { Toast, useToast } from './Toast';
+
 export function Label({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.bodyText, style]} />;
 }
@@ -56,7 +60,8 @@ export function Button({ label, accessibilityLabel = label, variant = 'primary',
       accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy}
       onPress={() => { void press(); }} style={styles.hitArea}>
       {({ pressed }) => <View style={[styles.control, sizeStyle, revised && styles.revised, styles[variant],
-        variant === 'primary' && !disabled && styles.buttonShadow, pressed && styles.pressed, disabled && styles.disabled]}>
+        variant === 'primary' && !disabled && styles.buttonShadow,
+        variant === 'secondary' && small && !disabled && styles.buttonSecondaryShadow, pressed && styles.pressed, disabled && styles.disabled]}>
         {busy && <ActivityIndicator color={foreground} accessible={false} />}
         <Label style={[small ? type.subhead : type.headline, styles.buttonText, { color: foreground }]}>
           {busy ? `${label}…` : label}
@@ -116,13 +121,22 @@ function initials(name: string): string {
   return (first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '')) || '?';
 }
 
+// Initials avatars alternate between pink and amber (Lobby → Remind Sam 4192:3149). The pick comes from the name, so a
+// person keeps their color everywhere.
+function avatarFill(name: string): string {
+  let sum = 0;
+  for (const char of name) sum += char.codePointAt(0) ?? 0;
+  return sum % 2 === 0 ? color.avatarPink : color.avatarAmber;
+}
+
 export function Avatar({ name, uri, size: avatarSize = 'md' }: { name: string; uri?: string; size?: AvatarSize }) {
   const [failedUri, setFailedUri] = useState<string>();
   const px = size.avatar[avatarSize];
   return <View accessible accessibilityRole="image" accessibilityLabel={name}
-    style={[styles.avatar, { width: px, height: px, borderRadius: px / 2 }]}>
+    style={[styles.avatar, { width: px, height: px, borderRadius: px / 2, borderWidth: avatarSize === 'xs' ? 1.5 : 2,
+      backgroundColor: avatarFill(name) }]}>
     {uri && failedUri !== uri
-      ? <Image source={{ uri }} style={{ width: px, height: px }} onError={() => setFailedUri(uri)} accessible={false} />
+      ? <Image source={{ uri }} style={styles.photoFill} onError={() => setFailedUri(uri)} accessible={false} />
       // The initial sits inside a fixed circle, so it ignores the system text size.
       : <Text maxFontSizeMultiplier={1} style={[type.captionStrong, styles.initial,
         { fontSize: Math.round(px * (initials(name).length > 1 ? 0.32 : 0.4)), lineHeight: Math.round(px * 0.5) }]}>
@@ -173,11 +187,12 @@ const SHEET_OFFSCREEN = 600;
 // Overlay/Sheet (4186:1542, action menu 4192:2032). The scrim fades in while the sheet slides up, and both run in
 // reverse before the sheet is removed, so it never just vanishes. Tapping the dimmed area closes the sheet, like
 // Close, Android Back and the screen reader escape gesture. The backdrop is hidden from screen readers.
-// `closePlacement="bottom"` puts a full-width Cancel under the content, as on the Create menu; by default a Close
-// sits under the title. If content supplies its own dismiss button, pass `showClose={false}`.
-export function Sheet({ title, visible, onClose, children, leading, showClose = true, closePlacement = 'top' }: {
+// Figma sheets have no Close button: they close from the scrim, a swipe or their own Cancel. The grabber doubles as
+// an accessible Close for screen readers. `closePlacement="bottom"` adds a full-width Cancel under the content, as on
+// the Create menu. If content supplies its own dismiss button, pass `showClose={false}`.
+export function Sheet({ title, visible, onClose, children, leading, showClose = true, closePlacement = 'none' }: {
   title: string; visible: boolean; onClose: () => void; children: ReactNode; leading?: ReactNode; showClose?: boolean;
-  closePlacement?: 'top' | 'bottom';
+  closePlacement?: 'none' | 'bottom';
 }) {
   const [mounted, setMounted] = useState(visible);
   const [progress] = useState(() => new Animated.Value(0));
@@ -206,11 +221,12 @@ export function Sheet({ title, visible, onClose, children, leading, showClose = 
         <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal onAccessibilityEscape={onClose}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
-              <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+              {showClose
+                ? <Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} hitSlop={space.lg}
+                  style={styles.grabber} />
+                : <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
               {leading}
               <Label accessibilityRole="header" style={type.title2}>{title}</Label>
-              {showClose && closePlacement === 'top'
-                && <Button label="Close" accessibilityLabel={`Close ${title}`} variant="text" size="small" onPress={onClose} />}
               {children}
               {showClose && closePlacement === 'bottom'
                 && <Button label="Cancel" accessibilityLabel={`Cancel, close ${title}`} variant="text" onPress={onClose} />}
@@ -331,13 +347,14 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: color.bg, borderColor: color.lineStrong, borderWidth: 1 },
   text: { backgroundColor: 'transparent' },
   buttonShadow: { boxShadow: [...shadow.button] },
+  buttonSecondaryShadow: { boxShadow: [...shadow.buttonSecondary] },
   buttonText: { textAlign: 'center' },
   pressed: { opacity: opacity.pressed },
   disabled: { opacity: opacity.disabled },
   fieldWrap: { gap: inset.fieldGap },
   fieldLabel: { ...type.subhead, color: color.textSecondary },
   input: { ...type.body, color: color.text, minHeight: size.field, paddingHorizontal: inset.field, paddingVertical: space.sm, backgroundColor: color.bg,
-    borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.sm },
+    borderWidth: 1, borderColor: color.searchBorder, borderRadius: radius.sm, boxShadow: [...shadow.field] },
   chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chipDefault: { backgroundColor: color.bg, borderWidth: 1, borderColor: color.lineStrong },
   chipSelected: { backgroundColor: color.primary },
@@ -345,9 +362,10 @@ const styles = StyleSheet.create({
     boxShadow: [{ offsetX: 0, offsetY: 3, blurRadius: 4, color: 'rgba(201,130,42,0.22)' }] },
   card: { paddingHorizontal: inset.cardX, paddingVertical: inset.cardY, gap: space.md, backgroundColor: color.bg,
     borderRadius: radius.lg, boxShadow: [...shadow.card] },
-  // Initials avatar (6.3 Profile 4223:6224, 6.1 Activity 4223:6160): accent/green-soft fill, accent/green-ink text.
-  avatar: { backgroundColor: color.greenSoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  initial: { color: color.greenInk },
+  // Initials avatar (4192:3149): pink or amber fill, 2 pt white border, ink #431d2d.
+  avatar: { borderColor: color.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  initial: { color: color.primary },
+  photoFill: { width: '100%', height: '100%' },
   stack: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   tag: { alignSelf: 'flex-start', minHeight: size.tag, paddingHorizontal: inset.tag, paddingVertical: space.xs, borderRadius: radius.xs,
     alignItems: 'center', justifyContent: 'center' },
@@ -358,7 +376,7 @@ const styles = StyleSheet.create({
   tag_accent: { backgroundColor: color.orangeSoft, borderWidth: 1, borderColor: color.tileBorder },
   tag_soft: { backgroundColor: color.greenSoft, borderWidth: 1, borderColor: color.softTagBorder },
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
-  footerBar: { paddingHorizontal: inset.screen, paddingVertical: space.lg, backgroundColor: color.bg,
+  footerBar: { paddingHorizontal: inset.screen, paddingTop: space.md, paddingBottom: space.xs, backgroundColor: color.bg,
     borderTopWidth: 1, borderTopColor: color.line },
   content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.lg, flexGrow: 1 },
   state: { padding: space.lg, gap: space.md },
