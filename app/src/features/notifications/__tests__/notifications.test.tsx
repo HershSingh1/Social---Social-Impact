@@ -124,8 +124,8 @@ test('settings shows seven switches, on unless the person turned one off, and sa
   await wrap(<NotificationSettingsScreen />);
   expect(await screen.findByLabelText('Plan sent to you')).toBeTruthy();
   expect(screen.getAllByRole('switch')).toHaveLength(7);
-  expect(screen.getByLabelText('Pick result').props.value).toBe(false);
-  expect(screen.getByLabelText('Pick opened').props.value).toBe(true);
+  expect(screen.getByLabelText('Pick result').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByLabelText('Pick opened').props.accessibilityState.checked).toBe(true);
   await fireEvent(screen.getByLabelText('Pick opened'), 'valueChange', false);
   await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('set_notification_pref', { kind: 'pick_opened', enabled: false }));
 });
@@ -136,7 +136,7 @@ test('a switch that fails to save stays where it was and says so under the row',
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
   await fireEvent(screen.getByLabelText('Plan cancelled'), 'valueChange', false);
   expect(await screen.findByText('Couldn’t save. Try again.')).toBeTruthy();
-  expect(screen.getByLabelText('Plan cancelled').props.value).toBe(true);
+  expect(screen.getByLabelText('Plan cancelled').props.accessibilityState.checked).toBe(true);
 });
 
 test('denied in iPhone Settings: the switches are read-only and a button opens iPhone Settings', async () => {

@@ -1,8 +1,8 @@
 // Figma: 28:3178 1.5 Calendar & Permissions (file MkYNxuYFuktTR0yGExJnK7); revised 4208:4707 in 2kbelG2zUMSgjLrSy0YLUF,
 // where Continue leads to the optional join step. The rest of the revised frame is not ported yet (C1).
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
-import { Button, Card, Label, Tag } from '../../ui';
+import { StyleSheet, View } from 'react-native';
+import { Button, Card, Label, Tag, Toggle } from '../../ui';
 import { color, radius, size, space, type } from '../../ui/theme';
 import { requestCalendarAccess } from './onboarding';
 import { OnboardingFrame } from './OnboardingFrame';
@@ -38,8 +38,7 @@ export function CalendarStep({ onBack, onFinish }: Props) {
   const permission = (icon: IconName, title: string, detail: string, value: boolean, onChange: (next: boolean) => void) => <View style={styles.row}>
     <IconTile name={icon} />
     <View style={styles.text}><Label style={type.bodyStrong}>{title}</Label><Label style={styles.secondary}>{detail}</Label></View>
-    <Switch value={value} onValueChange={onChange} accessibilityLabel={title}
-      trackColor={{ true: color.primary, false: color.lineStrong }} />
+    <Toggle value={value} onValueChange={onChange} accessibilityLabel={title} />
   </View>;
 
   return <OnboardingFrame step={3} title="Connect your calendar" onBack={onBack}

@@ -11,6 +11,7 @@ import { Icon, type IconName } from '@/ui/Icon';
 export { NavBar, NavIconButton } from './NavBar';
 export { Segmented } from './Segmented';
 export { Toast, useToast } from './Toast';
+export { Toggle } from './Toggle';
 
 export function Label({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.bodyText, style]} />;

@@ -79,7 +79,7 @@ test('the sheet starts private; Save without a rating says so and sends nothing'
   await sheet();
   expect(screen.getByText('How was Sketch and stroll?')).toBeTruthy();
   expect(screen.getByText('Off: only you see this.')).toBeTruthy();
-  expect(screen.getByLabelText('Share with group').props.value).toBe(false);
+  expect(screen.getByLabelText('Share with group').props.accessibilityState.checked).toBe(false);
   await press('Save feedback');
   expect(screen.getByText('Pick how it was.')).toBeTruthy();
   expect(calls('set_feedback')).toHaveLength(0);
@@ -121,7 +121,7 @@ test('changing feedback starts from what was saved', async () => {
   await sheet({ initial: { rating: 'not_for_me', tags: ['Too far'], reason: 'Hard to park', shared: true } });
   expect(screen.getByRole('checkbox', { name: 'Not for me' }).props.accessibilityState.checked).toBe(true);
   expect(screen.getByRole('checkbox', { name: 'Too far' }).props.accessibilityState.checked).toBe(true);
-  expect(screen.getByLabelText('Share with group').props.value).toBe(true);
+  expect(screen.getByLabelText('Share with group').props.accessibilityState.checked).toBe(true);
 });
 
 test('the plan shows your feedback in words with Change and Delete, and the group count', async () => {

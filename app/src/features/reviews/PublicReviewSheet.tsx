@@ -4,8 +4,8 @@
 // is never logged (rule 8).
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
-import { Button, Chip, Label, Sheet, TextField } from '../../ui';
+import { StyleSheet, View } from 'react-native';
+import { Button, Chip, Label, Sheet, TextField, Toggle } from '../../ui';
 import { color, space, type } from '../../ui/theme';
 import { newKey } from '../album/api';
 import { publishReview, reviewFailed, reviewsRootKey, REVIEW_COMMENT_MAX, REVIEW_TAGS, starsLabel, type PublishedReview } from './reviews';
@@ -52,7 +52,7 @@ export function PublicReviewSheet({ planId, planName, onClose, onPublished }: {
         <Label style={type.bodyStrong}>Make this review public</Label>
         <Label style={styles.caption}>Group mates see your name and everyone else sees your initials. It shows for four weeks and you can remove it.</Label>
       </View>
-      <Switch accessibilityLabel="Make this review public" value={consent} onValueChange={v => { setConsent(v); setErrors(e => ({ ...e, consent: undefined })); }} trackColor={{ true: color.primary }} />
+      <Toggle accessibilityLabel="Make this review public" value={consent} onValueChange={v => { setConsent(v); setErrors(e => ({ ...e, consent: undefined })); }} />
       <Label style={type.bodyStrong}>{consent ? 'On' : 'Off'}</Label>
     </View>
     {errors.consent && <Label accessibilityRole="alert" style={styles.caption}>{errors.consent}</Label>}

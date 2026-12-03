@@ -78,10 +78,10 @@ const wrap = (node: ReactNode, c = client()) => <QueryClientProvider client={c}>
 test('the switch starts off, says nobody sees your amount, and turns on once', async () => {
   await render(wrap(<BudgetOptIn userId="me" />));
   expect(await screen.findByText('Nobody sees your amount. The filter hides activities above the lowest budget among people who opted in, and only when at least 3 people have.')).toBeTruthy();
-  expect(screen.getByLabelText('Use my budget in group filters').props.value).toBe(false);
+  expect(screen.getByLabelText('Use my budget in group filters').props.accessibilityState.checked).toBe(false);
   await act(async () => fireEvent(screen.getByLabelText('Use my budget in group filters'), 'valueChange', true));
   expect(mockRpc.mock.calls.filter(([fn]) => fn === 'set_budget_opt_in')).toEqual([['set_budget_opt_in', { opt_in: true }]]);
-  expect(screen.getByLabelText('Use my budget in group filters').props.value).toBe(true);
+  expect(screen.getByLabelText('Use my budget in group filters').props.accessibilityState.checked).toBe(true);
   expect(screen.getByText('On')).toBeTruthy();
 });
 
@@ -92,7 +92,7 @@ test('a failed change says so and the switch keeps its old state', async () => {
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
   await act(async () => fireEvent(screen.getByLabelText('Use my budget in group filters'), 'valueChange', false));
   expect(screen.getByText('Couldn’t update. Try again.')).toBeTruthy();
-  expect(screen.getByLabelText('Use my budget in group filters').props.value).toBe(true);
+  expect(screen.getByLabelText('Use my budget in group filters').props.accessibilityState.checked).toBe(true);
 });
 
 const exp = (id: string, name: string, over: Partial<Experience> = {}): Experience => ({ id, name, category: 'Outdoors', description: '', lat: 30.26, lng: -97.74,

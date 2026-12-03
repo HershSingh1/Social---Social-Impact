@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { Button, Chip, Label, Sheet } from '../../ui';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Button, Chip, Label, Sheet, Toggle } from '../../ui';
 import { color, minTap, space, type } from '../../ui/theme';
 import { fromChicagoLocal, PLAN_TIME_ZONE, toChicagoLocal } from '../../lib/time';
 import { useFilters } from './FiltersContext';
@@ -66,9 +66,8 @@ export function FilterSheet({ visible, onClose }: { visible: boolean; onClose: (
           ? 'On: shown with a “Price unknown” label'
           : 'Off: hidden when a price limit is set'}</Label>
       </View>
-      <Switch accessibilityLabel="Include unknown prices"
-        value={filters.includeUnknownPrices} onValueChange={setIncludeUnknownPrices}
-        trackColor={{ true: color.primary, false: color.lineStrong }} thumbColor={color.onPrimary} ios_backgroundColor={color.lineStrong} />
+      <Toggle accessibilityLabel="Include unknown prices"
+        value={filters.includeUnknownPrices} onValueChange={setIncludeUnknownPrices} />
     </View>
     <Button label={count === undefined ? 'Show results' : `Show ${count} ${count === 1 ? 'result' : 'results'}`} onPress={onClose} />
     <Button label="Reset" accessibilityLabel="Reset filters" variant="text" onPress={clear} />

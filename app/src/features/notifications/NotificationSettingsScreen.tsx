@@ -3,8 +3,8 @@
 // Quiet hours (Figma 4199:4775, file 2kbelG2zUMSgjLrSy0YLUF) opens a sheet from a row below the switches.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, Switch, View } from 'react-native';
-import { Button, Card, ErrorState, Label, Loading, Screen } from '../../ui';
+import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Button, Card, ErrorState, Label, Loading, Screen, Toggle } from '../../ui';
 import { color, minTap, space, type } from '../../ui/theme';
 import { askAccess, getAccess } from './device';
 import { KINDS, type Kind } from './kinds';
@@ -71,8 +71,8 @@ export function NotificationSettingsScreen() {
                   <Label style={type.bodyStrong}>{label}</Label>
                   {!denied && <Label style={styles.muted}>{example}</Label>}
                 </View>
-                <Switch accessibilityLabel={label} value={on} disabled={denied || busy !== null}
-                  onValueChange={next => { void toggle(kind, next); }} trackColor={{ true: color.primary }} />
+                <Toggle accessibilityLabel={label} value={on} disabled={denied || busy !== null}
+                  onValueChange={next => { void toggle(kind, next); }} />
                 <Label style={type.bodyStrong}>{busy === kind ? 'Saving…' : on ? 'On' : 'Off'}</Label>
               </View>
               {failed === kind && <>
