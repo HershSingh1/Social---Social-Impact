@@ -1,4 +1,4 @@
-import { expect, test } from '@jest/globals';
+import { expect, jest, test } from '@jest/globals';
 import { closesIn, formatWhen, fromChicagoLocal, toChicagoLocal, zoneLabel } from '../time';
 
 test('wall-clock round trip in standard and daylight time', () => {
@@ -25,4 +25,19 @@ test('the zone is named for the season, and times show in Austin time', () => {
   expect(zoneLabel(new Date('2026-07-04T15:00:00Z'))).toBe('Austin time (CDT)');
   expect(formatWhen('2026-11-15T02:00:00Z')).toBe('Sat, Nov 14 · 8:00 PM');
   expect(closesIn('2026-11-13T18:20:00Z', Date.parse('2026-11-13T18:00:00Z'))).toBe('closes in 20 min');
+});
+
+test('formatWhen holds up when the engine reports a date-with-time as literal parts, as Hermes on iOS does', () => {
+  // Hermes formats "Fri, Dec 4 at 10:00 AM" and types "10", "00" and "AM" as literal.
+  const real = Intl.DateTimeFormat.prototype.formatToParts;
+  const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(function (this: Intl.DateTimeFormat, date) {
+    const parts = real.call(this, date);
+    const hasDate = parts.some(p => p.type === 'day');
+    return hasDate ? parts.map(p => (['hour', 'minute', 'dayPeriod'].includes(p.type) ? { ...p, type: 'literal' as const } : p)) : parts;
+  });
+  try {
+    expect(formatWhen('2026-12-04T16:00:00Z')).toBe('Fri, Dec 4 · 10:00 AM');
+  } finally {
+    spy.mockRestore();
+  }
 });
