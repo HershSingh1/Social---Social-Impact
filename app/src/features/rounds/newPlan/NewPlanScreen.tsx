@@ -67,7 +67,9 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   // With nobody else in the group yet, the button says what it does without "to 0 members".
   const members = memberCount === 0 ? '' : ` to ${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
   const picked = draft.mode === 'saved' ? draft.experienceIds.length : 0;
-  const cta = sending ? 'Sending' : draft.mode === 'decide' ? `Send quiz${members}` : draft.mode === 'idea' ? `Send${members}`
+  // On the first view, I already have an idea and Pick from saved ideas stay selected and Continue opens them (4331:7904, 4331:7964).
+  const continuing = view === 'choose' && draft.mode !== 'decide';
+  const cta = sending ? 'Sending' : continuing ? 'Continue' : draft.mode === 'decide' ? `Send quiz${members}` : draft.mode === 'idea' ? `Send${members}`
     : picked === 0 ? 'Choose an idea' : picked === 1 ? 'Propose' : `Start vote · ${picked} options`;
 
   async function send() {
@@ -90,7 +92,8 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   const footer = <View style={styles.gap}>
     {error?.field === 'form' && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error.message}</Label>}
     {error?.activeRoundId && <Button label="Open it" variant="secondary" size="small" onPress={() => onOpen(`/round/${error.activeRoundId}`)} />}
-    <Button label={cta} revised loading={sending} disabled={draft.mode === 'saved' && picked === 0} onPress={send} />
+    <Button label={cta} revised loading={sending} disabled={!continuing && draft.mode === 'saved' && picked === 0}
+      onPress={continuing ? () => setView(draft.mode as 'idea' | 'saved') : send} />
   </View>;
   const frame = (title: string, back: boolean, body: ReactNode) => <RoundFrame title={title} subtitle={groupName} close={!back}
     onBack={back ? () => setView('choose') : onClose} footer={footer}>{body}</RoundFrame>;
@@ -175,7 +178,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
     <Label accessibilityRole="header" style={type.title1}>How do you want to plan?</Label>
     {MODES.map(m => <Pressable key={m.mode} accessibilityRole="radio" accessibilityLabel={m.title} accessibilityHint={m.line}
       accessibilityState={{ selected: draft.mode === m.mode }} style={[styles.mode, draft.mode === m.mode && styles.modeOn]}
-      onPress={() => { edit({ mode: m.mode, experienceIds: m.mode === 'saved' ? [] : draft.experienceIds }); if (m.mode !== 'decide') setView(m.mode); }}>
+      onPress={() => { edit({ mode: m.mode, experienceIds: m.mode === 'saved' ? [] : draft.experienceIds }); }}>
       <Tile icon={m.icon} large />
       <View style={styles.grow}><View style={styles.row}><Label style={type.bodyStrong}>{m.title}</Label>
         {m.mode === 'decide' && <Tag label="Recommended" variant="accent" />}</View><Label style={styles.caption}>{m.line}</Label></View>

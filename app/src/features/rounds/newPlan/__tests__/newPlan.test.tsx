@@ -155,6 +155,7 @@ test('an own idea at a set time opens the send_plan draft, not start_round', asy
   fakeServer();
   const { onOpen } = await renderScreen({ experienceId: CATALOG.compatibleShow.id });
   await fireEvent.press(await screen.findByLabelText('I already have an idea'));
+  await fireEvent.press(screen.getByText('Continue'));
   await fireEvent.press(screen.getByText('Pick a time'));
   await fireEvent.press(screen.getByText('Send to 1 member'));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(`/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}`));
@@ -182,6 +183,7 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   });
   await renderScreen();
   await fireEvent.press(await screen.findByLabelText('Pick from saved ideas'));
+  await fireEvent.press(screen.getByText('Continue'));
   expect(await screen.findByText('Group bike ride')).toBeTruthy();
   expect(screen.queryByText('Private picnic')).toBeNull();
   await fireEvent.press(screen.getByText('Mine'));
