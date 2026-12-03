@@ -10,7 +10,9 @@ export type GroupSummary = {
   id: string; name: string; memberCount: number; faces: Person[]; next: string;
   openPick?: OpenPick; nextPlan?: PlanItem;
 };
-export type GroupExtras = { code: { code: string; expiresAt: string } | null; openPick: OpenPick | null; plans: PlanItem[] };
+/** An upcoming plan as the group hub lists it (2.4): photo, and how many said going or maybe. */
+export type UpcomingPlan = PlanItem & { imageUrl: string | null; going: number; maybe: number };
+export type GroupExtras = { code: { code: string; expiresAt: string } | null; openPick: OpenPick | null; plans: UpcomingPlan[] };
 
 const check = <T>({ data, error }: { data: T | null; error: unknown }): T => { if (error) throw error; return data as T; };
 
@@ -48,6 +50,11 @@ async function upcomingPlans(groupIds: string[], now: number): Promise<(PlanItem
     .map(p => ({ id: p.id, groupId: p.group_id, name: p.experience_name, startAt: start.get(`${p.id}:${p.current_revision}`) ?? '' }))
     .filter(p => p.startAt && new Date(p.startAt).getTime() > now)
     .sort((a, b) => a.startAt.localeCompare(b.startAt));
+}
+
+/** "4 going, 1 maybe" under an upcoming plan, or "4 going" when nobody said maybe. */
+export function answersLine(going: number, maybe: number): string {
+  return maybe > 0 ? `${going} going, ${maybe} maybe` : `${going} going`;
 }
 
 /** One line under each group: the open vote first, then the next plan, else nothing yet. */
@@ -90,6 +97,28 @@ export async function fetchMyGroups(userId: string, now = Date.now()): Promise<G
   });
 }
 
+type PlanCardRow = {
+  id: string;
+  experience: { image_url: string | null } | { image_url: string | null }[] | null;
+  rsvps: { status: string; removed_at: string | null }[] | null;
+};
+
+/** Photo and going/maybe counts for each plan, read through the same RLS as the plans themselves. */
+async function planCards(planIds: string[]): Promise<Map<string, Omit<UpcomingPlan, keyof PlanItem>>> {
+  if (planIds.length === 0) return new Map();
+  const rows = check(await supabase.from('plans').select('id, experience:experiences(image_url), rsvps(status, removed_at)')
+    .in('id', planIds)) as unknown as PlanCardRow[];
+  return new Map((rows ?? []).map(row => {
+    const experience = Array.isArray(row.experience) ? row.experience[0] : row.experience;
+    const answers = (row.rsvps ?? []).filter(rsvp => rsvp.removed_at === null);
+    return [row.id, {
+      imageUrl: experience?.image_url ?? null,
+      going: answers.filter(rsvp => rsvp.status === 'going').length,
+      maybe: answers.filter(rsvp => rsvp.status === 'maybe').length,
+    }];
+  }));
+}
+
 /** What the group page shows next to its members. Plans come back only when the viewer is invited (RLS). */
 export async function fetchGroupExtras(groupId: string, now = Date.now()): Promise<GroupExtras> {
   const [code, picks, plans] = await Promise.all([
@@ -99,10 +128,11 @@ export async function fetchGroupExtras(groupId: string, now = Date.now()): Promi
     upcomingPlans([groupId], now),
   ]);
   const row = check(code) as { code: string; expires_at: string } | null;
+  const cards = await planCards(plans.map(plan => plan.id));
   return {
     code: row ? { code: row.code, expiresAt: row.expires_at } : null,
     openPick: picks[0] ?? null,
-    plans: plans.map(({ id, name, startAt }) => ({ id, name, startAt })),
+    plans: plans.map(({ id, name, startAt }) => ({ id, name, startAt, ...(cards.get(id) ?? { imageUrl: null, going: 0, maybe: 0 }) })),
   };
 }
 

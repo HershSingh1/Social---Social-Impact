@@ -145,9 +145,12 @@ export function AvatarStack({ people, size: avatarSize = 'sm' }: {
 }
 
 // Status is always in the label, never only in the style.
-export function Tag({ label, variant = 'neutral' }: { label: string; variant?: 'neutral' | 'dark' | 'outline' | 'accent' }) {
+// `soft` is the pink category tag and `accent` the orange price tag on 4.4 Event detail (4169:346, 4169:347).
+const tagInk = { neutral: color.textSecondary, outline: color.textSecondary, dark: color.onPrimary, accent: color.orangeInk, soft: color.greenInk };
+
+export function Tag({ label, variant = 'neutral' }: { label: string; variant?: keyof typeof tagInk }) {
   return <View style={[styles.tag, styles[`tag_${variant}`]]}>
-    <Label style={[type.captionStrong, { color: variant === 'dark' ? color.onPrimary : variant === 'accent' ? color.orangeInk : color.textSecondary }]}>{label}</Label>
+    <Label style={[type.captionStrong, { color: tagInk[variant] }]}>{label}</Label>
   </View>;
 }
 
@@ -353,6 +356,7 @@ const styles = StyleSheet.create({
   tag_outline: { borderWidth: 1, borderColor: color.lineStrong },
   // Recommended on 3.1 New Plan (4223:5388): orange-soft fill with the tile border.
   tag_accent: { backgroundColor: color.orangeSoft, borderWidth: 1, borderColor: color.tileBorder },
+  tag_soft: { backgroundColor: color.greenSoft, borderWidth: 1, borderColor: color.softTagBorder },
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   footerBar: { paddingHorizontal: inset.screen, paddingVertical: space.lg, backgroundColor: color.bg,
     borderTopWidth: 1, borderTopColor: color.line },

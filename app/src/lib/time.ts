@@ -1,19 +1,19 @@
 // Times are stored in UTC and always shown in the plan's zone, America/Chicago (rule 4).
 export const PLAN_TIME_ZONE = 'America/Chicago';
 
-const dayTime = new Intl.DateTimeFormat('en-US', {
-  timeZone: PLAN_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-});
+// Date and time come from separate formatters. Hermes on iOS formats a date with a time as "Fri, Dec 4 at 10:00 AM" and
+// reports the time as literal parts, so reading `hour` from one formatter that has both gives undefined.
+const day = new Intl.DateTimeFormat('en-US', { timeZone: PLAN_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric' });
+const clock = new Intl.DateTimeFormat('en-US', { timeZone: PLAN_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
 
 /** "Fri, Nov 14 · 8:00 PM" in Austin time. */
 export function formatWhen(iso: string): string {
-  const parts = Object.fromEntries(dayTime.formatToParts(new Date(iso)).map(p => [p.type, p.value]));
-  return `${parts.weekday}, ${parts.month} ${parts.day} · ${parts.hour}:${parts.minute} ${parts.dayPeriod}`;
+  return `${formatDay(iso)} · ${formatClock(iso)}`;
 }
 
 /** "Sat, Nov 14" in Austin time, for lists of past plans. */
 export function formatDay(iso: string): string {
-  const parts = Object.fromEntries(dayTime.formatToParts(new Date(iso)).map(p => [p.type, p.value]));
+  const parts = Object.fromEntries(day.formatToParts(new Date(iso)).map(p => [p.type, p.value]));
   return `${parts.weekday}, ${parts.month} ${parts.day}`;
 }
 
@@ -59,7 +59,7 @@ export function zoneLabel(date: Date): string {
 
 /** "10:00 AM", in Austin time. */
 export function formatClock(iso: string): string {
-  return new Intl.DateTimeFormat('en-US', { timeZone: PLAN_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+  return clock.format(new Date(iso));
 }
 
 /** An instant as the formatters accept it: an ISO string from the database, a Date or epoch milliseconds. */

@@ -79,12 +79,12 @@ export function cardMeta(item: Experience, origin: Origin, now: number = Date.no
 }
 
 export type CatalogQuery = { allowed: Set<string> | null; search: string; area?: Region };
-/** `items` is the List. `pins` is the Map: the same items, minus any without a map position (`offMap` counts them). */
-export type CatalogView<T> = { items: T[]; pins: T[]; offMap: number };
+/** `items` is the List. `pins` is the Map: the same items, minus any without a map position. */
+export type CatalogView<T> = { items: T[]; pins: T[] };
 
 export function catalogView<T extends Experience>(results: readonly T[], { allowed, search, area }: CatalogQuery): CatalogView<T> {
   const inContext = allowed ? results.filter(item => allowed.has(item.id)) : [...results];
   const items = filterToRegion(search ? inContext.filter(item => matchesSearch(item, search)) : inContext, area);
   const pins = items.filter(item => item.lat !== null && item.lng !== null);
-  return { items, pins, offMap: items.length - pins.length };
+  return { items, pins };
 }

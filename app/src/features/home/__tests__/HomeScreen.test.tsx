@@ -4,7 +4,11 @@ import HomeScreen from '../HomeScreen';
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, navigate: mockNavigate }) }));
+let mockFocus: (() => void) | undefined;
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
+  useFocusEffect: (effect: () => void) => { mockFocus = effect; },
+}));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 
 type Query<T> = { data?: T; isPending: boolean; isError: boolean; refetch: jest.Mock<() => Promise<unknown>> };
@@ -116,4 +120,11 @@ test('pulling to refresh reloads plans, groups and the name', async () => {
   expect(mockHub.refetch).toHaveBeenCalled();
   expect(mockGroups.refetch).toHaveBeenCalled();
   expect(mockName.refetch).toHaveBeenCalled();
+});
+
+test('coming back to the Home tab reloads Your groups', async () => {
+  await show();
+  expect(mockGroups.refetch).not.toHaveBeenCalled();
+  await act(async () => { mockFocus?.(); });
+  expect(mockGroups.refetch).toHaveBeenCalledTimes(1);
 });

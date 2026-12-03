@@ -37,6 +37,9 @@ export default function RootLayout() {
                 <Stack.Screen name="join" />
                 <Stack.Screen name="plan" />
                 <Stack.Screen name="album/[id]" />
+                <Stack.Screen name="experience/[id]" />
+                <Stack.Screen name="publish" />
+                <Stack.Screen name="organizer/[id]" />
                 <Stack.Screen name="plan-link" />
                 <Stack.Screen name="round" />
                 <Stack.Screen name="pick/new" />

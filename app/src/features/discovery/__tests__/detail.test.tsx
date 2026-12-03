@@ -1,6 +1,7 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Share } from 'react-native';
 import { directionsUrl, ExperienceDetail, goBack } from '../ExperienceDetailScreen';
 import { roundHref } from '../PlanThisSheet';
 import { myGroupsKey } from '../../groups/overview';
@@ -14,7 +15,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
 }));
 const mockOpenURL = jest.fn(async (_url: string) => true);
-jest.mock('expo-linking', () => ({ openURL: (url: string) => mockOpenURL(url) }));
+jest.mock('expo-linking', () => ({ openURL: (url: string) => mockOpenURL(url), createURL: (path: string) => `sidequest://${path.replace(/^\//, '')}` }));
 const mockInterest = jest.fn<(name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: null }>>();
 jest.mock('@/lib/supabase', () => ({ supabase: { rpc: (name: string, args: Record<string, unknown>) => mockInterest(name, args) } }));
 jest.mock('@/features/auth', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
@@ -63,7 +64,7 @@ test('Detail has About, location with directions, price, tickets, Save and Plan 
   expect(screen.getAllByText('Free').length).toBeGreaterThan(0);
   expect(screen.getByText('Booking required')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Open Night Market Co' })).toBeTruthy();
-  await press('Directions');
+  await press('Directions to East Austin · 1100 E 5th St');
   expect(mockOpenURL).toHaveBeenCalledWith('https://maps.apple.com/?daddr=1100%20E%205th%20St');
   await press('Save');
   expect(screen.getByText('save sheet open')).toBeTruthy();
@@ -88,7 +89,7 @@ test('a removed listing shows no reviews', async () => {
 
 test('without an address, Directions is hidden and the row says why', async () => {
   await show({ address: null, area: null });
-  expect(screen.queryByRole('button', { name: 'Directions' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Directions/ })).toBeNull();
   expect(screen.getByText('Directions open once the address is checked.')).toBeTruthy();
   expect(directionsUrl({ address: '  ', meeting_point: 'North gate' })).toBe('https://maps.apple.com/?daddr=North%20gate');
 });
@@ -148,12 +149,20 @@ test('eligible friends appear by name and the interest action refreshes the coun
   const friends = [{ user_id: 'friend', name: 'Maya Kim' }];
   mockInterest.mockResolvedValue({ data: { total: 1, mine: false, friends }, error: null });
   await show();
-  const summary = await screen.findByText('1 person interested');
+  const summary = await screen.findByText('Maya is interested');
+  expect(screen.getByText('1 friend from your groups')).toBeTruthy();
   await act(async () => { fireEvent.press(summary); });
   expect(await screen.findByText('Maya Kim')).toBeTruthy();
-  await press('Close Interested · 1');
   mockInterest.mockResolvedValue({ data: { total: 2, mine: true, friends }, error: null });
   await press('I’m interested');
   expect(mockInterest).toHaveBeenCalledWith('set_interest', { experience_id: 'e1', interested: true });
-  expect(await screen.findByText('2 people interested')).toBeTruthy();
+  expect(await screen.findByText('Maya and 1 other interested')).toBeTruthy();
+  expect(screen.getByText('Interested · 2')).toBeTruthy();
+});
+
+test('Share sends the listing name and its link', async () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  await show();
+  await press('Share Eastside Night Market');
+  expect(share).toHaveBeenCalledWith({ message: 'Eastside Night Market on Sidequest: sidequest://experience/e1' });
 });

@@ -1,11 +1,14 @@
 // Figma: 4223:5309 2.4 Group Hub (file 2kbelG2zUMSgjLrSy0YLUF). Plans: the active round's steps and its next step,
 // the open vote and upcoming plans. Ideas: saved ideas and the bucket list. Memories: past outings.
 // 4192:3722 adds the repeating rows and their stop-repeating sheet under Upcoming (RepeatingPlans).
-// The members line opens the lobby (code, roster, owner controls). The + opens the Create sheet for this group.
+// The members line opens the lobby (code, roster, owner controls). The + opens the Create sheet for this group: 2.4 has
+// no + in the header because it draws the tab bar, but the hub is a stack screen without the bar, and A3 asks that a
+// + pressed inside a group uses that group. Not built from 2.4: RATE YOUR LAST PLAN (stars), since private feedback has
+// three answers and the handoff rules out turning it into stars; the tab bar on this screen.
 import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { closesIn, formatWhen } from '../../lib/time';
@@ -15,7 +18,7 @@ import { PastOutings } from '../outings/PastOutings';
 import { GroupHeader } from './GroupLobbyScreen';
 import { NO_LONGER_IN_GROUP } from './GroupRosterScreen';
 import { activeRoundKey, fetchActiveRound, roundCard, type RoundCard, type StepState } from './hub';
-import { fetchGroupExtras, groupExtrasKey } from './overview';
+import { answersLine, fetchGroupExtras, groupExtrasKey, type UpcomingPlan } from './overview';
 import { RepeatingPlans } from './RepeatingPlans';
 import { SavedIdeas } from './SavedIdeas';
 import { useGroupRoster } from './useGroupRoster';
@@ -36,6 +39,25 @@ function LinkRow({ title, detail, onPress }: { title: string; detail: string; on
   return <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} onPress={onPress} style={styles.link}>
     <View style={styles.flex}>
       <Label style={type.bodyStrong}>{title}</Label>
+      <Label style={styles.caption}>{detail}</Label>
+    </View>
+    <Feather name="chevron-right" size={size.tabIcon} color={color.textSecondary} />
+  </Pressable>;
+}
+
+function PlanRow({ plan, divider, onPress }: { plan: UpcomingPlan; divider: boolean; onPress: () => void }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const detail = `${formatWhen(plan.startAt)} · ${answersLine(plan.going, plan.maybe)}`;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${plan.name}, ${detail}`} onPress={onPress}
+    style={[styles.link, styles.planRow, divider && styles.divider]}>
+    {plan.imageUrl && !imageFailed
+      ? <Image source={{ uri: plan.imageUrl }} resizeMode="cover" style={styles.thumb} onError={() => setImageFailed(true)}
+        accessibilityElementsHidden importantForAccessibility="no" />
+      : <View style={[styles.thumb, styles.thumbFallback]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Feather name="image" size={size.mapIcon} color={color.orangeInk} />
+      </View>}
+    <View style={styles.flex}>
+      <Label style={type.bodyStrong}>{plan.name}</Label>
       <Label style={styles.caption}>{detail}</Label>
     </View>
     <Feather name="chevron-right" size={size.tabIcon} color={color.textSecondary} />
@@ -116,8 +138,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
       <Card>
         {plans.length === 0
           ? <Label style={styles.secondary}>No upcoming plans you’re invited to.</Label>
-          : plans.map(plan => <LinkRow key={plan.id} title={plan.name} detail={formatWhen(plan.startAt)} onPress={() => onOpen(`/plan/${plan.id}`)} />)}
-        <Label style={styles.caption}>Plans you weren’t invited to stay hidden.</Label>
+          : plans.map((plan, index) => <PlanRow key={plan.id} plan={plan} divider={index > 0} onPress={() => onOpen(`/plan/${plan.id}`)} />)}
       </Card>
       <RepeatingPlans groupId={groupId} userId={userId} />
     </>}
@@ -141,6 +162,10 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   link: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: minTap },
+  planRow: { paddingVertical: space.xs },
+  thumb: { width: size.thumb, height: size.thumb, borderRadius: radius.sm },
+  thumbFallback: { backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', backgroundColor: color.muted, borderRadius: radius.md, padding: space.xs },
   tab: { flex: 1, minHeight: minTap, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },

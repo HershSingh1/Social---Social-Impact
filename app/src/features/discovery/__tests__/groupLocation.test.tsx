@@ -1,13 +1,13 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as Location from 'expo-location';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ClearCacheOnSignOut } from '../../auth/ClearCacheOnSignOut';
 import { fetchMyLocationShares, groupLocationKey, locationShareMessage, LocationShareError, myLocationSharesKey } from '../../groups/api';
 import { myGroupsKey } from '../../groups/overview';
-import { GroupLocationSheet, LOCATION_DENIED } from '../GroupLocationSheet';
+import { GroupLocationSheet, LOCATION_DENIED, LocationOptIn } from '../GroupLocationSheet';
 import { GroupPinMarkers, GroupPinsStatus } from '../GroupPins';
 import { currentFix, FIX_TIMEOUT_MS, locationSummary } from '../groupLocation';
 import { interestedLine } from '../interest';
@@ -115,10 +115,11 @@ test('A slow change cannot be double-tapped', async () => {
 
 const READY = { state: 'ready', pins: [{ initial: 'M', latitude: 30.27, longitude: -97.74, mine: false }, { initial: 'A', latitude: 30.25, longitude: -97.71, mine: true }],
   minSharers: 3, midpoint: { latitude: 30.26, longitude: -97.72 } };
+const onShare = jest.fn();
 const status = async (view: object | null, queryClient = client()) => {
   mockRpc.mockReturnValue(new Promise(() => {}));
   if (view) queryClient.setQueryData(groupLocationKey(ME, 'g1'), view);
-  await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" />, queryClient);
+  await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" onShare={onShare} />, queryClient);
 };
 
 test('Map status Loading: no pins yet, said in words', async () => {
@@ -129,6 +130,9 @@ test('Map status Loading: no pins yet, said in words', async () => {
 test('Map status Empty: not sharing says how to see friends, with no head count', async () => {
   await status({ state: 'not_sharing', pins: [], minSharers: 3, midpoint: null });
   expect(screen.getByText('You’re not sharing with Friday Crew. Turn sharing on for this group to see friends’ approximate spots.')).toBeTruthy();
+  onShare.mockReset();
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Share my location' })); });
+  expect(onShare).toHaveBeenCalledTimes(1);
 });
 
 test('Map status: too few sharers is explained in words without a count', async () => {
@@ -272,4 +276,54 @@ test('summary and interested lines never name anyone but a friend', () => {
   expect(interestedLine({ ...roster, friends: [], total: 3 })).toBe('2 interested');
   expect(interestedLine({ ...roster, friends: [], total: 1 })).toBe('You’re interested');
   expect(interestedLine({ ...roster, friends: [], total: 0, mine: false })).toBe('Nobody is interested yet');
+});
+
+// 4171:472. The prompt remembers each group it asked about for the session, so each test uses its own group id.
+const NOT_SHARING = { state: 'not_sharing', pins: [], minSharers: 3, midpoint: null };
+const optIn = async (groupId: string, view: object) => {
+  const queryClient = client();
+  queryClient.setQueryData(groupLocationKey(ME, groupId), view);
+  await show(<LocationOptIn userId={ME} groupId={groupId} groupName="Friday Crew" />, queryClient);
+};
+
+test('Opt-in: a group the viewer isn’t sharing with is asked about once, and Not now sends nothing', async () => {
+  await optIn('opt-1', NOT_SHARING);
+  expect(screen.getByText('Share your location with Friday Crew?')).toBeTruthy();
+  expect(permission).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Not now' })); });
+  expect(screen.queryByText('Share your location with Friday Crew?')).toBeNull();
+  expect(mockRpc).not.toHaveBeenCalledWith('set_group_location', expect.anything());
+  await cleanup();
+  await optIn('opt-1', NOT_SHARING);
+  expect(screen.queryByText('Share your location with Friday Crew?')).toBeNull();
+});
+
+test('Opt-in: Share approximate location asks the phone, sends one fix for that group and closes', async () => {
+  permission.mockResolvedValue({ status: 'granted' });
+  mockRpc.mockImplementation(async name => ({ error: null,
+    data: name === 'group_location_pins' ? { state: 'not_enough_sharers', pins: [], min_sharers: 3, midpoint: null } : null }));
+  await optIn('opt-2', NOT_SHARING);
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Share approximate location' })); });
+  expect(mockRpc).toHaveBeenCalledWith('set_group_location', { group_id: 'opt-2', sharing: true, lat: 30.267153, lng: -97.743061 });
+  await waitFor(() => expect(screen.queryByText('Share your location with Friday Crew?')).toBeNull());
+});
+
+test('Opt-in: denied permission says why and keeps the prompt open with nothing sent', async () => {
+  permission.mockResolvedValue({ status: 'denied' });
+  await optIn('opt-3', NOT_SHARING);
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Share approximate location' })); });
+  expect(screen.getByText(LOCATION_DENIED)).toBeTruthy();
+  expect(mockRpc).not.toHaveBeenCalledWith('set_group_location', expect.anything());
+});
+
+test('Opt-in: nobody is asked while already sharing', async () => {
+  await optIn('opt-4', READY);
+  expect(screen.queryByText(/Share your location with/)).toBeNull();
+});
+
+test('Map status: while sharing, the note offers the sharing settings', async () => {
+  await status(READY);
+  onShare.mockReset();
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Sharing settings' })); });
+  expect(onShare).toHaveBeenCalledTimes(1);
 });
