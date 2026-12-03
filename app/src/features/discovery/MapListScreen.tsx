@@ -18,7 +18,7 @@ import { useMyGroups } from '../groups/useMyGroups';
 import { CommunityCard, CommunityControls, DiscoverSegments, PremiumInformation } from './Community';
 import { DiscoveryResults } from './DiscoveryResults';
 import { FeedHeader, FeedRow, SearchRow, SeasonalCard } from './Feed';
-import { GroupLocationSheet } from './GroupLocationSheet';
+import { GroupLocationSheet, LocationOptIn } from './GroupLocationSheet';
 import { GroupPinMarkers, GroupPinsStatus } from './GroupPins';
 import { LocalSpotTags } from './localSpots';
 import { FilterSheet } from './FilterBar';
@@ -108,6 +108,7 @@ function MapPane({ items, selected, area, pendingArea, top, bottom, place, commu
       <View style={styles.flex} pointerEvents="none" />
       {place.locationNote && <Label accessibilityRole="alert" style={styles.note}>{place.locationNote}</Label>}
       <GroupPinsStatus userId={place.userId} groupId={place.groupId} groupName={place.groupName} onShare={place.onShareLocation} />
+      <LocationOptIn userId={place.userId} groupId={place.groupId} groupName={place.groupName} />
       {/* 4.3 has no off-map banner; this shows only when every result lacks a map position, so the map isn't blank without a word. */}
       {items.length === 0 && <View style={styles.unplaced}>
         <Label accessibilityLiveRegion="polite" style={styles.unplacedText}>None of these have a map location yet.</Label>
