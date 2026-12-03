@@ -47,6 +47,9 @@ export function useDisplayName(userId: string) {
 }
 
 /** Realtime only invalidates queries (never writes state). The Plans hub query has its own channel in the tab layout. */
+// Each mount gets its own channel name (see usePlansHubRealtime).
+let channelCount = 0;
+
 export function useHomeRealtime() {
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -54,7 +57,7 @@ export function useHomeRealtime() {
       void queryClient.invalidateQueries({ queryKey: myGroupsKey });
       void queryClient.invalidateQueries({ queryKey: ['home-up-next'] });
     };
-    const channel = supabase.channel('home-live');
+    const channel = supabase.channel(`home-live:${++channelCount}`);
     for (const table of ['groups', 'group_members', 'picks', 'plans', 'plan_revisions', 'rsvps']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, refresh);
     }

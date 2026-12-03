@@ -91,6 +91,10 @@ export function plansHubRealtimeTargets(userId: string, planIds: string[], pickI
   return targets;
 }
 
+// Each mount gets its own channel name: supabase-js returns the same channel for a repeated name, and a channel that
+// is already subscribed refuses new listeners.
+let channelCount = 0;
+
 export function usePlansHubRealtime(userId: string | undefined, data: HubData | undefined) {
   const queryClient = useQueryClient();
   const planIds = (data?.plans ?? []).map(plan => plan.id).sort().join(',');
@@ -98,7 +102,7 @@ export function usePlansHubRealtime(userId: string | undefined, data: HubData | 
   useEffect(() => {
     if (!userId) return;
     const refresh = () => { void queryClient.invalidateQueries({ queryKey: plansHubQueryKey }); };
-    const channel = supabase.channel('plans-hub-live');
+    const channel = supabase.channel(`plans-hub-live:${++channelCount}`);
     for (const target of plansHubRealtimeTargets(userId, planIds ? planIds.split(',') : [], pickIds ? pickIds.split(',') : [])) {
       channel.on('postgres_changes', { event: '*', schema: 'public', ...target }, refresh);
     }

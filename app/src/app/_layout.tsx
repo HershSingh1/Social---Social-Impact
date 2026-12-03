@@ -33,7 +33,6 @@ export default function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 {/* The + sheet slides up over the current tab, which stays visible behind it. */}
                 <Stack.Screen name="create" options={{ presentation: 'transparentModal', animation: 'none' }} />
-                {/* The group hub and /bucket live under (tabs) so the tab bar stays visible on them. */}
                 <Stack.Screen name="groups" />
                 <Stack.Screen name="join" />
                 <Stack.Screen name="plan" />
@@ -47,6 +46,7 @@ export default function RootLayout() {
                 <Stack.Screen name="pick/[id]" />
                 <Stack.Screen name="suggest" />
                 <Stack.Screen name="settings" />
+                <Stack.Screen name="bucket" />
                 <Stack.Screen name="seasonal" />
                 <Stack.Screen name="calendar-settings" />
                 <Stack.Screen name="notification-settings" />
