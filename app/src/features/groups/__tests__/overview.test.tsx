@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { FriendsScreen } from '../FriendsScreen';
 import { GroupHubScreen } from '../GroupHubScreen';
-import { fetchMyGroups, nextItem } from '../overview';
+import { answersLine, fetchGroupExtras, fetchMyGroups, nextItem } from '../overview';
 
 type Result = { data: unknown; error: unknown };
 // Each table returns a fixed result; filters are recorded but not applied (RLS and filters run on the server).
@@ -40,7 +40,11 @@ beforeEach(() => {
     group_members: ok([{ group_id: 'g1', user_id: 'maya' }, { group_id: 'g1', user_id: 'jordan' }]),
     groups: ok([{ id: 'g1', name: 'Saturday crew' }]),
     picks: ok([]),
-    plans: ok([{ id: 'p1', group_id: 'g1', experience_name: 'Barton Springs', current_revision: 2 }]),
+    // Both plan reads get these rows: the list (id, name, revision) and the hub's photo and answers.
+    plans: ok([{ id: 'p1', group_id: 'g1', experience_name: 'Barton Springs', current_revision: 2,
+      experience: { image_url: null },
+      rsvps: [{ status: 'going', removed_at: null }, { status: 'going', removed_at: null }, { status: 'maybe', removed_at: null },
+        { status: 'going', removed_at: '2026-11-12T00:00:00Z' }, { status: 'cant_go', removed_at: null }] }]),
     plan_revisions: ok([{ plan_id: 'p1', revision: 1, start_at: '2026-11-14T15:00:00Z' }, { plan_id: 'p1', revision: 2, start_at: '2026-11-15T16:00:00Z' }]),
     join_codes: ok({ code: 'K7Q2MX', expires_at: '2026-11-24T18:00:00Z' }),
     planning_rounds: ok([]),
@@ -88,15 +92,26 @@ test('Friends: an error offers Try again, and the retry shows the groups', async
   expect(onOpenGroup).toHaveBeenCalledWith('g1');
 });
 
-test('Group hub: member count, no plan going, the invited plan and the hidden-plans note', async () => {
+test('going and maybe counts leave out maybe when nobody said it', () => {
+  expect(answersLine(4, 1)).toBe('4 going, 1 maybe');
+  expect(answersLine(2, 0)).toBe('2 going');
+});
+
+test('group extras: each upcoming plan carries its photo and counts current going and maybe answers only', async () => {
+  const { plans } = await fetchGroupExtras('g1', NOW);
+  expect(plans).toEqual([{ id: 'p1', name: 'Barton Springs', startAt: '2026-11-15T16:00:00Z', imageUrl: null, going: 2, maybe: 1 }]);
+});
+
+test('Group hub: member count, no plan going, and the invited plan as a 2.4 row', async () => {
   mockTables.groups = ok({ name: 'Saturday crew' });
   mockTables.group_members = ok([{ user_id: 'maya', role: 'owner' }, { user_id: 'jordan', role: 'member' }]);
   const onOpen = jest.fn();
   await render(wrap(<GroupHubScreen groupId="g1" userId="jordan" onOpen={onOpen} onBack={() => {}} />));
   expect(await screen.findByText('2 members')).toBeTruthy();
   expect(screen.getByText('Nothing being planned')).toBeTruthy();
-  expect(screen.getByText('Plans you weren’t invited to stay hidden.')).toBeTruthy();
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: /^Barton Springs/ })));
+  expect(screen.queryByText('Plans you weren’t invited to stay hidden.')).toBeNull();
+  expect(screen.getByText('Sun, Nov 15 · 10:00 AM · 2 going, 1 maybe')).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Barton Springs, Sun, Nov 15 · 10:00 AM · 2 going, 1 maybe' })));
   expect(onOpen).toHaveBeenCalledWith('/plan/p1');
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Start a plan' })));
   expect(onOpen).toHaveBeenLastCalledWith('/round/new?group=g1');
