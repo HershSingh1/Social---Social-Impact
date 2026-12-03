@@ -1,7 +1,6 @@
 // Figma: 4169:193 2.3 Group lobby, 4192:3004 Lobby → Copy (file 2kbelG2zUMSgjLrSy0YLUF).
 // "Not joined yet" with Remind and Remind all is A4 (invites/NotJoinedCard.tsx, frames 4225:10074, 4192:3149, 4225:10157).
 // The owner's code and member controls (A2) live here, under the code card and the roster.
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -21,6 +20,7 @@ import {
 } from './manage';
 import { fetchGroupExtras, groupExtrasKey, myGroupsKey } from './overview';
 import { useGroupRoster } from './useGroupRoster';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   groupId: string;
@@ -35,7 +35,7 @@ type Props = {
 export function GroupHeader({ name, count, onBack, children }: { name: string; count: number; onBack: () => void; children?: ReactNode }) {
   return <View style={styles.header}>
     <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.iconButton}>
-      <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
+      <Icon name="chevron-left" size={size.tabIcon} color={color.text} />
     </Pressable>
     <View style={styles.title}>
       <Label accessibilityRole="header" style={type.headline}>{name}</Label>

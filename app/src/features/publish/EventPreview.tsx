@@ -1,12 +1,12 @@
 // Figma 4197:4026 Post an event, preview. It renders the same EventDraft the Publish button sends, in the viewer's own
 // local time (D23). Hosted by the signed-in person: personal posting only (D24).
-import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, Label, Tag } from '../../ui';
 import { color, inset, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { formatDate, formatMoney, formatTime, joinMeta } from '../../lib/format';
 import { parsePrice, startInstant, type EventDraft } from './eventDraft';
+import { Icon } from '@/ui/Icon';
 
 export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -26,7 +26,7 @@ export function whenLabel(draft: Pick<EventDraft, 'startLocal'>, style: 'compact
 
 function Row({ icon, title, detail }: { icon: 'calendar' | 'map-pin' | 'user'; title: string; detail?: string }) {
   return <View style={styles.row} accessible accessibilityLabel={joinMeta([title, detail])}>
-    <View style={styles.tile}><Feather name={icon} size={size.mapIcon} color={color.text} /></View>
+    <View style={styles.tile}><Icon name={icon} size={size.mapIcon} color={color.text} /></View>
     <View style={styles.text}>
       <Label style={type.bodyStrong}>{title}</Label>
       {detail ? <Label style={styles.detail}>{detail}</Label> : null}
@@ -45,7 +45,7 @@ export function EventPreview({ draft, hostName, onBack }: { draft: EventDraft; h
           <Label style={type.title1}>{draft.category || 'Event'}</Label>
         </View>}
       <Pressable accessibilityRole="button" accessibilityLabel="Back to editing" onPress={onBack} style={styles.back}>
-        <View style={styles.backCircle}><Feather name="chevron-left" size={size.tabIcon} color={color.text} /></View>
+        <View style={styles.backCircle}><Icon name="chevron-left" size={size.tabIcon} color={color.text} /></View>
       </Pressable>
       <View style={styles.badge}><Label style={[type.captionStrong, { color: color.onPrimary }]}>Preview</Label></View>
     </View>

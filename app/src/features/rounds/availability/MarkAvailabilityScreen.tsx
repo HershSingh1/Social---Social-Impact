@@ -2,7 +2,6 @@
 // Edits stay in a local draft on top of your saved answers. Save sends the whole draft in one put_round_availability
 // call (all or nothing); on any failure the draft stays on screen. A save keeps one mutation_id until the draft changes,
 // so retrying after a lost reply never applies the same edits twice.
-import Feather from '@expo/vector-icons/Feather';
 import { randomUUID } from 'expo-crypto';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -13,6 +12,7 @@ import type { AvailabilityStatus, Id } from '../contract';
 import { roundSubtitle, RoundCommandError, useOwnAnswers, useRoundMeta, useRoundSlots, useSaveAvailability } from './api';
 import { AvailabilityGrid } from './AvailabilityGrid';
 import { MineGroupSwitch, RoundFrame } from './RoundFrame';
+import { Icon } from '@/ui/Icon';
 
 export function saveErrorMessage(error: unknown): string {
   const code = error instanceof RoundCommandError ? error.command.code : 'unknown';
@@ -89,7 +89,7 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
         statusOf={id => draft[id] ?? answers[id]?.status ?? null} onPaint={paint} />
       <Card>
         <View style={styles.noteRow}>
-          <Feather name="calendar" size={size.mapIcon + 2} color={color.text} accessible={false} />
+          <Icon name="calendar" size={size.mapIcon + 2} color={color.text} accessible={false} />
           <View style={styles.noteText}>
             {syncedFromCalendar && <Text style={type.subhead}>Busy times synced from your calendar</Text>}
             <Text style={styles.secondary}>Tap or drag to mark when you’re free</Text>

@@ -1,8 +1,8 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Image, StyleSheet, View } from 'react-native';
 import { Button, Label, Screen } from '../../ui';
 import { color, radius, size, space, type } from '../../ui/theme';
 import { signInWithGoogle } from './api';
+import { Icon } from '@/ui/Icon';
 
 // Figma: 4223:5156 1.1 Welcome (splash 4223:5138; file 2kbelG2zUMSgjLrSy0YLUF). Google is the only way in (handoff
 // "Design and access"): no email code, and joining with a code is the last onboarding step instead of a button here.
@@ -13,7 +13,7 @@ export function WelcomeScreen() {
     <Image source={require('../../../assets/welcome.jpg')} style={styles.hero} accessible={false} />
     <View style={styles.intro}>
       <View style={styles.logo} accessible={false} importantForAccessibility="no-hide-descendants">
-        <MaterialCommunityIcons name="star-four-points-outline" size={size.tabIcon} color={color.onPrimary} />
+        <Icon name="sparkles" size={size.tabIcon} color={color.onPrimary} />
         <View style={styles.logoDot} />
       </View>
       <Label accessibilityRole="header" style={[type.display, styles.center]}>Sidequest</Label>

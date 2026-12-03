@@ -5,7 +5,6 @@
 // no + in the header because it draws the tab bar, but the hub is a stack screen without the bar, and A3 asks that a
 // + pressed inside a group uses that group. Not built from 2.4: RATE YOUR LAST PLAN (stars), since private feedback has
 // three answers and the handoff rules out turning it into stars; the tab bar on this screen.
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -22,6 +21,7 @@ import { answersLine, fetchGroupExtras, groupExtrasKey, type UpcomingPlan } from
 import { RepeatingPlans } from './RepeatingPlans';
 import { SavedIdeas } from './SavedIdeas';
 import { useGroupRoster } from './useGroupRoster';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   groupId: string;
@@ -42,7 +42,7 @@ function LinkRow({ title, detail, onPress }: { title: string; detail: string; on
       <Label style={type.bodyStrong}>{title}</Label>
       <Label style={styles.caption}>{detail}</Label>
     </View>
-    <Feather name="chevron-right" size={size.tabIcon} color={color.textSecondary} />
+    <Icon name="chevron-right" size={size.tabIcon} color={color.textSecondary} />
   </Pressable>;
 }
 
@@ -55,13 +55,13 @@ function PlanRow({ plan, divider, onPress }: { plan: UpcomingPlan; divider: bool
       ? <Image source={{ uri: plan.imageUrl }} resizeMode="cover" style={styles.thumb} onError={() => setImageFailed(true)}
         accessibilityElementsHidden importantForAccessibility="no" />
       : <View style={[styles.thumb, styles.thumbFallback]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Feather name="image" size={size.mapIcon} color={color.orangeInk} />
+        <Icon name="image" size={size.mapIcon} color={color.orangeInk} />
       </View>}
     <View style={styles.flex}>
       <Label style={type.bodyStrong}>{plan.name}</Label>
       <Label style={styles.caption}>{detail}</Label>
     </View>
-    <Feather name="chevron-right" size={size.tabIcon} color={color.textSecondary} />
+    <Icon name="chevron-right" size={size.tabIcon} color={color.textSecondary} />
   </Pressable>;
 }
 
@@ -75,7 +75,7 @@ function RoundStepsCard({ card, onOpen }: { card: RoundCard; onOpen: (href: stri
       accessibilityLabel={`Step ${index + 1}, ${step.label}, ${STEP_WORDS[step.state]}`}>
       <View style={[styles.stepMark, step.state === 'done' && styles.stepDone, step.state === 'current' && styles.stepCurrent]}>
         {step.state === 'done'
-          ? <Feather name="check" size={size.mapIcon} color={color.onPrimary} />
+          ? <Icon name="check" size={size.mapIcon} color={color.onPrimary} />
           : <Label style={type.captionStrong}>{index + 1}</Label>}
       </View>
       <Label style={step.state === 'todo' ? styles.secondary : type.bodyStrong}>{step.label}</Label>
@@ -106,11 +106,11 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
     <GroupHeader name={groupName || 'Group'} count={members.length} onBack={onBack}>
       <Pressable accessibilityRole="button" accessibilityLabel="Create, new plan or new group" style={styles.iconButton}
         onPress={() => onOpen(`/create?group=${groupId}`)}>
-        <Feather name="plus" size={size.tabIcon} color={color.text} />
+        <Icon name="plus" size={size.tabIcon} color={color.text} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Members and group code" style={styles.iconButton}
         onPress={() => onOpen(`/groups/${groupId}/lobby`)}>
-        <Feather name="more-horizontal" size={size.tabIcon} color={color.text} />
+        <Icon name="ellipsis" size={size.tabIcon} color={color.text} />
       </Pressable>
     </GroupHeader>
     {(roster.isError || extras.isError) && <ErrorState message="Couldn’t refresh this group. Showing what we loaded last." onRetry={retry} />}

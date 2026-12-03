@@ -1,8 +1,8 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Label, Screen } from '../../ui';
 import { color, minTap, size, space, type } from '../../ui/theme';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   step: 1 | 2 | 3;
@@ -22,7 +22,7 @@ export function OnboardingFrame({ step, title, subtitle, onBack, backLabel = 'Ba
   return <Screen tinted footer={footer}>
     <View style={styles.bar}>
       <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={styles.side}>
-        <MaterialCommunityIcons name="chevron-left" size={size.tabIcon + 2} color={color.text} />
+        <Icon name="chevron-left" size={size.tabIcon + 2} color={color.text} />
       </Pressable>
       <Label accessibilityRole="header" style={[type.bodyStrong, styles.step]}>{`Step ${step} of 3`}</Label>
       <View style={[styles.side, styles.end]}>

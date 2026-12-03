@@ -1,12 +1,12 @@
 // Figma: 4192:3722 Group hub → stop repeating (file 2kbelG2zUMSgjLrSy0YLUF). A row per repeating plan or round under
 // Upcoming, with an on switch for the organizer. Turning it off asks first; the plan and its past outings stay.
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { Button, Card, ErrorState, Label, Loading, Sheet } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { fetchRepeats, repeatDetail, repeatsKey, repeatTitle, stopFailed, stopRepeat, type RepeatRow } from './hub';
+import { Icon } from '@/ui/Icon';
 
 export function RepeatingPlans({ groupId, userId }: { groupId: string; userId: string }) {
   const client = useQueryClient();
@@ -26,7 +26,7 @@ export function RepeatingPlans({ groupId, userId }: { groupId: string; userId: s
     {query.data.map(row => <Card key={`${row.kind}:${row.id}`}>
       <View style={styles.row}>
         <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Feather name="repeat" size={size.mapIcon} color={color.orangeInk} />
+          <Icon name="repeat" size={size.mapIcon} color={color.orangeInk} />
         </View>
         <View style={styles.flex}>
           <Label style={type.bodyStrong}>{repeatTitle(row)}</Label>

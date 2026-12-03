@@ -1,10 +1,10 @@
 // Figma: 4223:5169 1.2 Join with Code, invalid code 4191:1701 (file 2kbelG2zUMSgjLrSy0YLUF)
 import { useEffect, useRef, useState } from 'react';
-import Feather from '@expo/vector-icons/Feather';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Button, Card, Label, Screen } from '../../ui';
 import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { CODE_LENGTH, cleanCode, JoinCodeError, joinErrorMessage, joinGroup, previewCode, type Preview } from './join';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   initialCode?: string; onBack: () => void; onJoined: (groupId: string) => unknown;
@@ -70,7 +70,7 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
   return <Screen tinted footer={joinButton}>
     <View style={styles.bar}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
-        <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
+        <Icon name="chevron-left" size={size.tabIcon} color={color.text} />
       </Pressable>
       {onSkip && <Button label="Skip" variant="text" size="small" onPress={onSkip} />}
     </View>
@@ -98,7 +98,7 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
     {preview && <Card>
       <View style={styles.preview} accessible>
         <View style={styles.groupIcon} importantForAccessibility="no-hide-descendants">
-          <Feather name="users" size={size.tabIcon} color={color.orangeInk} />
+          <Icon name="users" size={size.tabIcon} color={color.orangeInk} />
         </View>
         <View style={styles.groupText}>
           <Label style={type.headline}>{preview.groupName}</Label>

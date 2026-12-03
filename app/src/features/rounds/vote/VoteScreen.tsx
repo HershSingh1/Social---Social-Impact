@@ -3,7 +3,6 @@
 //        4254:7202 No votes → Cancel plan? · 4254:7228 Vote → Plan cancelled
 // One ballot: every activity the person would do plus one time. The checks are local until Submit; "Vote sent" shows
 // only after submit_round_ballot returns an accepted ballot_version. After the close the same cards freeze.
-import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -23,6 +22,7 @@ import {
   type Voter, type VoteRound,
 } from './api';
 import { VoteOptionCard } from './VoteOptionCard';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   viewerId: Id; roundId: Id; onBack: () => void; onOpenExperience: (id: Id) => void; onOpenPlan: (planId: Id) => void;
@@ -218,7 +218,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   const organizerOpen = editable && isOrganizer;
 
   return <RoundFrame title="Vote" subtitle={round.title} onBack={onBack} footer={<View>
-    <Toast message={toast} icon={<Feather name="check" size={size.mapIcon} color={color.onPrimary} />} />
+    <Toast message={toast} icon={<Icon name="check" size={size.mapIcon} color={color.onPrimary} />} />
     {footer}
   </View>}>
     {refreshFailed && <RefreshNotice onRetry={onRefresh} />}
@@ -245,7 +245,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
         const why = editable && !fits ? 'Doesn’t fit the activities you picked' : null;
         const row = <View style={styles.timeRow}>
           {editable && <View style={[styles.box, selected && styles.boxOn]}>
-            {selected && <Feather name="check" size={size.mapIcon} color={color.onPrimary} />}</View>}
+            {selected && <Icon name="check" size={size.mapIcon} color={color.onPrimary} />}</View>}
           <View style={styles.flex}>
             <Text style={type.bodyStrong}>{label}</Text>
             {free && <Text style={styles.caption}>{free}</Text>}
@@ -280,7 +280,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
 function LinkRow({ icon, label, onPress }: { icon: 'lock' | 'shuffle'; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
     <Card variant="dense" style={styles.linkRow}>
-      <Feather name={icon} size={size.mapIcon} color={color.text} />
+      <Icon name={icon} size={size.mapIcon} color={color.text} />
       <Text style={[type.subhead, styles.flex]}>{label}</Text>
     </Card>
   </Pressable>;
@@ -296,7 +296,7 @@ function StatusCard({ closed, confirmed, tally, zone, now, action }: {
     : joinMeta([`${formatDate(tally.vote_by, { timeZone: zone })} at ${formatTime(tally.vote_by, { timeZone: zone, style: 'full' })}`, progress]);
   return <Card style={styles.status}>
     <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Feather name={closed ? 'check' : 'clock'} size={size.mapIcon} color={color.text} />
+      <Icon name={closed ? 'check' : 'clock'} size={size.mapIcon} color={color.text} />
     </View>
     <View style={styles.flex} accessible accessibilityLabel={`${title}. ${detail}`}>
       <Text style={type.bodyStrong}>{title}</Text>

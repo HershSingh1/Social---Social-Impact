@@ -4,9 +4,9 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Feather from '@expo/vector-icons/Feather';
 import { color, inset, minTap, opacity, radius, screenGradient, shadow, size, space, type } from './theme';
 import { useReducedMotion } from './motion';
+import { Icon, type IconName } from '@/ui/Icon';
 
 export { NavBar, NavIconButton } from './NavBar';
 export { Segmented } from './Segmented';
@@ -241,12 +241,11 @@ export function Sheet({ title, visible, onClose, children, leading, showClose = 
 // Shared states (Figma: Loading Discover 4175:1254, Empty Activity 4175:1518, Error Home kept content 4175:1742,
 // Error Group hub nothing loaded 4175:2022). Each looks different so people can tell a first load, an empty
 // result, a first-load failure and a failed refresh apart.
-type FeatherName = keyof typeof Feather.glyphMap;
 
-function StateIcon({ name, tile }: { name: FeatherName; tile: 'state' | 'notice' }) {
+function StateIcon({ name, tile }: { name: IconName; tile: 'state' | 'notice' }) {
   return <View style={tile === 'state' ? styles.stateTile : styles.noticeTile}
     accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Feather name={name} size={tile === 'state' ? size.tabIcon : size.mapIcon} color={color.text} />
+    <Icon name={name} size={tile === 'state' ? size.tabIcon : size.mapIcon} color={color.text} />
   </View>;
 }
 
@@ -278,7 +277,7 @@ type StateAction = { label: string; onPress: () => void | Promise<void> };
 // With an `icon` or `action`, the empty state is centered under an icon tile (Empty Activity). Without them it
 // keeps the original left-aligned layout.
 export function Empty({ title, description, icon, action }: {
-  title: string; description: string; icon?: FeatherName; action?: StateAction;
+  title: string; description: string; icon?: IconName; action?: StateAction;
 }) {
   if (!icon && !action) return <View style={styles.state}><Label style={type.title2}>{title}</Label><Label>{description}</Label></View>;
   return <View style={styles.centered}>
@@ -292,8 +291,8 @@ export function Empty({ title, description, icon, action }: {
 // Nothing loaded yet and the load failed. Passing `title` gives the centered full-retry state (Error Group hub,
 // "Couldn’t load plans"); without it this is the original message and Try again. Retrying never owns or clears
 // feature state.
-export function ErrorState({ message, onRetry, title, icon = 'help-circle', retryLabel = 'Try again' }: {
-  message: string; onRetry: () => void | Promise<void>; title?: string; icon?: FeatherName; retryLabel?: string;
+export function ErrorState({ message, onRetry, title, icon = 'circle-help', retryLabel = 'Try again' }: {
+  message: string; onRetry: () => void | Promise<void>; title?: string; icon?: IconName; retryLabel?: string;
 }) {
   if (!title) return <View style={styles.state}>
     <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{message}</Label>
@@ -313,7 +312,7 @@ export function RefreshNotice({ onRetry, title = 'Couldn’t refresh', message =
   onRetry: () => void | Promise<void>; title?: string; message?: string;
 }) {
   return <View style={styles.notice}>
-    <StateIcon name="help-circle" tile="notice" />
+    <StateIcon name="circle-help" tile="notice" />
     <View style={styles.noticeText} accessible accessibilityRole="alert" accessibilityLiveRegion="polite"
       accessibilityLabel={`${title}. ${message}`}>
       <Label style={type.subhead}>{title}</Label>

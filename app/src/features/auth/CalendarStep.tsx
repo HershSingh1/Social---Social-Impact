@@ -1,19 +1,18 @@
 // Figma: 28:3178 1.5 Calendar & Permissions (file MkYNxuYFuktTR0yGExJnK7); revised 4208:4707 in 2kbelG2zUMSgjLrSy0YLUF,
 // where Continue leads to the optional join step. The rest of the revised frame is not ported yet (C1).
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { Button, Card, Label, Tag } from '../../ui';
 import { color, radius, size, space, type } from '../../ui/theme';
 import { requestCalendarAccess } from './onboarding';
 import { OnboardingFrame } from './OnboardingFrame';
+import { Icon, type IconName } from '@/ui/Icon';
 
-type IconName = 'calendar-blank-outline' | 'map-marker-outline' | 'bell-outline';
 type Props = { onBack: () => void; onFinish: () => Promise<void> };
 
 function IconTile({ name }: { name: IconName }) {
   return <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <MaterialCommunityIcons name={name} size={size.tabIcon} color={color.orangeInk} />
+    <Icon name={name} size={size.tabIcon} color={color.orangeInk} />
   </View>;
 }
 
@@ -30,7 +29,7 @@ export function CalendarStep({ onBack, onFinish }: Props) {
     setConnected(true);
   }
   const calendar = (title: string, detail: string) => <View style={styles.row}>
-    <IconTile name="calendar-blank-outline" />
+    <IconTile name="calendar" />
     <View style={styles.text}><Label style={type.bodyStrong}>{title}</Label><Label style={styles.secondary}>{detail}</Label></View>
     {connected ? <Tag label="Connected" variant="dark" />
       : <Button label="Connect" accessibilityLabel={`Connect ${title}`} variant="secondary" size="small" onPress={connect}
@@ -56,8 +55,8 @@ export function CalendarStep({ onBack, onFinish }: Props) {
     </Card>
     <Card>
       <Label style={styles.overline}>PERMISSIONS</Label>
-      {permission('map-marker-outline', 'Location', 'Show events and places near you', location, setLocation)}
-      {permission('bell-outline', 'Notifications', 'Invites, RSVP reminders, plan confirmations', notifications, setNotifications)}
+      {permission('map-pin', 'Location', 'Show events and places near you', location, setLocation)}
+      {permission('bell', 'Notifications', 'Invites, RSVP reminders, plan confirmations', notifications, setNotifications)}
     </Card>
   </OnboardingFrame>;
 }
