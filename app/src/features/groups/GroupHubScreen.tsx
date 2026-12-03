@@ -137,7 +137,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
           : plans.map(plan => <PlanCard key={plan.id} plan={plan} onPress={() => onOpen(`/plan/${plan.id}`)} />)}
         <RepeatingPlans groupId={groupId} userId={userId} />
       </View>
-      <RateLastPlan groupId={groupId} onOpenAlbum={planId => onOpen(`/album/${planId}`)} />
+      <RateLastPlan groupId={groupId} userId={userId} />
     </>}
 
     {tab === 'Ideas' && <>
