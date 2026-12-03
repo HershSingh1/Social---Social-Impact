@@ -65,11 +65,15 @@ function PreviewCard({ item, origin, onOpen, community }: { item: Experience; or
 /** `groupId` is set when the map shows a group: its opt-in pins and midpoint are drawn and described (D3). */
 type Place = { origin: Origin; locationNote?: string; userId?: string; groupId?: string; groupName: string; onLocate: () => void; onChooseCity: () => void; onShareLocation: () => void };
 
-function MapPane({ items, selected, area, pendingArea, top, bottom, place, community, onAreaAction, onSelect, onOpen, onShowList }: {
+/** What the map says when it has no pins: by default that none of the results has a map position. */
+type MapEmpty = { text: string; action: string; onPress: () => void };
+
+function MapPane({ items, selected, area, pendingArea, top, bottom, place, community, empty, onAreaAction, onSelect, onOpen, onShowList }: {
   items: Experience[]; selected?: Experience; area?: Region; pendingArea?: Region; top: number; bottom: number;
-  place: Place; community: boolean; onAreaAction: (action: AreaSearchAction) => void;
+  place: Place; community: boolean; empty?: MapEmpty; onAreaAction: (action: AreaSearchAction) => void;
   onSelect: (id?: string) => void; onOpen: (id: string) => void; onShowList: () => void;
 }) {
+  const note = empty ?? { text: 'None of these have a map location yet.', action: 'See them in the list', onPress: onShowList };
   const map = useRef<MapView>(null);
   const center = originPoint(place.origin);
   const first = useRef(true);
@@ -109,10 +113,10 @@ function MapPane({ items, selected, area, pendingArea, top, bottom, place, commu
       {place.locationNote && <Label accessibilityRole="alert" style={styles.note}>{place.locationNote}</Label>}
       <GroupPinsStatus userId={place.userId} groupId={place.groupId} groupName={place.groupName} onShare={place.onShareLocation} />
       <LocationOptIn userId={place.userId} groupId={place.groupId} groupName={place.groupName} />
-      {/* 4.3 has no off-map banner; this shows only when every result lacks a map position, so the map isn't blank without a word. */}
+      {/* 4.3 has no off-map banner; this shows only when there are no pins, so the map isn't blank without a word. */}
       {items.length === 0 && <View style={styles.unplaced}>
-        <Label accessibilityLiveRegion="polite" style={styles.unplacedText}>None of these have a map location yet.</Label>
-        <Button label="See them in the list" variant="text" size="small" onPress={onShowList} />
+        <Label accessibilityLiveRegion="polite" style={styles.unplacedText}>{note.text}</Label>
+        <Button label={note.action} variant="text" size="small" onPress={note.onPress} />
       </View>}
       {selected && <PreviewCard item={selected} origin={place.origin} community={community} onOpen={() => onOpen(selected.id)} />}
       <View style={styles.titleRow} pointerEvents="box-none">
@@ -403,6 +407,13 @@ function Results({ results: all, matchesQuick, community, allowed, contextName, 
   const results = useMemo(() => (matchesQuick ? all.filter(matchesQuick) : all), [all, matchesQuick]);
   const inContext = useMemo(() => (allowed ? results.filter(result => allowed.has(result.id)) : results), [allowed, results]);
   const { items, pins } = useMemo(() => catalogView(results, { allowed, search, area }), [allowed, area, results, search]);
+  const nothingSaved = allowed?.size === 0 && !fromCollection && !budgetOn;
+  // A group with nothing saved keeps its map, so location sharing with that group can still start there.
+  if (nothingSaved && mode === 'map' && place.groupId) {
+    return <MapPane items={[]} area={area} pendingArea={pendingArea} top={top} bottom={bottom} place={place} community={community}
+      empty={{ text: `Nothing saved in ${contextName} yet. Open an activity and tap Save to add it here.`, action: 'Explore Austin', onPress: onExplore }}
+      onAreaAction={onAreaAction} onSelect={onSelect} onOpen={onOpen} onShowList={onShowList} />;
+  }
   if (allowed && inContext.length === 0) {
     return <View style={[styles.empty, { paddingTop: top + space.lg }]}>
       <Empty title={budgetOn ? 'Nothing fits everyone’s budget' : allowed.size === 0 && !fromCollection ? `Nothing saved in ${contextName} yet` : `Nothing in ${contextName} matches your filters`}

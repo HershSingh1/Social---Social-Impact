@@ -7,6 +7,7 @@ import { chicagoToday } from '../dates';
 import { FiltersProvider } from '../FiltersContext';
 import { MapListScreen } from '../MapListScreen';
 import { matchesSearch } from '../search';
+import { groupLocationKey } from '../../groups/api';
 import { myGroupsKey } from '../../groups/overview';
 import { savesKey } from '../saves';
 import { EXPERIENCES_KEY, type Experience } from '../useExperiences';
@@ -255,6 +256,27 @@ test('when nothing in the results has a map position, the Map says so and offers
   expect(screen.getByText('None of these have a map location yet.')).toBeTruthy();
   await press('button', 'See them in the list');
   expect(screen.getByRole('button', { name: 'Trivia night' })).toBeTruthy();
+});
+
+test('a group with nothing saved keeps its map, so location sharing can still start there', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(EXPERIENCES_KEY, CATALOG);
+  client.setQueryData([...savesKey, 'me'], [{ experience_id: 'a', user_id: 'me', group_id: null }]);
+  client.setQueryData([...myGroupsKey, 'me'], [{ id: 'g2', name: 'Climbers', memberCount: 3, faces: [], next: '' }]);
+  client.setQueryData(groupLocationKey('me', 'g2'), { state: 'not_sharing', pins: [], minSharers: 3, midpoint: null });
+  await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <QueryClientProvider client={client}><FiltersProvider><MapListScreen onOpen={onOpen} userId="me" /></FiltersProvider></QueryClientProvider>
+  </SafeAreaProvider>);
+  await press('button', 'Show map');
+  await press('checkbox', 'Climbers');
+  expect(screen.getByText('Share your location with Climbers?')).toBeTruthy();
+  await press('button', 'Not now');
+  expect(screen.getByTestId('map')).toBeTruthy();
+  expect(screen.queryAllByRole('button', { name: /^Pin / })).toHaveLength(0);
+  expect(screen.getByText('Nothing saved in Climbers yet. Open an activity and tap Save to add it here.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Share my location' })).toBeTruthy();
+  await press('button', 'Explore Austin');
+  expect(screen.getByRole('button', { name: 'Pin Clay and conversation' })).toBeTruthy();
 });
 
 test('the filter button opens the Filters sheet', async () => {
