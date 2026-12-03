@@ -49,6 +49,8 @@ export const color = {
   quickChip: '#ffdfa6',
   quickChipBorder: '#eda545',
   searchBorder: '#ebd6da',
+  // Border of the pink category tag on 4.4 Event detail (4169:346). Raw value in Figma.
+  softTagBorder: '#e8c7cc',
 
   // Heat scale (heat/1 to heat/4), lightest to darkest
   heat: ['#ffefd6', '#ffc46b', '#7a3a50', '#431d2d'],

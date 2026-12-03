@@ -1,6 +1,7 @@
 // Figma: 4223:5388 3.1 New Plan · 4171:1194 own idea · 4216:5053 own idea, find a time · 4171:1348 saved ideas ·
 // 4193:2533 voting deadline · 4193:2721 repeat · 4193:2864 sending (file 2kbelG2zUMSgjLrSy0YLUF).
 import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -26,9 +27,11 @@ type Props = {
 type View3 = 'choose' | 'idea' | 'saved';
 type Picker = 'range' | 'deadline' | 'repeat' | null;
 type Feathers = keyof typeof Feather.glyphMap;
+/** Feather has no sparkles glyph; Help us decide uses Lucide's sparkles in Figma (4223:5388). */
+type TileIcon = Feathers | 'sparkles';
 
-const MODES: { mode: NewPlanMode; icon: Feathers; title: string; line: string }[] = [
-  { mode: 'decide', icon: 'star', title: 'Help us decide', line: 'Quick quiz + suggestions based on everyone’s interests and budget' },
+const MODES: { mode: NewPlanMode; icon: TileIcon; title: string; line: string }[] = [
+  { mode: 'decide', icon: 'sparkles', title: 'Help us decide', line: 'Quick quiz + suggestions based on everyone’s interests and budget' },
   { mode: 'idea', icon: 'edit-2', title: 'I already have an idea', line: 'Propose an activity and time' },
   { mode: 'saved', icon: 'bookmark', title: 'Pick from saved ideas', line: 'Choose from the group’s bucket list' },
 ];
@@ -63,9 +66,10 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   const now = new Date();
   const { start, end } = rangeDates(draft.range, now);
   const rangeLine = formatDateRange(`${start}T18:00:00Z`, `${end}T18:00:00Z`);
-  const members = `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
+  // With nobody else in the group yet, the button says what it does without "to 0 members".
+  const members = memberCount === 0 ? '' : ` to ${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
   const picked = draft.mode === 'saved' ? draft.experienceIds.length : 0;
-  const cta = sending ? 'Sending' : draft.mode === 'decide' ? `Send quiz to ${members}` : draft.mode === 'idea' ? `Send to ${members}`
+  const cta = sending ? 'Sending' : draft.mode === 'decide' ? `Send quiz${members}` : draft.mode === 'idea' ? `Send${members}`
     : picked === 0 ? 'Choose an idea' : picked === 1 ? 'Propose' : `Start vote · ${picked} options`;
 
   async function send() {
@@ -187,7 +191,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
       onPress={() => { edit({ mode: m.mode, experienceIds: m.mode === 'saved' ? [] : draft.experienceIds }); if (m.mode !== 'decide') setView(m.mode); }}>
       <Tile icon={m.icon} />
       <View style={styles.grow}><View style={styles.row}><Label style={type.bodyStrong}>{m.title}</Label>
-        {m.mode === 'decide' && <Tag label="Recommended" />}</View><Label style={styles.caption}>{m.line}</Label></View>
+        {m.mode === 'decide' && <Tag label="Recommended" variant="accent" />}</View><Label style={styles.caption}>{m.line}</Label></View>
       <View style={[styles.radio, draft.mode === m.mode && styles.radioOn]} />
     </Pressable>)}
     {draft.mode === 'decide' && <Card variant="default">
@@ -202,9 +206,10 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   </Screen>;
 }
 
-function Tile({ icon }: { icon: Feathers }) {
+function Tile({ icon }: { icon: TileIcon }) {
   return <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Feather name={icon} size={size.mapIcon} color={color.text} /></View>;
+    {icon === 'sparkles' ? <MaterialCommunityIcons name="star-four-points-outline" size={size.mapIcon} color={color.text} />
+      : <Feather name={icon} size={size.mapIcon} color={color.text} />}</View>;
 }
 
 function Row({ icon, title, line, onPress }: { icon: Feathers; title: string; line: string; onPress: () => void }) {

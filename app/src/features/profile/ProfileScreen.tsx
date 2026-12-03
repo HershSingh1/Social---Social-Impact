@@ -1,15 +1,16 @@
 // Figma: 6.3 My Profile 4223:6224 (file 2kbelG2zUMSgjLrSy0YLUF), with the edit-interests sheet 4209:5305 and the levels
-// sheet 4199:4317. The Bucket list card in the frame belongs to U2 and is not built here.
+// sheet 4199:4317. The Bucket list card shows the first two ideas on My list (6.4 Bucket List 4223:6286 has the rest).
 import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
-import { router, useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
-import { Avatar, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Screen } from '../../ui';
+import { Avatar, Button, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Screen } from '../../ui';
 import { color, inset, minTap, radius, size, space, type } from '../../ui/theme';
 import { loadOwnProfile, ownProfileKey, type OwnProfile } from '../auth/api';
 import { MIN_INTERESTS } from '../auth/onboarding';
+import { type BucketIdea, fetchIdeasPage, ideasKey, planHref } from '../bucket/ideas';
 import { fetchInterests, interestsKey } from '../quiz/quiz';
 import { fetchProfileSummary, profileSummaryKey, type ProfileSummary } from './api';
 import { EditInterestsSheet } from './EditInterestsSheet';
@@ -24,6 +25,7 @@ export function ProfileScreen({ userId }: { userId: string }) {
   const profile = useQuery({ queryKey: ownProfileKey, queryFn: loadOwnProfile });
   const summary = useQuery({ queryKey: profileSummaryKey(userId), queryFn: fetchProfileSummary });
   const interests = useQuery({ queryKey: interestsKey(userId), queryFn: fetchInterests });
+  const ideas = useQuery({ queryKey: [...ideasKey(userId, { kind: 'mine' }), 'profile'], queryFn: () => fetchIdeasPage({ kind: 'mine' }, null) });
   const { refetch: refetchProfile } = profile;
   const { refetch: refetchSummary } = summary;
   const { refetch: refetchInterests } = interests;
@@ -66,6 +68,8 @@ export function ProfileScreen({ userId }: { userId: string }) {
           : <Loading label="Loading your interests…" />}
     </View>
 
+    {ideas.data && <BucketCard ideas={ideas.data.items.filter(idea => !idea.expired).slice(0, 2)} />}
+
     <LevelsSheet visible={sheet === 'levels'} level={summary.data?.level ?? 1} onClose={() => setSheet(null)} />
     {sheet === 'interests' && interests.data && <EditInterestsSheet userId={userId} old={interests.data} chosen={chosen} onClose={() => setSheet(null)} />}
   </Screen>;
@@ -94,6 +98,28 @@ function StatsCard({ summary }: { summary: ProfileSummary }) {
       </View>)}
     </View>
     {summary.plansDone === 0 && <Label style={[styles.caption, styles.centerText]}>Plans you went to show up here.</Label>}
+  </Card>;
+}
+
+/** Bucket list card (4223:6224): two ideas from My list, Plan on the first one not done, See all opens 6.4. */
+function BucketCard({ ideas }: { ideas: BucketIdea[] }) {
+  const firstOpen = ideas.find(idea => !idea.doneAt);
+  return <Card variant="default">
+    <View style={styles.sectionHeader}>
+      <Label accessibilityRole="header" style={type.title2}>Bucket list</Label>
+      <Pressable accessibilityRole="button" accessibilityLabel="See all of your bucket list" onPress={() => router.push('/bucket' as Href)} style={styles.edit}>
+        <Label style={[type.subhead, { color: color.textSecondary }]}>See all</Label>
+      </Pressable>
+    </View>
+    {ideas.length === 0 ? <Label style={styles.caption}>Save ideas you want to try. They show up here.</Label>
+      : ideas.map(idea => <View key={idea.id} style={styles.ideaRow} accessible={false}>
+        <View style={[styles.box, idea.doneAt !== null && styles.boxDone]} accessible accessibilityLabel={`${idea.title}. ${idea.doneAt ? 'Done' : 'To do'}`}>
+          {idea.doneAt !== null && <Feather name="check" size={14} color={color.onPrimary} />}
+        </View>
+        <Label style={[type.bodyStrong, styles.ideaTitle]} accessibilityElementsHidden importantForAccessibility="no">{idea.title}</Label>
+        {idea === firstOpen && <Button label="Plan" size="small" variant="secondary" accessibilityLabel={`Plan ${idea.title}`}
+          onPress={() => router.push(planHref(idea, null) as Href)} />}
+      </View>)}
   </Card>;
 }
 
@@ -131,6 +157,10 @@ const styles = StyleSheet.create({
   section: { gap: space.sm },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   edit: { minHeight: minTap, minWidth: minTap, alignItems: 'flex-end', justifyContent: 'center' },
+  ideaRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
+  ideaTitle: { flex: 1 },
+  box: { width: 22, height: 22, borderRadius: radius.xs, borderWidth: 1.5, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  boxDone: { backgroundColor: color.primary, borderColor: color.primary },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.xs, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
     backgroundColor: color.orangeSoft, borderWidth: 1.5, borderColor: color.orange },

@@ -109,6 +109,13 @@ export function Card({ children, variant, style }: {
 
 type AvatarSize = keyof typeof size.avatar;
 
+/** Up to two initials, first and last word, as in the 6.3 Profile and 6.1 Activity avatars ("Maya Kim" → "MK"). */
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const first = (word?: string) => (word ? Array.from(word)[0].toLocaleUpperCase() : '');
+  return (first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '')) || '?';
+}
+
 export function Avatar({ name, uri, size: avatarSize = 'md' }: { name: string; uri?: string; size?: AvatarSize }) {
   const [failedUri, setFailedUri] = useState<string>();
   const px = size.avatar[avatarSize];
@@ -118,8 +125,8 @@ export function Avatar({ name, uri, size: avatarSize = 'md' }: { name: string; u
       ? <Image source={{ uri }} style={{ width: px, height: px }} onError={() => setFailedUri(uri)} accessible={false} />
       // The initial sits inside a fixed circle, so it ignores the system text size.
       : <Text maxFontSizeMultiplier={1} style={[type.captionStrong, styles.initial,
-        { fontSize: Math.round(px * 0.4), lineHeight: Math.round(px * 0.5) }]}>
-        {Array.from(name.trim())[0]?.toLocaleUpperCase() || '?'}
+        { fontSize: Math.round(px * (initials(name).length > 1 ? 0.32 : 0.4)), lineHeight: Math.round(px * 0.5) }]}>
+        {initials(name)}
       </Text>}
   </View>;
 }
@@ -138,9 +145,12 @@ export function AvatarStack({ people, size: avatarSize = 'sm' }: {
 }
 
 // Status is always in the label, never only in the style.
-export function Tag({ label, variant = 'neutral' }: { label: string; variant?: 'neutral' | 'dark' | 'outline' }) {
+// `soft` is the pink category tag and `accent` the orange price tag on 4.4 Event detail (4169:346, 4169:347).
+const tagInk = { neutral: color.textSecondary, outline: color.textSecondary, dark: color.onPrimary, accent: color.orangeInk, soft: color.greenInk };
+
+export function Tag({ label, variant = 'neutral' }: { label: string; variant?: keyof typeof tagInk }) {
   return <View style={[styles.tag, styles[`tag_${variant}`]]}>
-    <Label style={[type.captionStrong, { color: variant === 'dark' ? color.onPrimary : color.textSecondary }]}>{label}</Label>
+    <Label style={[type.captionStrong, { color: tagInk[variant] }]}>{label}</Label>
   </View>;
 }
 
@@ -335,15 +345,18 @@ const styles = StyleSheet.create({
     boxShadow: [{ offsetX: 0, offsetY: 3, blurRadius: 4, color: 'rgba(201,130,42,0.22)' }] },
   card: { paddingHorizontal: inset.cardX, paddingVertical: inset.cardY, gap: space.md, backgroundColor: color.bg,
     borderRadius: radius.lg, boxShadow: [...shadow.card] },
-  avatar: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line,
-    alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  initial: { color: color.text },
+  // Initials avatar (6.3 Profile 4223:6224, 6.1 Activity 4223:6160): accent/green-soft fill, accent/green-ink text.
+  avatar: { backgroundColor: color.greenSoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  initial: { color: color.greenInk },
   stack: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   tag: { alignSelf: 'flex-start', minHeight: size.tag, paddingHorizontal: inset.tag, paddingVertical: space.xs, borderRadius: radius.xs,
     alignItems: 'center', justifyContent: 'center' },
   tag_neutral: { backgroundColor: color.surface },
   tag_dark: { backgroundColor: color.primary },
   tag_outline: { borderWidth: 1, borderColor: color.lineStrong },
+  // Recommended on 3.1 New Plan (4223:5388): orange-soft fill with the tile border.
+  tag_accent: { backgroundColor: color.orangeSoft, borderWidth: 1, borderColor: color.tileBorder },
+  tag_soft: { backgroundColor: color.greenSoft, borderWidth: 1, borderColor: color.softTagBorder },
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   footerBar: { paddingHorizontal: inset.screen, paddingVertical: space.lg, backgroundColor: color.bg,
     borderTopWidth: 1, borderTopColor: color.line },
