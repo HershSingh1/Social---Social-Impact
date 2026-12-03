@@ -135,9 +135,10 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
         <InfoRow icon="calendar" title={`${formatWhen(rev.startAt)}–${formatClock(rev.endAt)}`} detail={zoneLabel(new Date(rev.startAt))} />
         <InfoRow icon="map-pin" title={rev.meetingPoint} detail={joinMeta([address, listing?.area])}
           action={address ? { label: 'Directions', onPress: () => { void Linking.openURL(`https://maps.apple.com/?q=${encodeURIComponent(address)}`); } } : undefined} />
-        <InfoRow icon="tag" title={joinMeta([ticketUrl ? 'Get tickets' : 'Tickets', priceText(rev.price)])}
+        {/* An own idea has no listing, so no price or tickets to show. */}
+        {!plan.ownIdea && <InfoRow icon="tag" title={joinMeta([ticketUrl ? 'Get tickets' : 'Tickets', priceText(rev.price)])}
           detail={joinMeta([priceChangeLine(rev.price), bookingText(rev.bookingRequired)])}
-          onPress={ticketUrl ? () => { void Linking.openURL(ticketUrl); } : undefined} />
+          onPress={ticketUrl ? () => { void Linking.openURL(ticketUrl); } : undefined} />}
         {rev.note ? <InfoRow icon="edit-3" title="Note from the organizer" detail={rev.note} /> : null}
         {rev.bookingRequired === true && <BookingNotice required providerName={listing?.providerName} url={listing?.bookingUrl} />}
         {about ? <>
