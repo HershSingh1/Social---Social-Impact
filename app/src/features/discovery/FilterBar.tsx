@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   active: { gap: space.sm, alignItems: 'center' },
   section: { gap: space.sm },
   overline: { color: color.textSecondary },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
   toggleText: { flex: 1, gap: space.xxs },
   hint: { ...type.caption, color: color.textSecondary },

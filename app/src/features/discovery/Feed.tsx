@@ -2,11 +2,15 @@
 // rows of the Events & places feed. The Map (4.3) and Community keep their own layouts in MapListScreen.
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { Label, Tag } from '../../ui';
+import { useQuery } from '@tanstack/react-query';
+import { Avatar, Label, Tag } from '../../ui';
+import { formatInterested } from '../../lib/format';
+import { supabase } from '../../lib/supabase';
 import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
 import { LocalSpotTags } from './localSpots';
 import { cardMeta, type Origin } from './catalog';
 import type { Experience } from './useExperiences';
+import { useInterestRoster } from './interest';
 import { Icon, type IconName } from '@/ui/Icon';
 
 const THUMB = 88;
@@ -75,9 +79,59 @@ export function SeasonalCard({ name, count, imageUrl, onPress }: { name: string;
   </Pressable>;
 }
 
+/** "Picked for you" with a "See all" link (4225:9162, 4322:7779): Title 2 left, Subhead right, 10 pt above the rows. */
+export function FeedSectionHeader({ title, onSeeAll }: { title: string; onSeeAll?: () => void }) {
+  return <View style={styles.sectionHeader}>
+    <Label accessibilityRole="header" style={[type.title2, styles.flex]}>{title}</Label>
+    {onSeeAll && <Pressable accessibilityRole="link" accessibilityLabel={`See all ${title.toLowerCase()}`} onPress={onSeeAll}
+      style={styles.seeAll} hitSlop={{ left: 8, right: 8 }}>
+      <Label style={styles.seeAllText}>See all</Label>
+    </Pressable>}
+  </View>;
+}
+
+/** A first name from the profile card; only people in the viewer's groups come back, so a stranger never gets a name. */
+function useFirstName(userId: string | undefined) {
+  return useQuery({
+    queryKey: ['profile-card', userId], enabled: Boolean(userId), staleTime: 10 * 60_000, retry: 1,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_profile_cards', { user_ids: [userId] });
+      if (error) throw error;
+      return ((data ?? []) as { display_name: string }[])[0]?.display_name?.trim().split(/\s+/)[0] || null;
+    },
+  }).data ?? null;
+}
+
+/** Two 24 pt avatars with a 1.5 pt white border and a caption under a row: "Maya +23 interested" when a friend is interested,
+ * else "Jordan saved this" when someone in the viewer's groups saved it (4322:7779). Nothing shows until there is a friend. */
+function FriendLine({ experienceId, saverId }: { experienceId: string; saverId?: string }) {
+  const roster = useInterestRoster(experienceId).data;
+  const saver = useFirstName(roster?.friends.length ? undefined : saverId);
+  const friend = roster?.friends[0];
+  let text: string | null = null;
+  let people: string[] = [];
+  if (roster && friend) {
+    const others = roster.total - (roster.mine ? 1 : 0) - 1;
+    text = formatInterested(friend.name.trim().split(/\s+/)[0], Math.max(others, 0));
+    people = [friend.name, roster.friends[1]?.name ?? roster.othersInitials[0] ?? ''].filter(Boolean);
+  } else if (saver) {
+    text = `${saver} saved this`;
+    people = [saver];
+  }
+  if (!text) return null;
+  return <View style={styles.friendLine} accessible accessibilityLabel={text}>
+    <View style={styles.friendAvatars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {people.map((name, index) => <View key={`${name}-${index}`} style={index > 0 && styles.friendOverlap}><Avatar name={name} size="xs" /></View>)}
+    </View>
+    <Label style={styles.friendText} numberOfLines={1}>{text}</Label>
+  </View>;
+}
+
 /** One feed row (4208:5164): photo, overline, two-line title, one-line meta and a bookmark. */
-export function FeedRow({ item, origin, saved, selected, onOpen, onSave }: {
+export function FeedRow({ item, origin, saved, selected, onOpen, onSave, saverId }: {
   item: Experience; origin: Origin; saved: boolean; selected: boolean; onOpen: () => void; onSave?: () => void;
+  /** Someone in the viewer's groups who saved this, for the "Jordan saved this" line. */
+  saverId?: string;
 }) {
   const { overline, meta } = cardMeta(item, origin);
   return <View style={[styles.row, selected && styles.rowSelected]}>
@@ -91,6 +145,7 @@ export function FeedRow({ item, origin, saved, selected, onOpen, onSave }: {
         <Label style={styles.rowOverline} numberOfLines={1}>{overline}</Label>
         <Label style={type.headline} numberOfLines={2}>{item.name}</Label>
         <Label style={styles.meta} numberOfLines={1}>{meta}</Label>
+        <FriendLine experienceId={item.id} saverId={saverId} />
         <LocalSpotTags item={item} />
         {item.matchesInterests && <Tag label="Matches your interests" variant="dark" />}
         {item.booking_required && <Tag label="Booking required" variant="outline" />}
@@ -137,6 +192,13 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: space.xs },
   rowOverline: { ...type.captionStrong, color: color.textSecondary, textTransform: 'uppercase' },
   meta: { ...type.caption, color: color.textSecondary },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  seeAll: { minHeight: minTap, justifyContent: 'center' },
+  seeAllText: { ...type.subhead, color: color.textSecondary },
+  friendLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.xs },
+  friendAvatars: { flexDirection: 'row', alignItems: 'center' },
+  friendOverlap: { marginLeft: -8 },
+  friendText: { ...type.caption, color: color.textSecondary, flexShrink: 1 },
   bookmark: { width: minTap, height: minTap, alignItems: 'flex-end', justifyContent: 'flex-start', marginRight: -space.xs },
   savedDot: { position: 'absolute', top: 6, right: 4, width: 6, height: 6, borderRadius: 3, backgroundColor: color.primary },
 });
