@@ -34,6 +34,9 @@ esac
 
 # Set both every time: a pooled connection can keep a value from an earlier beat.
 settings="select set_config('demo.code', '$code', false), set_config('demo.who', '$who', false);"
-if [[ $step == catalog ]]; then sql="$(cat "$dir/catalog.sql")"
-else sql="$(cat "$dir/prelude.sql")"$'\n'"$settings"$'\n'"$(cat "$dir/$step.sql")"; fi
-supabase --workdir "$root" db query ${target[@]+"${target[@]}"} "$sql"
+# Passed as a file: the CLI reads SQL that starts with a -- comment as a flag.
+file="$(mktemp -t sidequest-beat)"
+trap 'rm -f "$file"' EXIT
+if [[ $step == catalog ]]; then cat "$dir/catalog.sql" > "$file"
+else { cat "$dir/prelude.sql"; echo "$settings"; cat "$dir/$step.sql"; } > "$file"; fi
+supabase --workdir "$root" db query ${target[@]+"${target[@]}"} -f "$file"
