@@ -8,13 +8,17 @@
 -- Still missing before TEC-28 can close:
 --   * `checked_on` is null on every row (nobody has checked anything yet).
 --   * `image_url` is null on every row (no licensed images chosen). Spec allows a category placeholder meanwhile.
---   * `lat`/`lng` are approximate where given and null where I could not place the venue (HOPE, Barton Creek
---     Greenbelt, several studios and operators). Acceptance requires coordinates inside Austin on every row.
+--   * `lat`/`lng` are approximate where given and null where I could not place the venue (HOPE,
+--     several studios and operators). Acceptance requires coordinates inside Austin on every row.
 --   * Weekly trivia nights are `timing_kind = 'fixed'` with `sessions` null: nobody has confirmed dates yet.
 --     Fill `sessions` as [{"start_local","end_local"}] in America/Chicago (G6) once checked.
 --   * `booking_required` null means booking is unknown (G15). The trivia rows use it: the sources don't say.
 --   * The demo script names "Sketch and stroll" and "Clay and conversation" as flexible-time experiences.
 --     The team picks those venues (D7); they are not in this file. "Barton Springs swim" is.
+--   * Dec 2: the three Outdoors rows the current demo picks from (Mount Bonnell, Barton Springs swim and Hill of
+--     Life picnic) were rechecked against the City of Austin pages named in `source`, with coordinates from
+--     OpenStreetMap. A person still has to confirm them before `source` loses its PLACEHOLDER: prefix.
+--     `supabase/demo/catalog.sql` applies the same rows to a database that already has the catalog.
 --
 -- Prices are in dollars. When the unit is not the whole visit it is said in the description (per hour, per play).
 
@@ -93,22 +97,28 @@ values
 
 -- ---------------------------------------------------------------- Outdoors
 ('Barton Springs swim', 'Outdoors',
- 'Spring-fed pool in Zilker Park. The City of Austin page says admission is not being charged now and fees resume March 13, 2027. Hours differ between guides, so copy them from the city page.',
- 30.2639, -97.7710, 'Zilker', '2201 William Barton Dr', 'City of Austin Parks and Recreation',
- 'free', 0, 0, 'flexible', 'City page: open every day except Thursday; confirm hours', null,
- false, null, 'PLACEHOLDER: City of Austin Barton Springs page, found by web search (https://www.austintexas.gov/bartonsprings)'),
+ 'Spring-fed pool in Zilker Park. The City of Austin page says entry is free until fees resume on March 13, 2027 (then $5 for Austin adults, $9 for visitors). On Thursdays the pool closes from 9 a.m. to 7 p.m. for cleaning.',
+ 30.2640, -97.7713, 'Zilker', '2201 William Barton Dr', 'City of Austin Parks and Recreation',
+ 'free', 0, 0, 'flexible', '5 a.m. to 10 p.m. daily; Thursdays closed 9 a.m. to 7 p.m.', 120,
+ false, null, 'PLACEHOLDER: City of Austin Barton Springs page, checked by web search Dec 2 (https://www.austintexas.gov/bartonsprings)'),
 
 ('Mount Bonnell', 'Outdoors',
- 'Hilltop viewpoint over Lake Austin, about 781 feet up. Free to visit with free parking. Sunset is popular.',
- 30.3207, -97.7731, 'West Austin', '3800 Mount Bonnell Rd', 'City of Austin Parks and Recreation',
- 'free', 0, 0, 'flexible', null, null,
- false, null, 'PLACEHOLDER: free-things-to-do guides, found by web search (https://www.lonelyplanet.com/articles/free-things-to-do-in-austin)'),
+ 'Hilltop viewpoint over Lake Austin in Covert Park, about 781 feet up. Free to visit, with parking at the base of the stairs. Sunset is popular; the park closes at 10 p.m.',
+ 30.3211, -97.7735, 'West Austin', '3800 Mount Bonnell Rd', 'City of Austin Parks and Recreation',
+ 'free', 0, 0, 'flexible', '5 a.m. to 10 p.m. daily', 60,
+ false, null, 'PLACEHOLDER: City of Austin historic parks page, checked by web search Dec 2 (https://www.austintexas.gov/parks/programs/historic-austin-parks)'),
+
+('Hill of Life picnic', 'Outdoors',
+ 'Pack a picnic and take the Hill of Life trail down into the Barton Creek Greenbelt. The first half mile is a steep, rocky descent to the creek, so wear proper shoes and bring water. Free; street parking by the trailhead is paid from 8 a.m. to 8 p.m.',
+ 30.2751, -97.8252, 'West Lake Hills', '1712 Camp Craft Rd', 'City of Austin Parks and Recreation',
+ 'free', 0, 0, 'flexible', null, 120,
+ false, null, 'PLACEHOLDER: City of Austin Barton Creek Greenbelt page, checked by web search Dec 2 (https://www.austintexas.gov/parks/locations/barton-creek-greenbelt)'),
 
 ('Barton Creek Greenbelt', 'Outdoors',
- 'Free hiking, mountain biking and climbing trails with several trailheads. Pick a trailhead and set coordinates before publishing.',
- null, null, null, null, 'City of Austin Parks and Recreation',
+ 'Free hiking, mountain biking and climbing trails with several trailheads. The pin is the Spyglass trailhead; others include Gus Fruh, Loop 360 and Hill of Life.',
+ 30.2578, -97.7876, 'Barton Hills', '1601 Spyglass Dr', 'City of Austin Parks and Recreation',
  'free', 0, 0, 'flexible', null, null,
- false, null, 'PLACEHOLDER: free-things-to-do guides, found by web search (https://www.lonelyplanet.com/articles/free-things-to-do-in-austin)'),
+ false, null, 'PLACEHOLDER: City of Austin Barton Creek Greenbelt page, found by web search (https://www.austintexas.gov/parks/locations/barton-creek-greenbelt)'),
 
 ('Zilker Botanical Garden', 'Outdoors',
  'City botanical garden next to Zilker Park. The city parks page listed $3 adult, cash or check only, which may be out of date. Some sources mention free days and free entry with SNAP benefits.',
@@ -279,13 +289,14 @@ values
 --
 -- How these were drafted (2026-11-13): web searches by category for the rows whose source is a URL; rows whose
 -- source says "general knowledge" were NOT found in a search at all and need the most careful check.
---   * Coordinates are approximate where given and null where I was not sure of the place.
+--   * Coordinates are approximate where given and null where I was not sure of the place. Dec 2: every Outdoors
+--     row now has one, from OpenStreetMap at the access point the description names.
 --   * `sessions` (G6, America/Chicago) are generated from a reported WEEKLY schedule for the next four
 --     occurrences, Nov 16 to Dec 17, 2026. End times are assumed (2 hours for trivia, 4 for markets).
 --     Thanksgiving (Thu Nov 26) is skipped for the Thursday events. Replace them with the venue's real dates.
 --   * Prices that a source gave per lane, per play or per hour say so in the description.
 --   * `booking_required` null means unknown (G15).
--- Counts: 100 rows in total; 11 of them have `sessions` (set session times): 10 new rows plus Gibson Street Bar.
+-- Counts: 101 rows in total (with Hill of Life picnic, added Dec 2); 11 of them have `sessions` (set session times): 10 new rows plus Gibson Street Bar.
 -- =====================================================================================================
 
 insert into public.experiences
@@ -313,15 +324,15 @@ values
 ('Taste of Glassblowing at Ghost Pepper Glass', 'Make something', 'Crash course in glassblowing at a Springdale studio, reportedly on Friday and Saturday evenings. No price was in the sources.', null, null, 'East Austin', null, 'Ghost Pepper Glass', 'unknown', null, null, 'unknown', 'Reported Friday and Saturday evenings', null, true, null, 'PLACEHOLDER: found by web search; the result gave no venue page yet', null),
 
 -- ---------------------------------------------------------------- Outdoors (TEC-85)
-('Gus Fruh swimming hole', 'Outdoors', 'Free swimming hole on the Barton Creek Greenbelt. Check water levels before swimming.', null, null, null, null, 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
-('Bull Creek swimming holes', 'Outdoors', 'Trails and four main swimming holes along Bull Creek, best after rain. Free.', null, null, 'Northwest Austin', null, 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
+('Gus Fruh swimming hole', 'Outdoors', 'Free swimming hole on the Barton Creek Greenbelt, a short walk from the Gus Fruh trailhead. Check water levels before swimming.', 30.2507, -97.7955, 'Barton Hills', '2632 Barton Hills Dr', 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
+('Bull Creek swimming holes', 'Outdoors', 'Trails and four main swimming holes along Bull Creek, best after rain. Free. The pin is Bull Creek District Park.', 30.3690, -97.7837, 'Northwest Austin', '6701 Lakewood Dr', 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
 ('Pease Park', 'Outdoors', 'Free park with trails, a creek and seasonal swimming spots after rain.', 30.2766, -97.7566, 'Central Austin', '1100 Kingsbury St', 'Pease Park Conservancy', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
-('Blunn Creek Greenbelt', 'Outdoors', 'Free, easy stroll in Travis Heights connecting Little Stacy and Big Stacy parks.', null, null, 'Travis Heights', null, 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
+('Blunn Creek Greenbelt', 'Outdoors', 'Free, easy stroll in Travis Heights connecting Little Stacy and Big Stacy parks.', 30.2435, -97.7451, 'Travis Heights', null, 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
 ('Mueller Lake Park', 'Outdoors', 'Free 6.5-acre loop around the lake for walking or running.', 30.2995, -97.705, 'Mueller', 'Mueller Lake Park', 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
-('Upper Barton Creek Greenbelt hike', 'Outdoors', 'About 5 miles out and back, rated easy to intermediate on a hiking site. Free, no reservation.', null, null, null, null, 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: outdoor recreation guide, found by web search (https://neuhausre.com/guides/outdoor-recreation-guide-austin/)', null),
+('Upper Barton Creek Greenbelt hike', 'Outdoors', 'About 5 miles out and back from the Loop 360 trailhead, rated easy to intermediate on a hiking site. Free, no reservation.', 30.2434, -97.8014, 'Barton Hills', '3755 S Capital of Texas Hwy', 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: outdoor recreation guide, found by web search (https://neuhausre.com/guides/outdoor-recreation-guide-austin/)', null),
 ('McKinney Falls State Park', 'Outdoors', 'State park on Onion Creek with falls and trails. It charges an entry fee run by Texas Parks and Wildlife; the amount and reservation rules were not checked.', 30.184, -97.72, 'Southeast Austin', '5808 McKinney Falls Pkwy', 'Texas Parks and Wildlife', 'unknown', null, null, 'flexible', null, null, null, null, 'PLACEHOLDER: Austin Family, found by web search (https://austinfamily.com/?p=311938)', null),
 ('Deep Eddy Pool', 'Outdoors', 'Spring-fed city pool near Lady Bird Lake. Current admission rules were not confirmed.', 30.2761, -97.7708, 'Zilker', '401 Deep Eddy Ave', 'City of Austin Parks and Recreation', 'unknown', null, null, 'flexible', null, null, false, null, 'PLACEHOLDER: Austin Parks Foundation guide, found by web search (https://austinparks.org/blog/12-swimming-holes-around-austin-guaranteed-to-keep-you-cool-this-summer/)', null),
-('Lady Bird Lake Hike-and-Bike Trail', 'Outdoors', 'Free loop trail around Lady Bird Lake, good for a walk, run or bike ride.', null, null, 'Downtown', null, 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: drafted from general knowledge of the venue; no page checked yet', null),
+('Lady Bird Lake Hike-and-Bike Trail', 'Outdoors', 'Free loop trail around Lady Bird Lake, good for a walk, run or bike ride. The pin is Auditorium Shores; there are access points all around the lake.', 30.2583, -97.7438, 'Downtown', null, 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: drafted from general knowledge of the venue; no page checked yet', null),
 ('Zilker Park', 'Outdoors', 'Large free city park with open lawn, trails and the Barton Springs area. Check for events that need a ticket.', 30.2669, -97.7729, 'Zilker', '2100 Barton Springs Rd', 'City of Austin Parks and Recreation', 'free', 0, 0, 'flexible', null, null, false, null, 'PLACEHOLDER: Free Arenas, found by web search (https://freearenas.com/zilker-park-near-austin-texas.html)', null),
 
 -- ---------------------------------------------------------------- Food and drink (TEC-85)
