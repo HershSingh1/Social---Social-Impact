@@ -3,10 +3,10 @@
 // The owner's controls (new code, revoke, remove, transfer), the removed list and Leave are in the ⋯ group menu (GroupMenu).
 import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { useState, type ReactNode } from 'react';
-import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Share, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Toast, useToast } from '../../ui';
-import { color, minTap, size, space, type } from '../../ui/theme';
+import { color, space, type } from '../../ui/theme';
 import { formatWhen } from '../../lib/time';
 import { formatCode, shareText, spokenCode } from './api';
 import { GroupFrame, NavIcon } from './GroupFrame';
@@ -28,20 +28,6 @@ type Props = {
   /** After leaving, or from the "no longer in this group" state. */
   onBack: () => void;
 };
-
-/** Back arrow, the group's name and its member count; the hub uses it too. */
-export function GroupHeader({ name, count, onBack, children }: { name: string; count: number; onBack: () => void; children?: ReactNode }) {
-  return <View style={styles.header}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.iconButton}>
-      <Icon name="chevron-left" size={size.tabIcon} color={color.text} />
-    </Pressable>
-    <View style={styles.title}>
-      <Label accessibilityRole="header" style={type.headline}>{name}</Label>
-      <Label style={styles.caption}>{count === 1 ? '1 member' : `${count} members`}</Label>
-    </View>
-    <View style={styles.aside}>{children}</View>
-  </View>;
-}
 
 export function GroupLobbyScreen({ groupId, userId, onStartPlan, onBack }: Props) {
   const roster = useGroupRoster(groupId);
@@ -108,12 +94,8 @@ export function GroupLobbyScreen({ groupId, userId, onStartPlan, onBack }: Props
 const styles = StyleSheet.create({
   caption: { ...type.caption, color: color.textSecondary },
   secondary: { color: color.textSecondary },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  title: { flex: 1, alignItems: 'center' },
-  aside: { minWidth: minTap, flexDirection: 'row', justifyContent: 'flex-end' },
-  iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   // Joined card in the frame: 16 / 6 padding, 2 between rows.
   list: { paddingTop: 16, paddingBottom: 6, gap: space.xxs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
   flex: { flex: 1 },
 });

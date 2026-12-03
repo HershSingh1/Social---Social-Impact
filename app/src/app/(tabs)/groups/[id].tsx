@@ -1,3 +1,4 @@
+// 2.4 Group Hub (4223:5309). It lives under (tabs) as a hidden tab so the tab bar stays visible, as in the frame.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../../features/auth';
 import { GroupHubScreen } from '../../../features/groups';

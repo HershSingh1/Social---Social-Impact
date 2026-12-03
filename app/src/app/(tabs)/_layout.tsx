@@ -1,4 +1,5 @@
 // Figma: 4208:4869 2.1 Home · revised (file 2kbelG2zUMSgjLrSy0YLUF): Home, Discover, +, Activity and Profile.
+// The group hub (/groups/[id]) and /bucket are hidden tabs, so they open with the tab bar showing.
 // The + is not a screen: it opens the Create sheet (4192:1785) over the current tab. /suggest is now a stack screen.
 import { Tabs, router } from 'expo-router';
 import type { BottomTabBarButtonProps } from 'expo-router/tabs';
@@ -49,7 +50,7 @@ export default function TabsLayout() {
   return (
     // One set of Activity and Price filters for the Map and List.
     <FiltersProvider>
-      <Tabs screenOptions={{
+      <Tabs backBehavior="history" screenOptions={{
         headerShown: false,
         // Cross-fade when switching tabs; drill-ins keep the native stack push.
         animation: 'fade',
@@ -71,6 +72,9 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: activityAccessibilityLabel(badgeCount),
         }} />
         <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: tabIcon('user') }} />
+        {/* Pushed screens that keep the tab bar (Figma 2.4 Group Hub 4223:5309, 6.4 Bucket List 4223:6286). They have no tab. */}
+        <Tabs.Screen name="groups/[id]" options={{ href: null }} />
+        <Tabs.Screen name="bucket" options={{ href: null }} />
       </Tabs>
     </FiltersProvider>
   );

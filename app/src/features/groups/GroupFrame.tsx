@@ -3,7 +3,7 @@
 // Same chrome as ui `Screen`, which has no slot for a nav bar yet.
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { NavBar, NavIconButton } from '@/ui';
 import { Icon, type IconName } from '@/ui/Icon';
 import { color, inset, screenGradient, space } from '@/ui/theme';
@@ -11,13 +11,17 @@ import { color, inset, screenGradient, space } from '@/ui/theme';
 type Props = {
   title: string; subtitle?: string; left?: ReactNode; right?: ReactNode;
   footer?: ReactNode; children: ReactNode;
+  /** Gap between content blocks; 16 unless a frame says otherwise (2.4 Group hub uses 14). */
+  gap?: number;
+  /** Screens drawn above the tab bar leave the bottom inset to it. */
+  edges?: readonly Edge[];
 };
 
-export function GroupFrame({ title, subtitle, left, right, footer, children }: Props) {
-  return <SafeAreaView style={styles.screen}>
+export function GroupFrame({ title, subtitle, left, right, footer, children, gap = space.lg, edges }: Props) {
+  return <SafeAreaView style={styles.screen} edges={edges}>
     <NavBar title={title} subtitle={subtitle} left={left} right={right} />
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      <ScrollView contentContainerStyle={[styles.content, { gap }]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
       {footer && <View style={styles.footer}>{footer}</View>}
     </KeyboardAvoidingView>
   </SafeAreaView>;
@@ -31,7 +35,7 @@ export function NavIcon({ icon, label, onPress }: { icon: IconName; label: strin
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
   flex: { flex: 1 },
-  content: { paddingHorizontal: inset.screen, paddingTop: space.sm, paddingBottom: space.xl, gap: space.lg, flexGrow: 1 },
+  content: { paddingHorizontal: inset.screen, paddingTop: space.sm, paddingBottom: space.xl, flexGrow: 1 },
   footer: { paddingHorizontal: inset.screen, paddingTop: space.md, paddingBottom: space.xs, backgroundColor: color.bg,
     borderTopWidth: 1, borderTopColor: color.line },
 });

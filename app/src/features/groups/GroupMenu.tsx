@@ -24,12 +24,14 @@ type Props = {
   onLeft: () => void;
   /** A short confirmation for a toast. */
   onNotice: (message: string) => void;
+  /** Where the hub's menu reaches the lobby (code, members, invites). The lobby itself leaves it out. */
+  onOpenMembers?: () => void;
 };
 
 type Picker = 'remove' | 'transfer' | 'removed';
 const PICKER_TITLE: Record<Picker, string> = { remove: 'Remove member', transfer: 'Transfer ownership', removed: 'Removed members' };
 
-export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice }: Props) {
+export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice, onOpenMembers }: Props) {
   const queryClient = useQueryClient();
   const roster = useGroupRoster(groupId);
   const extras = useQuery({ queryKey: groupExtrasKey(groupId), queryFn: () => fetchGroupExtras(groupId), refetchInterval: 30_000 });
@@ -66,7 +68,9 @@ export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice 
   const choose = (next: () => void) => () => { onClose(); next(); };
   const leave = { key: 'leave', icon: 'x', label: 'Leave group',
     onPress: choose(() => setAction({ kind: 'leave', groupName, isOwner, others: others.length })) } satisfies MenuAction;
+  const memberRow = onOpenMembers ? [{ key: 'members', icon: 'users' as const, label: 'Members and code', onPress: choose(onOpenMembers) }] : [];
   const actions: MenuAction[] = isOwner ? [
+    ...memberRow,
     { key: 'new-code', icon: 'repeat', label: 'New code', onPress: choose(() => setAction({ kind: 'regenerate', code: code?.code ?? null })) },
     ...(code ? [{ key: 'revoke', icon: 'lock' as const, label: 'Revoke code', onPress: choose(() => setAction({ kind: 'revoke', code: code.code })) }] : []),
     ...(others.length > 0 ? [
@@ -75,7 +79,7 @@ export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice 
     ] : []),
     ...(removedPeople.length > 0 ? [{ key: 'removed', icon: 'users' as const, label: 'Removed members', onPress: choose(() => setPicker('removed')) }] : []),
     leave,
-  ] : [leave];
+  ] : [...memberRow, leave];
 
   const pickable: Person[] = picker === 'removed' ? removedPeople : others.map(m => ({ userId: m.userId, name: m.name }));
   const avatars = new Map(members.map(m => [m.userId, avatarUrl(m.avatarPath)]));
