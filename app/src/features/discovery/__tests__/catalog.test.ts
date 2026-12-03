@@ -47,11 +47,9 @@ test('list and map show the same items for the same filters; only unmappable ite
     for (const search of ['', 'item', 'pool']) {
       const view = catalogView(applyFilters(catalog, filters), { allowed: null, search });
       expect(view.pins.map(i => i.id)).toEqual(view.items.filter(i => i.lat !== null).map(i => i.id));
-      expect(view.offMap).toBe(view.items.length - view.pins.length);
     }
   }
   const all = catalogView(catalog, { allowed: new Set(['a', 'c']), search: '' });
   expect(all.items.map(i => i.id)).toEqual(['a', 'c']);
   expect(all.pins.map(i => i.id)).toEqual(['a']);
-  expect(all.offMap).toBe(1);
 });

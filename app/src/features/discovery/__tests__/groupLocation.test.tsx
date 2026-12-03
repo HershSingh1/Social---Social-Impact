@@ -115,10 +115,11 @@ test('A slow change cannot be double-tapped', async () => {
 
 const READY = { state: 'ready', pins: [{ initial: 'M', latitude: 30.27, longitude: -97.74, mine: false }, { initial: 'A', latitude: 30.25, longitude: -97.71, mine: true }],
   minSharers: 3, midpoint: { latitude: 30.26, longitude: -97.72 } };
+const onShare = jest.fn();
 const status = async (view: object | null, queryClient = client()) => {
   mockRpc.mockReturnValue(new Promise(() => {}));
   if (view) queryClient.setQueryData(groupLocationKey(ME, 'g1'), view);
-  await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" />, queryClient);
+  await show(<GroupPinsStatus userId={ME} groupId="g1" groupName="Friday Crew" onShare={onShare} />, queryClient);
 };
 
 test('Map status Loading: no pins yet, said in words', async () => {
@@ -129,6 +130,9 @@ test('Map status Loading: no pins yet, said in words', async () => {
 test('Map status Empty: not sharing says how to see friends, with no head count', async () => {
   await status({ state: 'not_sharing', pins: [], minSharers: 3, midpoint: null });
   expect(screen.getByText('You’re not sharing with Friday Crew. Turn sharing on for this group to see friends’ approximate spots.')).toBeTruthy();
+  onShare.mockReset();
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Share my location' })); });
+  expect(onShare).toHaveBeenCalledTimes(1);
 });
 
 test('Map status: too few sharers is explained in words without a count', async () => {
@@ -138,6 +142,7 @@ test('Map status: too few sharers is explained in words without a count', async 
 
 test('Map status Ready: says the midpoint is shown', async () => {
   await status(READY);
+  expect(screen.queryByRole('button', { name: 'Share my location' })).toBeNull();
   expect(screen.getByText('Showing approximate spots of friends in Friday Crew who share. Midpoint shown.')).toBeTruthy();
 });
 
