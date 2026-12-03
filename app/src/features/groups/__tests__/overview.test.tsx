@@ -116,7 +116,6 @@ test('Group hub: member count, no plan going, and the invited plan as a 2.4 row'
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Start a plan' })));
   expect(onOpen).toHaveBeenLastCalledWith('/round/new?group=g1');
   expect(screen.queryByRole('button', { name: 'Create, new plan or new group' })).toBeNull();
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Group menu' })));
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Members and code' })));
+  await act(async () => fireEvent.press(screen.getByRole('link', { name: 'Saturday crew, 2 members' })));
   expect(onOpen).toHaveBeenLastCalledWith('/groups/g1/lobby');
 });

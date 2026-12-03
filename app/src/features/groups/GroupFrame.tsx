@@ -12,14 +12,17 @@ type Props = {
   title: string; subtitle?: string; left?: ReactNode; right?: ReactNode;
   footer?: ReactNode; children: ReactNode;
   /** Gap between content blocks; 16 unless a frame says otherwise (2.4 Group hub uses 14). */
+  /** Makes the title and member count a link, as on the hub where it opens the lobby. */
+  onTitlePress?: () => void;
+  titleHint?: string;
   gap?: number;
   /** Screens drawn above the tab bar leave the bottom inset to it. */
   edges?: readonly Edge[];
 };
 
-export function GroupFrame({ title, subtitle, left, right, footer, children, gap = space.lg, edges }: Props) {
+export function GroupFrame({ title, subtitle, left, right, footer, children, gap = space.lg, edges, onTitlePress, titleHint }: Props) {
   return <SafeAreaView style={styles.screen} edges={edges}>
-    <NavBar title={title} subtitle={subtitle} left={left} right={right} />
+    <NavBar title={title} subtitle={subtitle} left={left} right={right} onTitlePress={onTitlePress} titleHint={titleHint} />
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[styles.content, { gap }]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
       {footer && <View style={styles.footer}>{footer}</View>}

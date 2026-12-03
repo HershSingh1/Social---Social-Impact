@@ -87,9 +87,9 @@ test('removed people are listed for the owner with Allow back', async () => {
   await renderAs('maya');
   await screen.findByText('K7Q 2MX');
   await menu();
-  await screen.findByRole('button', { name: 'Removed members' });
-  await press('Removed members');
-  await press('Removed members: Removed member');
+  await press('Remove member');
+  expect(await screen.findByText('Removed')).toBeTruthy();
+  await press('Allow Removed member back');
   expect(screen.getByText('Allow Removed member back?')).toBeTruthy();
   await press('Allow back');
   expect(mockCalls).toContainEqual(['allow_back', { group_id: 'g1', user_id: 'sam' }]);

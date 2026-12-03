@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
-import { Avatar, Label, Sheet } from '../../ui';
+import { Avatar, Button, Label, Sheet } from '../../ui';
 import { color, minTap, opacity, space, type } from '../../ui/theme';
 import { fetchRoster, formatCode, rosterKey } from './api';
 import { ActionMenu, type MenuAction } from './ActionMenu';
@@ -23,15 +23,15 @@ type Props = {
   onLeft: () => void;
   /** A short confirmation for a toast. */
   onNotice: (message: string) => void;
-  /** Where the hub's menu reaches the lobby (code, members, invites). The lobby itself leaves it out. */
-  onOpenMembers?: () => void;
 };
 
-type Picker = 'remove' | 'transfer' | 'removed';
-const PICKER_TITLE: Record<Picker, string> = { remove: 'Remove member', transfer: 'Transfer ownership', removed: 'Removed members' };
+type Picker = 'remove' | 'transfer';
+const PICKER_TITLE: Record<Picker, string> = { remove: 'Remove member', transfer: 'Transfer ownership' };
 
-export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice, onOpenMembers }: Props) {
+export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice }: Props) {
   const queryClient = useQueryClient();
+  const [action, setAction] = useState<Action | null>(null);
+  const [picker, setPicker] = useState<Picker | null>(null);
   // The lobby and the hub already hold and refresh these (and the roster's realtime channel); the menu shares their
   // cache and only reads when it is open, so it never opens a second subscription for the same group.
   const roster = useQuery({ queryKey: rosterKey(groupId), queryFn: () => fetchRoster(groupId), enabled: visible });
@@ -41,9 +41,7 @@ export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice,
   useEffect(() => { for (const m of roster.data?.members ?? []) knownNames.current.set(m.userId, m.name); }, [roster.data]);
   const members = roster.data?.members ?? [];
   const isOwner = members.some(m => m.userId === userId && m.isOwner);
-  const removed = useQuery({ queryKey: removedKey(groupId), queryFn: () => fetchRemoved(groupId, knownNames.current), enabled: isOwner && visible });
-  const [action, setAction] = useState<Action | null>(null);
-  const [picker, setPicker] = useState<Picker | null>(null);
+  const removed = useQuery({ queryKey: removedKey(groupId), queryFn: () => fetchRemoved(groupId, knownNames.current), enabled: isOwner && (visible || picker !== null) });
 
   const groupName = roster.data?.groupName || 'Group';
   const code = extras.data?.code ?? null;
@@ -69,30 +67,27 @@ export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice,
   const choose = (next: () => void) => () => { onClose(); next(); };
   const leave = { key: 'leave', icon: 'x', label: 'Leave group',
     onPress: choose(() => setAction({ kind: 'leave', groupName, isOwner, others: others.length })) } satisfies MenuAction;
-  const memberRow = onOpenMembers ? [{ key: 'members', icon: 'users' as const, label: 'Members and code', onPress: choose(onOpenMembers) }] : [];
   const actions: MenuAction[] = isOwner ? [
-    ...memberRow,
     { key: 'new-code', icon: 'repeat', label: 'New code', onPress: choose(() => setAction({ kind: 'regenerate', code: code?.code ?? null })) },
     ...(code ? [{ key: 'revoke', icon: 'lock' as const, label: 'Revoke code', onPress: choose(() => setAction({ kind: 'revoke', code: code.code })) }] : []),
-    ...(others.length > 0 ? [
-      { key: 'remove', icon: 'user' as const, label: 'Remove member', onPress: choose(() => setPicker('remove')) },
-      { key: 'transfer', icon: 'user' as const, label: 'Transfer ownership', onPress: choose(() => setPicker('transfer')) },
-    ] : []),
-    ...(removedPeople.length > 0 ? [{ key: 'removed', icon: 'users' as const, label: 'Removed members', onPress: choose(() => setPicker('removed')) }] : []),
+    // Removed people are listed, with Allow back, in the Remove member sheet, so that row also shows when only they remain.
+    ...(others.length > 0 || removedPeople.length > 0
+      ? [{ key: 'remove', icon: 'user' as const, label: 'Remove member', onPress: choose(() => setPicker('remove')) }] : []),
+    ...(others.length > 0 ? [{ key: 'transfer', icon: 'user' as const, label: 'Transfer ownership', onPress: choose(() => setPicker('transfer')) }] : []),
     leave,
-  ] : [...memberRow, leave];
+  ] : [leave];
 
-  const pickable: Person[] = picker === 'removed' ? removedPeople : others.map(m => ({ userId: m.userId, name: m.name }));
+  const pickable: Person[] = others.map(m => ({ userId: m.userId, name: m.name }));
   const avatars = new Map(members.map(m => [m.userId, avatarUrl(m.avatarPath)]));
   const pick = (person: Person) => {
     setPicker(null);
-    setAction({ kind: picker === 'remove' ? 'remove' : picker === 'transfer' ? 'transfer' : 'allow-back', member: person });
+    setAction({ kind: picker === 'transfer' ? 'transfer' : 'remove', member: person });
   };
+  const allow = (person: Person) => { setPicker(null); setAction({ kind: 'allow-back', member: person }); };
 
   return <>
     <ActionMenu title={groupName} visible={visible} onClose={onClose} actions={actions} />
     <Sheet title={picker ? PICKER_TITLE[picker] : ''} visible={picker !== null} onClose={() => setPicker(null)} closePlacement="bottom">
-      {picker === 'removed' && <Label style={styles.caption}>They can’t rejoin until you allow them back.</Label>}
       <View>
         {pickable.map(person => <Pressable key={person.userId} accessibilityRole="button" accessibilityLabel={`${PICKER_TITLE[picker ?? 'remove']}: ${person.name}`}
           onPress={() => pick(person)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
@@ -100,6 +95,15 @@ export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice,
           <Label style={type.bodyStrong}>{person.name}</Label>
         </Pressable>)}
       </View>
+      {picker === 'remove' && removedPeople.length > 0 && <View>
+        <Label accessibilityRole="header" style={styles.overline}>Removed</Label>
+        <Label style={styles.caption}>They can’t rejoin until you allow them back.</Label>
+        {removedPeople.map(person => <View key={person.userId} style={styles.person}>
+          <Label style={[type.bodyStrong, styles.name]}>{person.name}</Label>
+          <Button label="Allow back" accessibilityLabel={`Allow ${person.name} back`} variant="secondary" size="small"
+            onPress={async () => allow(person)} />
+        </View>)}
+      </View>}
     </Sheet>
     <ManageSheet action={action} onClose={() => setAction(null)} onConfirm={confirm} />
   </>;
@@ -107,6 +111,8 @@ export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice,
 
 const styles = StyleSheet.create({
   caption: { ...type.caption, color: color.textSecondary },
+  overline: { ...type.overline, color: color.textTertiary },
+  name: { flex: 1 },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: space.xs },
   pressed: { opacity: opacity.pressed },
 });

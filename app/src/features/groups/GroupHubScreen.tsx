@@ -1,7 +1,7 @@
 // Figma: 4223:5309 2.4 Group Hub (file 2kbelG2zUMSgjLrSy0YLUF); Ideas 4192:3259, Memories 4192:3524, Rate your last plan
 // 4223:5367. Plans: the active round's steps and its next step, the open vote and upcoming plans, each in its own card.
 // 4192:3722 adds the repeating rows and their stop-repeating sheet (RepeatingPlans). The ⋯ opens the group menu
-// (GroupMenu); there is no + because the tab bar, which stays visible here, has the Create button.
+// (GroupMenu), and the title with "N members" opens the lobby (code, members, invites); there is no + because the tab bar, which stays visible here, has the Create button.
 // Ideas shows the saved ideas and the bucket list from bucket/**, which the 6.4 work restyles to 4192:3259.
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -109,7 +109,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
   const { openPick, plans } = extras.data;
 
   return <GroupFrame title={groupName || 'Group'} subtitle={members.length === 1 ? '1 member' : `${members.length} members`} gap={14}
-    edges={['top']}
+    edges={['top']} onTitlePress={() => onOpen(`/groups/${groupId}/lobby`)} titleHint="Opens the members and group code"
     left={<NavIcon icon="chevron-left" label="Back" onPress={onBack} />}
     right={<NavIcon icon="ellipsis" label="Group menu" onPress={() => setMenu(true)} />}>
     <Toast message={toast.message} icon={<Icon name="check" size={18} color={color.onPrimary} />} />
@@ -152,7 +152,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
     {tab === 'Memories' && <MemoriesList groupId={groupId} onOpenAlbum={planId => onOpen(`/album/${planId}`)} />}
 
     <GroupMenu groupId={groupId} userId={userId} visible={menu} onClose={() => setMenu(false)} onLeft={onBack}
-      onNotice={toast.show} onOpenMembers={() => onOpen(`/groups/${groupId}/lobby`)} />
+      onNotice={toast.show} />
   </GroupFrame>;
 }
 
