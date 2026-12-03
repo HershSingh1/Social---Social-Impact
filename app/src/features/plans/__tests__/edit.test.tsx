@@ -55,6 +55,7 @@ test('moving the start keeps the length, and a material change says who must rec
   mockRpc.mockResolvedValue({ data: { material: true, changed: ['start_local', 'end_local'], revision: 2, needs_reconfirm: 1 }, error: null });
   await show('maya');
   await screen.findByText('Barton Springs');
+  await tap('Manage plan');
   await tap('Edit plan');
   await tap('Starts time');
   await tap('Save');
@@ -69,6 +70,7 @@ test('a note-only edit saves straight away and sends only the note', async () =>
   mockRpc.mockResolvedValue({ data: { material: false, changed: ['note'], revision: 1, needs_reconfirm: 0 }, error: null });
   await show('maya');
   await screen.findByText('Barton Springs');
+  await tap('Manage plan');
   await tap('Edit plan');
   await act(async () => { fireEvent.changeText(screen.getByLabelText('Note (optional)'), 'Bring towels'); });
   await tap('Save');
@@ -79,6 +81,7 @@ test('a server refusal shows under the field and keeps the edit', async () => {
   mockRpc.mockResolvedValue({ data: null, error: { message: 'nonexistent_local_time' } });
   await show('maya');
   await screen.findByText('Barton Springs');
+  await tap('Manage plan');
   await tap('Edit plan');
   await tap('Starts time');
   await tap('Save');
@@ -119,6 +122,7 @@ test('a stale answer reloads the plan and asks again', async () => {
 test('the edit sheet covers date and time for the start and the end, the meeting point and the note', async () => {
   await show('maya');
   await screen.findByText('Barton Springs');
+  await tap('Manage plan');
   await tap('Edit plan');
   for (const name of ['Starts date', 'Starts time', 'Ends date', 'Ends time']) expect(screen.getByRole('button', { name })).toBeTruthy();
   expect(screen.getByLabelText('Meeting point')).toBeTruthy();
