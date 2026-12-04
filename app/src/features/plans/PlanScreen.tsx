@@ -141,7 +141,7 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
         {!plan.ownIdea && <InfoRow icon="tag" title={joinMeta([ticketUrl ? 'Get tickets' : 'Tickets', priceText(rev.price)])}
           detail={joinMeta([priceChangeLine(rev.price), bookingText(rev.bookingRequired)])}
           onPress={ticketUrl ? () => { void Linking.openURL(ticketUrl); } : undefined} />}
-        {rev.note ? <InfoRow icon="edit-3" title="Note from the organizer" detail={rev.note} /> : null}
+        {rev.note ? <InfoRow icon="pen-line" title="Note from the organizer" detail={rev.note} /> : null}
         {rev.bookingRequired === true && <BookingNotice required providerName={listing?.providerName} url={listing?.bookingUrl} />}
         {about ? <>
           <Text accessibilityRole="header" style={type.title2}>About</Text>
@@ -194,7 +194,7 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
         <RosterRow summary={summary} label={`Who’s going: ${countsLabel}`} onPress={() => setRosterOpen(true)}
           people={plan.invitees.map(i => ({ id: i.userId, name: i.name, uri: i.avatar }))} />
 
-        {sent && isOrganizer && <DisclosureRow icon="sliders" title="Manage plan" open={managing} onToggle={() => setManaging(m => !m)}>
+        {sent && isOrganizer && <DisclosureRow icon="sliders-horizontal" title="Manage plan" open={managing} onToggle={() => setManaging(m => !m)}>
           {!started && <Button label="Edit plan" variant="secondary" onPress={() => setEditing(true)} />}
           <RepeatControl planId={plan.id} rule={plan.repeatRule ?? null} onSaved={() => { void refresh(); }} />
           <InviteesPanel plan={plan} readAt={query.dataUpdatedAt} />

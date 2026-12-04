@@ -1,8 +1,6 @@
 // Figma: 4208:4869 2.1 Home · revised (file 2kbelG2zUMSgjLrSy0YLUF): Home, Discover, +, Activity and Profile.
 // The + is not a screen: it opens the Create sheet (4192:1785) over the current tab. /suggest is now a stack screen.
-import Feather from '@expo/vector-icons/Feather';
 import { Tabs, router } from 'expo-router';
-import type { ComponentProps } from 'react';
 import type { BottomTabBarButtonProps } from 'expo-router/tabs';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { FiltersProvider } from '@/features/discovery';
@@ -10,14 +8,15 @@ import { color, opacity, radius, size, space, type } from '@/ui/theme';
 import { buildPlansHub } from '@/features/plans/hub';
 import { usePlansHubQuery, usePlansHubRealtime } from '@/features/plans/usePlansHub';
 import { useAuth } from '@/features/auth';
+import { Icon, type IconName } from '@/ui/Icon';
 
 const activeTint = color.primary;
 // text/tertiary, as on the Figma tab bar (4208:4941)
 const inactiveTint = color.textTertiary;
 
-function tabIcon(name: ComponentProps<typeof Feather>['name']) {
+function tabIcon(name: IconName) {
   return function TabIcon({ focused }: { focused: boolean }) {
-    return <Feather name={name} size={size.tabBarIcon} color={focused ? activeTint : inactiveTint} />;
+    return <Icon name={name} size={size.tabBarIcon} color={focused ? activeTint : inactiveTint} />;
   };
 }
 
@@ -27,7 +26,7 @@ function CreateTabButton({ onPress, accessibilityState: _state, style }: BottomT
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Create, new plan or new group"
     style={[style, styles.createColumn]}>
     {({ pressed }) => <View style={[styles.plus, pressed && styles.pressed]}>
-      <Feather name="plus" size={size.tabIcon} color={color.onPrimary} />
+      <Icon name="plus" size={size.tabIcon} color={color.onPrimary} />
     </View>}
   </Pressable>;
 }
@@ -60,7 +59,7 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: color.bg, borderTopColor: color.line, paddingTop: space.sm },
         tabBarItemStyle: { gap: space.xs },
       }}>
-        <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('home') }} />
+        <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('house') }} />
         <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: tabIcon('compass') }} />
         <Tabs.Screen name="plus" options={{ title: 'Create', tabBarButton: CreateTabButton }}
           listeners={{ tabPress: event => { event.preventDefault(); router.push('/create'); } }} />

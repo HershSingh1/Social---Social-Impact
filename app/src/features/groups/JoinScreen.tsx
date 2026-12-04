@@ -1,10 +1,12 @@
-// Figma: 4223:5169 1.2 Join with Code, invalid code 4191:1701 (file 2kbelG2zUMSgjLrSy0YLUF)
+// Figma: 4322:7526 1.2 Join with Code · parity (after onboarding), 4223:5169 (onboarding), invalid code 4191:1701
+// (file 2kbelG2zUMSgjLrSy0YLUF)
 import { useEffect, useRef, useState } from 'react';
-import Feather from '@expo/vector-icons/Feather';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { Button, Card, Label, Screen } from '../../ui';
-import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { Button, Card, Label } from '../../ui';
+import { color, radius, shadow, size, space, type } from '../../ui/theme';
+import { GroupFrame, NavIcon } from './GroupFrame';
 import { CODE_LENGTH, cleanCode, JoinCodeError, joinErrorMessage, joinGroup, previewCode, type Preview } from './join';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   initialCode?: string; onBack: () => void; onJoined: (groupId: string) => unknown;
@@ -67,13 +69,9 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
       await onJoined(groupId);
     }} />;
 
-  return <Screen tinted footer={joinButton}>
-    <View style={styles.bar}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
-        <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
-      </Pressable>
-      {onSkip && <Button label="Skip" variant="text" size="small" onPress={onSkip} />}
-    </View>
+  // The frame's nav bar has no title; the heading below is the title.
+  return <GroupFrame title="" footer={joinButton} left={<NavIcon icon="chevron-left" label="Back" onPress={onBack} />}
+    right={onSkip && <Button label="Skip" variant="text" size="small" onPress={onSkip} />}>
     <View style={styles.heading}>
       <Label accessibilityRole="header" style={type.title1}>Join a group</Label>
       <Label style={styles.secondary}>Enter the 6-character code a friend shared.</Label>
@@ -98,7 +96,7 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
     {preview && <Card>
       <View style={styles.preview} accessible>
         <View style={styles.groupIcon} importantForAccessibility="no-hide-descendants">
-          <Feather name="users" size={size.tabIcon} color={color.orangeInk} />
+          <Icon name="users" size={size.tabIcon} color={color.orangeInk} />
         </View>
         <View style={styles.groupText}>
           <Label style={type.headline}>{preview.groupName}</Label>
@@ -107,7 +105,7 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
         </View>
       </View>
     </Card>}
-  </Screen>;
+  </GroupFrame>;
 }
 
 const styles = StyleSheet.create({
@@ -119,10 +117,8 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.sm, boxShadow: [...shadow.card] },
   boxActive: { borderColor: color.primary, borderWidth: 2 },
   hiddenInput: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.02, color: 'transparent' },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  back: { minWidth: minTap, minHeight: minTap, justifyContent: 'center', alignSelf: 'flex-start' },
   preview: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  groupIcon: { width: size.avatar.md, height: size.avatar.md, borderRadius: radius.md, backgroundColor: color.orangeSoft,
+  groupIcon: { width: 44, height: 44, borderRadius: 11, backgroundColor: color.tileFill, borderWidth: 1, borderColor: color.tileBorder,
     alignItems: 'center', justifyContent: 'center' },
   groupText: { flex: 1, gap: space.xxs },
 });

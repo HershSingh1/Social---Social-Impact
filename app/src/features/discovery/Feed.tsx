@@ -1,6 +1,5 @@
 // Figma: 4208:5127 4.1 Discover · revised (file 2kbelG2zUMSgjLrSy0YLUF). The header, search row, seasonal card and
 // rows of the Events & places feed. The Map (4.3) and Community keep their own layouts in MapListScreen.
-import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Label, Tag } from '../../ui';
@@ -8,14 +7,15 @@ import { color, minTap, radius, shadow, size, space, type } from '../../ui/theme
 import { LocalSpotTags } from './localSpots';
 import { cardMeta, type Origin } from './catalog';
 import type { Experience } from './useExperiences';
+import { Icon, type IconName } from '@/ui/Icon';
 
 const THUMB = 88;
 const SEASON_THUMB = 64;
 const ICON_BUTTON = 40;
 
-function IconButton({ icon, label, onPress }: { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void }) {
+function IconButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.iconButton}>
-    <Feather name={icon} size={size.tabBarIcon} color={color.text} />
+    <Icon name={icon} size={size.tabBarIcon} color={color.text} />
   </Pressable>;
 }
 
@@ -28,9 +28,9 @@ export function FeedHeader({ cityLabel, onChooseCity, onMap, onAdd, addLabel }: 
       <Label accessibilityRole="header" style={type.title1}>Discover</Label>
       <Pressable accessibilityRole="button" accessibilityLabel={`Location: ${cityLabel}. Change`} onPress={onChooseCity}
         style={styles.city} hitSlop={{ top: 13, bottom: 13 }}>
-        <Feather name="map-pin" color={color.textSecondary} size={14} />
+        <Icon name="map-pin" color={color.textSecondary} size={14} />
         <Label style={styles.cityText}>{cityLabel}</Label>
-        <Feather name="chevron-down" color={color.textSecondary} size={14} />
+        <Icon name="chevron-down" color={color.textSecondary} size={14} />
       </Pressable>
     </View>
     <View style={styles.headerButtons}>
@@ -47,14 +47,14 @@ export function SearchRow({ value, onChange, activeFilters, onFilters }: {
   const [focused, setFocused] = useState(false);
   return <View style={styles.searchRow}>
     <View style={[styles.search, focused && styles.searchFocused]}>
-      <Feather name="search" size={size.menuIcon} color={color.textTertiary} />
+      <Icon name="search" size={size.menuIcon} color={color.textTertiary} />
       <TextInput accessibilityLabel="Search" value={value} onChangeText={onChange} style={styles.input}
         placeholder="Events, places, interests" placeholderTextColor={color.textTertiary} autoCorrect={false}
         returnKeyType="search" clearButtonMode="while-editing" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={activeFilters ? `Filters, ${activeFilters} applied` : 'Filters'}
       onPress={onFilters} style={styles.filterTile}>
-      <Feather name="sliders" size={size.tabIcon} color={color.text} />
+      <Icon name="sliders-horizontal" size={size.tabIcon} color={color.text} />
       {activeFilters > 0 && <View style={styles.filterBadge} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Label style={styles.filterBadgeText}>{activeFilters}</Label>
       </View>}
@@ -71,7 +71,7 @@ export function SeasonalCard({ name, count, imageUrl, onPress }: { name: string;
       <Label style={type.headline} numberOfLines={2}>{title}</Label>
     </View>
     {imageUrl ? <Image source={{ uri: imageUrl }} style={styles.seasonalImage} accessible={false} />
-      : <View style={[styles.seasonalImage, styles.placeholder]}><Feather name="sun" size={size.tabIcon} color={color.text} /></View>}
+      : <View style={[styles.seasonalImage, styles.placeholder]}><Icon name="sun" size={size.tabIcon} color={color.text} /></View>}
   </Pressable>;
 }
 
@@ -85,7 +85,7 @@ export function FeedRow({ item, origin, saved, selected, onOpen, onSave }: {
       accessibilityLabel={`${item.name}${selected ? ', selected' : ''}`}>
       {item.image_url ? <Image source={{ uri: item.image_url }} style={styles.thumb} accessible={false} />
         : <View style={[styles.thumb, styles.placeholder]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Feather name="image" size={size.tabIcon} color={color.textSecondary} />
+          <Icon name="image" size={size.tabIcon} color={color.textSecondary} />
         </View>}
       <View style={styles.rowText}>
         <Label style={styles.rowOverline} numberOfLines={1}>{overline}</Label>
@@ -98,7 +98,7 @@ export function FeedRow({ item, origin, saved, selected, onOpen, onSave }: {
     </Pressable>
     {onSave && <Pressable accessibilityRole="button" onPress={onSave} style={styles.bookmark}
       accessibilityLabel={saved ? `Saved. Change where ${item.name} is saved` : `Save ${item.name}`}>
-      <Feather name="bookmark" size={20} color={saved ? color.primary : color.text} />
+      <Icon name="bookmark" size={20} color={saved ? color.primary : color.text} />
       {saved && <View style={styles.savedDot} />}
     </Pressable>}
   </View>;

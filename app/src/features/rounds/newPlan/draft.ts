@@ -19,6 +19,8 @@ export type NewPlanDraft = {
   title: string;
   description: string;
   timing: IdeaTiming;
+  /** Help us decide only: false skips everyone's calendar for this round (decision PL5). Drafts saved before it read as true. */
+  useCalendars?: boolean;
   /** Activity the plan was opened from (Detail, bucket list), or the saved ideas picked. */
   experienceIds: Id[];
   range: RangePreset;
@@ -124,5 +126,6 @@ export function startRoundArgs(draft: NewPlanDraft, action: Extract<NewPlanActio
     title: draft.title.trim() || 'Group plan', description: draft.description.trim() || null,
     experience_ids: action.experienceIds, start_date: start, end_date: end, duration_min: ROUND_LIMITS.defaultDurationMin,
     time_zone: PLAN_TIME_ZONE, collect_by: iso(collectBy), vote_by: iso(voteBy), repeat_rule: draft.repeat,
+    ...(draft.mode === 'decide' && draft.useCalendars === false && { use_calendars: false }),
   };
 }

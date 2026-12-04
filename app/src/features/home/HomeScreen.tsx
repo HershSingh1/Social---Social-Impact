@@ -1,24 +1,25 @@
-// Figma: 4208:4869 2.1 Home · revised (file 2kbelG2zUMSgjLrSy0YLUF); first built from 28:3386 in MkYNxuYFuktTR0yGExJnK7.
+// Figma: 4322:7392 2.1 Home · revised · parity (file 2kbelG2zUMSgjLrSy0YLUF), which wins over 4208:4869.
 // The bell opens Activity. Left out: the "Add your availability" row (round progress on Home is not wired yet).
-// Two additions Figma doesn't draw: "Manage groups", so Join with code and the group list stay one tap away, and "All plans"
-// beside UP NEXT, which opens the full plans list with saved drafts (the Activity tab no longer shows it).
-import Feather from '@expo/vector-icons/Feather';
+// The parity frame draws no "All plans", no "View plan" button (the whole Up next card opens the plan), no + on Your groups
+// and no Join with code or Manage groups: "See all" opens the group list and Join with code lives in the + menu.
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvatarStack, Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
-import { color, screenGradient, inset, minTap, radius, size, space, type } from '@/ui/theme';
+import { color, screenGradient, inset, minTap, radius, space, type } from '@/ui/theme';
 import { useMyGroups } from '../groups/useMyGroups';
 import { usePlansHubQuery } from '../plans/usePlansHub';
 import { goingLabel, greeting, groupState, needsInput, pickUpNext, todayLine, type NeedsInputItem } from './home';
 import { useDisplayName, useHomeRealtime, useUpNextDetails } from './useHome';
+import { Icon, type IconName } from '@/ui/Icon';
 
-type IconName = ComponentProps<typeof Feather>['name'];
 
-function IconTile({ name }: { name: IconName }) {
-  return <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Feather name={name} size={size.tabIcon} color={color.orangeInk} />
+// Icon tile (4322:7392): 40 pt with a 10 pt corner on needs rows, 44 pt with 12 on group rows; both hold a 20 pt icon.
+function IconTile({ name, tile = 40, corner = radius.sm }: { name: IconName; tile?: number; corner?: number }) {
+  return <View style={[styles.iconTile, { width: tile, height: tile, borderRadius: corner }]} accessibilityElementsHidden
+    importantForAccessibility="no-hide-descendants">
+    <Icon name={name} size={20} color={color.orangeInk} />
   </View>;
 }
 
@@ -34,29 +35,29 @@ function UpNextCard({ plan, onOpen }: { plan: NonNullable<ReturnType<typeof pick
   const [imageFailed, setImageFailed] = useState(false);
   const imageUrl = details.data?.imageUrl;
   const going = details.data;
-  return <Card>
-    {imageUrl && !imageFailed
-      ? <Image source={{ uri: imageUrl }} resizeMode="cover" style={styles.photo} accessibilityLabel={`${plan.title} photo`}
-        onError={() => setImageFailed(true)} />
-      : <View style={[styles.photo, styles.photoFallback]}><Feather name="image" size={size.tabIcon} color={color.orangeInk} accessibilityElementsHidden /></View>}
-    <Tag label="Confirmed" variant="dark" />
-    <View style={styles.tight}>
-      <Label accessibilityRole="header" style={type.title2}>{plan.title}</Label>
-      <Label style={styles.secondary}>{plan.when} · {plan.groupName}</Label>
-    </View>
-    <View style={styles.cardFooter}>
-      <View style={styles.going}>
-        {going && going.going.length > 0 && <AvatarStack people={going.going} size="xs" />}
-        {going && <Label style={[type.subhead, styles.secondary]}>{goingLabel(going.goingCount)}</Label>}
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${plan.title}, ${plan.when}, ${plan.groupName}`}
+    accessibilityHint="Opens the plan" onPress={onOpen}>
+    <Card style={styles.upNextCard}>
+      {imageUrl && !imageFailed
+        ? <Image source={{ uri: imageUrl }} resizeMode="cover" style={styles.photo} accessibilityIgnoresInvertColors
+          onError={() => setImageFailed(true)} />
+        : <View style={[styles.photo, styles.photoFallback]}><Icon name="image" size={24} color={color.orangeInk} accessibilityElementsHidden /></View>}
+      <View style={styles.upNextText}>
+        <Tag label="Confirmed" variant="dark" />
+        <Label accessibilityRole="header" style={type.title2}>{plan.title}</Label>
+        <Label style={[type.callout, styles.secondary]}>{plan.when} · {plan.groupName}</Label>
       </View>
-      <Button label="View plan" accessibilityLabel={`View plan, ${plan.title}`} variant="secondary" size="small" onPress={onOpen} />
-    </View>
-  </Card>;
+      {going && <View style={styles.going}>
+        {going.going.length > 0 && <AvatarStack people={going.going} size="xs" />}
+        <Label style={[type.caption, styles.secondary]}>{goingLabel(going.goingCount)}</Label>
+      </View>}
+    </Card>
+  </Pressable>;
 }
 
 function NeedsRow({ item, divider, onPress }: { item: NeedsInputItem; divider: boolean; onPress: () => void }) {
   return <View style={[styles.needsRow, divider && styles.divider]}>
-    <IconTile name={item.kind === 'vote' ? 'check-square' : 'calendar'} />
+    <IconTile name={item.kind === 'vote' ? 'list-checks' : 'calendar'} />
     <View style={styles.rowText}>
       <Label style={type.bodyStrong}>{item.title}</Label>
       <Label style={[type.caption, styles.secondary]}>{item.detail}</Label>
@@ -100,16 +101,13 @@ export default function HomeScreen({ userId }: { userId: string }) {
         </View>
         <Pressable accessibilityRole="button" onPress={() => router.navigate('/activity')} style={styles.iconButton}
           accessibilityLabel={needs.length ? `Activity, ${needs.length} waiting on you` : 'Activity'}>
-          <Feather name="bell" size={size.tabIcon} color={color.text} />
+          <Icon name="bell" size={24} color={color.text} />
           {needs.length > 0 && <View style={styles.dot} />}
         </Pressable>
       </View>
 
-      <View style={styles.section}>
-        <View style={styles.heading}>
-          <Label style={[type.overline, styles.secondary]}>UP NEXT</Label>
-          <Button label="All plans" accessibilityLabel="All plans, including drafts" variant="text" size="small" onPress={() => router.push('/plan')} />
-        </View>
+      <View style={styles.upNextSection}>
+        <Label style={[type.overline, styles.secondary]}>UP NEXT</Label>
         {hub.isPending ? <Loading label="Loading your plans…" />
           : !hub.data ? <ErrorState message="Couldn’t load your plans." onRetry={retryHub} />
           : <>
@@ -124,9 +122,9 @@ export default function HomeScreen({ userId }: { userId: string }) {
           </>}
       </View>
 
-      {hub.data && <View style={styles.section}>
+      {hub.data && <View style={styles.needsSection}>
         <Heading title="Needs your input" aside={<Label accessibilityLabel={`${needs.length} waiting`} style={[type.subhead, styles.secondary]}>{needs.length}</Label>} />
-        <Card>
+        <Card style={styles.needsCard}>
           {needs.length === 0
             ? <Label style={styles.secondary}>You’re all caught up. Nothing is waiting on you.</Label>
             : needs.map((item, index) => <NeedsRow key={item.key} item={item} divider={index > 0}
@@ -134,62 +132,68 @@ export default function HomeScreen({ userId }: { userId: string }) {
         </Card>
       </View>}
 
-      <View style={styles.section}>
-        <Card>
-          <Heading title="Your groups" aside={<Pressable accessibilityRole="button" accessibilityLabel="New group"
-            onPress={() => router.push('/groups/new')} style={styles.iconButton}>
-            <View style={styles.plus}><Feather name="plus" size={size.mapIcon} color={color.onPrimary} /></View>
-          </Pressable>} />
-          {groups.isPending ? <Loading label="Loading your groups…" />
-            : !groups.data ? <ErrorState message="Couldn’t load your groups." onRetry={retryGroups} />
-            : <>
-              {groups.isError && <ErrorState message="Couldn’t refresh your groups. Showing the last list we loaded." onRetry={retryGroups} />}
-              {groups.data.length === 0
-                ? <View style={styles.tight}>
+      <Card style={styles.groupsCard}>
+        <Heading title="Your groups" aside={!!groups.data?.length && <Pressable accessibilityRole="link" accessibilityLabel="See all groups"
+          onPress={() => router.push('/groups')} style={styles.seeAll}>
+          <Label style={[type.subhead, styles.secondary]}>See all</Label>
+        </Pressable>} />
+        {groups.isPending ? <Loading label="Loading your groups…" />
+          : !groups.data ? <ErrorState message="Couldn’t load your groups." onRetry={retryGroups} />
+          : <>
+            {groups.isError && <ErrorState message="Couldn’t refresh your groups. Showing the last list we loaded." onRetry={retryGroups} />}
+            {groups.data.length === 0
+              ? <View style={styles.emptyGroups}>
+                <View style={styles.tight}>
                   <Label accessibilityRole="header" style={type.bodyStrong}>No groups yet</Label>
                   <Label style={styles.secondary}>Create a group, or join one with a code from a friend.</Label>
                 </View>
-                : groups.data.map((group, index) => {
-                  const state = groupState(group);
-                  return <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`${group.name}, ${state}`}
-                    onPress={() => router.push(`/groups/${group.id}`)} style={[styles.groupRow, index > 0 && styles.divider]}>
-                    <IconTile name="users" />
-                    <View style={styles.rowText}>
-                      <Label style={type.bodyStrong}>{group.name}</Label>
-                      <Label style={[type.caption, styles.secondary]}>{state}</Label>
-                    </View>
-                    <Feather name="chevron-right" size={size.tabIcon} color={color.textSecondary} accessibilityElementsHidden />
-                  </Pressable>;
-                })}
-              <Button label="Join with code" variant="text" size="small" onPress={() => router.push('/join')} />
-              {!!groups.data?.length && <Button label="Manage groups" variant="text" size="small" onPress={() => router.push('/groups')} />}
-            </>}
-        </Card>
-      </View>
+                <Button label="New group" variant="text" size="small" onPress={() => router.push('/groups/new')} />
+              </View>
+              : groups.data.map(group => {
+                const state = groupState(group);
+                return <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`${group.name}, ${state}`}
+                  onPress={() => router.push(`/groups/${group.id}`)} style={styles.groupRow}>
+                  <IconTile name="users" tile={44} corner={radius.md} />
+                  <View style={styles.rowText}>
+                    <Label style={type.bodyStrong}>{group.name}</Label>
+                    <Label style={[type.caption, styles.secondary]}>{state}</Label>
+                  </View>
+                  <Icon name="chevron-right" size={18} color={color.textSecondary} accessibilityElementsHidden />
+                </Pressable>;
+              })}
+          </>}
+      </Card>
     </ScrollView>
   </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
-  content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.xl, flexGrow: 1 },
-  section: { gap: space.sm },
+  content: { paddingHorizontal: inset.screen, paddingTop: space.md, paddingBottom: space.xl, gap: space.lg, flexGrow: 1 },
+  upNextSection: { gap: 10 },
+  needsSection: { gap: 6 },
   tight: { gap: space.xxs },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   secondary: { color: color.textSecondary },
-  photo: { width: '100%', height: size.homePhoto, borderRadius: radius.sm },
-  photoFallback: { backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
-  cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm },
-  going: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
-  needsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, minHeight: minTap, paddingVertical: space.xs },
-  groupRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: space.xs },
+  // Up next card: padding 12/12/16, gap 12; the title block and the going row sit 4 pt in from the photo.
+  upNextCard: { paddingTop: space.md, paddingHorizontal: space.md, paddingBottom: space.lg, gap: space.md },
+  upNextText: { gap: space.xs, paddingHorizontal: space.xs, alignItems: 'flex-start' },
+  photo: { width: '100%', height: 120, borderRadius: radius.md },
+  photoFallback: { backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
+  going: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs },
+  needsCard: { paddingVertical: space.xs, paddingHorizontal: space.lg, gap: 0 },
+  needsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, minHeight: minTap, paddingVertical: space.md },
+  // Your groups card: top 16, sides 16, bottom 6, gap 4. Rows have no dividers.
+  groupsCard: { paddingTop: space.lg, paddingHorizontal: space.lg, paddingBottom: 6, gap: space.xs },
+  groupRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: 10 },
+  emptyGroups: { gap: space.sm, paddingBottom: space.sm },
+  seeAll: { minHeight: minTap, justifyContent: 'center', paddingLeft: space.sm },
   rowText: { flex: 1, minWidth: 120, gap: space.xxs },
   iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: space.md, right: space.md, width: space.sm, height: space.sm, borderRadius: radius.pill,
-    backgroundColor: color.primary },
-  plus: { width: size.mapButton, height: size.mapButton, borderRadius: radius.pill, backgroundColor: color.primary,
-    alignItems: 'center', justifyContent: 'center' },
+  // Badge dot 9 pt with a 2 pt white ring, at the top right of the bell.
+  dot: { position: 'absolute', top: 10, right: 9, width: 9, height: 9, borderRadius: radius.pill,
+    backgroundColor: color.primary, borderWidth: 2, borderColor: color.bg },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
-  iconTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, backgroundColor: color.orangeSoft,
+  iconTile: { backgroundColor: color.tileFill, borderWidth: 1, borderColor: color.tileBorder,
     alignItems: 'center', justifyContent: 'center' },
 });

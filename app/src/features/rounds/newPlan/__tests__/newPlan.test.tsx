@@ -158,6 +158,7 @@ test('an own idea at a set time opens the send_plan draft, not start_round', asy
   fakeServer();
   const { onOpen } = await renderScreen({ experienceId: CATALOG.compatibleShow.id });
   await fireEvent.press(await screen.findByLabelText('I already have an idea'));
+  await fireEvent.press(screen.getByText('Continue'));
   await fireEvent.press(screen.getByText('Pick a time'));
   await fireEvent.press(screen.getByText('Send to 1 member'));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(`/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}`));
@@ -185,6 +186,7 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   });
   await renderScreen();
   await fireEvent.press(await screen.findByLabelText('Pick from saved ideas'));
+  await fireEvent.press(screen.getByText('Continue'));
   expect(await screen.findByText('Group bike ride')).toBeTruthy();
   expect(screen.queryByText('Private picnic')).toBeNull();
   await fireEvent.press(screen.getByText('Mine'));
@@ -194,6 +196,28 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   expect(await screen.findByDisplayValue('Private picnic')).toBeTruthy();
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'group', group_id: GROUP_ID }));
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'mine', group_id: null }));
+});
+
+test('Find a time from calendars is a switch, and off sends use_calendars false', async () => {
+  fakeServer();
+  const { onStarted } = await renderScreen();
+  const toggle = await screen.findByLabelText('Find a time from calendars');
+  expect(toggle.props.value).toBe(true);
+  await fireEvent(toggle, 'valueChange', false);
+  expect(screen.getByLabelText('Find a time from calendars').props.value).toBe(false);
+  await fireEvent.press(screen.getByText('Send quiz to 1 member'));
+  await waitFor(() => expect(onStarted).toHaveBeenCalled());
+  const [, args] = mockRpc.mock.calls.find(([fn]) => fn === 'start_round')!;
+  expect(args).toMatchObject({ mode: 'quiz', use_calendars: false });
+});
+
+test('use_calendars is left out unless the round skips calendars', () => {
+  const action = { kind: 'start_round', mode: 'quiz', experienceIds: quizIds } as const;
+  expect(startRoundArgs(draft(), action, now)).not.toHaveProperty('use_calendars');
+  expect(startRoundArgs(draft({ useCalendars: true }), action, now)).not.toHaveProperty('use_calendars');
+  expect(startRoundArgs(draft({ useCalendars: false }), action, now)).toMatchObject({ use_calendars: false });
+  // I already have an idea never carries it, even if the switch was turned off before changing mode.
+  expect(startRoundArgs(draft({ mode: 'idea', useCalendars: false }), { ...action, mode: 'find_time' }, now)).not.toHaveProperty('use_calendars');
 });
 
 test('a saved request whose deadlines have passed is replaced with one made from now', async () => {

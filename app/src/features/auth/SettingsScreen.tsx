@@ -1,26 +1,27 @@
-// Figma: Settings 4170:1141 and Confirm · Delete account 4170:1299 (file 2kbelG2zUMSgjLrSy0YLUF). Location sharing is in the frame
+// Figma: Settings 4170:1141 (NavBar, 12 pt between blocks) and Confirm · Delete account 4170:1299 (file 2kbelG2zUMSgjLrSy0YLUF). Location sharing is in the frame
 // but its screen is not built yet (D3), so it is left out. Profile photo, budget, quiz and preferences keep their rows.
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
-import { Avatar, Button, Card, ErrorState, Label, Loading, Overline, Screen, Sheet } from '../../ui';
+import { Avatar, Button, Card, ErrorState, Label, Loading, NavBar, NavIconButton, Overline, Sheet } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
+import { NavScreen } from './NavScreen';
 import { deleteAccountAndClear, signOutAndClear } from '../profile/privateState';
 import { loadOwnProfile, ownProfileKey, saveAvatarPath, type OwnProfile } from './api';
 import { useOptionalAuth } from './authContext';
 import { ProfilePhotoControl } from './ProfilePhotoControl';
 import { deleteProfilePhoto, uploadProfilePhoto, type ImageResult } from './photo';
+import { Icon, type IconName } from '@/ui/Icon';
 
-type LinkRow = { icon: keyof typeof Feather.glyphMap; label: string; href: string };
+type LinkRow = { icon: IconName; label: string; href: string };
 const PREFERENCES: LinkRow[] = [
   { icon: 'bell', label: 'Notifications', href: '/notification-settings' },
   { icon: 'calendar', label: 'Calendar', href: '/calendar-settings' },
-  { icon: 'sliders', label: 'Preferences', href: '/preferences' },
+  { icon: 'sliders-horizontal', label: 'Preferences', href: '/preferences' },
   { icon: 'dollar-sign', label: 'Budget and getting around', href: '/profile-defaults' },
-  { icon: 'help-circle', label: 'Activity quiz', href: '/quiz' },
+  { icon: 'circle-help', label: 'Activity quiz', href: '/quiz' },
   { icon: 'list', label: 'Bucket list', href: '/bucket' },
 ];
 
@@ -59,15 +60,9 @@ export function SettingsScreen() {
     finally { setSigningOut(false); }
   }
 
-  return <Screen tinted>
-    <View style={styles.bar}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.back}>
-        <Feather name="chevron-left" size={size.tabIcon + 2} color={color.text} />
-      </Pressable>
-      <Label accessibilityRole="header" style={type.headline}>Settings</Label>
-      <View style={styles.back} />
-    </View>
-
+  const nav = <NavBar title="Settings"
+    left={<NavIconButton label="Back" onPress={() => router.back()} icon={<Icon name="chevron-left" size={24} color={color.text} />} />} />;
+  return <NavScreen nav={nav} gap={space.md}>
     <Card>
       <View style={styles.account}>
         {profile.data && <Avatar name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)} size="md" />}
@@ -96,9 +91,9 @@ export function SettingsScreen() {
         {PREFERENCES.map((row, index) => <View key={row.label}>
           {index > 0 && <View style={styles.divider} />}
           <Pressable accessibilityRole="button" accessibilityLabel={row.label} onPress={() => router.push(row.href as never)} style={styles.row}>
-            <View style={styles.tile} importantForAccessibility="no-hide-descendants"><Feather name={row.icon} size={18} color={color.text} /></View>
+            <View style={styles.tile} importantForAccessibility="no-hide-descendants"><Icon name={row.icon} size={18} color={color.text} /></View>
             <Label style={[type.subhead, styles.rowLabel]}>{row.label}</Label>
-            <Feather name="chevron-right" size={18} color={color.text} accessibilityElementsHidden />
+            <Icon name="chevron-right" size={18} color={color.text} accessibilityElementsHidden />
           </Pressable>
         </View>)}
       </Card>
@@ -125,12 +120,10 @@ export function SettingsScreen() {
         onPress={() => deleteAccountAndClear(client)} />
       <Button label="Cancel" variant="text" onPress={() => setConfirming(false)} />
     </Sheet>
-  </Screen>;
+  </NavScreen>;
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  back: { width: minTap, height: minTap, alignItems: 'center', justifyContent: 'center' },
   account: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   accountText: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },

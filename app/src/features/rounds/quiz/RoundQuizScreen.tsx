@@ -1,22 +1,24 @@
 // Figma: 4223:5462 3.2 Activity Quiz · 4193:2987 Quiz done (file 2kbelG2zUMSgjLrSy0YLUF).
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Animated, Image, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag } from '@/ui';
+import { AvatarStack, Button, Empty, ErrorState, Label, Loading, Screen, Tag } from '@/ui';
 import { useSlideIn } from '@/ui/motion';
-import { color, minTap, radius, size, space, type } from '@/ui/theme';
+import { color, radius, shadow, size, space, type } from '@/ui/theme';
 import { formatDuration, formatMoney, joinMeta } from '@/lib/format';
 import { RoundError, roundErrorMessage } from '../api';
+import { RoundFrame } from '../availability/RoundFrame';
+import { fetchVoters } from '../vote/api';
 import type { QuizValue } from '../contract';
 import {
-  allAnswered, completionText, fetchRoundQuiz, nextUnanswered, putRoundQuiz, rebase, roundQuizKey, type QuizAnswers, type RoundQuiz,
+  allAnswered, completionText, fetchRoundQuiz, nextUnanswered, priceTag, putRoundQuiz, rebase, roundQuizKey, type QuizAnswers, type RoundQuiz,
 } from './quiz';
+import { Icon } from '@/ui/Icon';
 
 type Props = { userId: string; roundId: string; onClose: () => void; onBack: (groupId: string) => void };
 
-const CHOICES: { value: QuizValue; label: string; icon: 'check' | 'help-circle' | 'x' }[] = [
-  { value: 'yes', label: 'Yes', icon: 'check' }, { value: 'maybe', label: 'Maybe', icon: 'help-circle' }, { value: 'no', label: 'No', icon: 'x' },
+const CHOICES: { value: QuizValue; label: string; icon: 'check' | 'circle-help' | 'x' }[] = [
+  { value: 'no', label: 'No', icon: 'x' }, { value: 'maybe', label: 'Maybe', icon: 'circle-help' }, { value: 'yes', label: 'Yes', icon: 'check' },
 ];
 
 export function RoundQuizScreen(props: Props) {
@@ -82,53 +84,51 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
     void flush();
   }
 
-  const header = (line: string) => <View style={styles.header}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.tap}>
-      <Feather name="x" size={size.tabIcon} color={color.text} /></Pressable>
-    <View style={styles.headerText}><Label accessibilityRole="header" style={type.headline}>Activity quiz</Label>
-      <Label style={styles.caption}>{line}</Label></View>
-    <View style={styles.tap} />
+  const frame = (subtitle: string, body: ReactNode, footer?: ReactNode) => <RoundFrame title="Activity quiz" subtitle={subtitle} close
+    gap={space.md + 2} onBack={onClose} footer={footer}>{body}</RoundFrame>;
+  const finishers = useQuery({ queryKey: ['round', userId, roundId, 'quiz-finished', quiz.finishedIds], enabled: quiz.finishedIds.length > 0,
+    queryFn: () => fetchVoters(quiz.finishedIds), staleTime: 5 * 60_000 });
+  // The stack is a nicety: without names it stays out rather than showing a row of "Member" initials.
+  const people = quiz.finishedIds.flatMap(id => finishers.data?.get(id) ?? []).slice(0, 4);
+  const finished = <View style={styles.finished}>
+    {people.length > 0 && <AvatarStack people={people} size="xs" />}
+    <Label style={styles.caption} accessibilityLiveRegion="polite">{completionText(progress.completed, progress.eligible)}</Label>
   </View>;
-  const finished = <Label style={[styles.caption, styles.center]} accessibilityLiveRegion="polite">
-    {completionText(progress.completed, progress.eligible)}</Label>;
 
-  if (submitted) return <Screen tinted footer={<Button label={`Back to ${quiz.groupName}`} revised onPress={() => onBack(quiz.groupId)} />}>
-    {header(quiz.title)}
-    <View style={styles.done}>
+  if (submitted) return frame(quiz.title, <View style={styles.done}>
       <View style={styles.doneTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Feather name="check" size={size.tabIcon} color={color.text} /></View>
+        <Icon name="check" size={size.tabIcon} color={color.text} /></View>
       <Label accessibilityRole="header" style={type.title2}>Quiz done</Label>
       <Label style={[styles.secondary, styles.center]}>We’ll suggest plans when everyone has finished or the deadline passes.</Label>
       {finished}
-    </View>
-  </Screen>;
+    </View>, <Button label={`Back to ${quiz.groupName}`} revised onPress={() => onBack(quiz.groupId)} />);
 
   const activity = activities[index];
   const meta = joinMeta([formatDuration(activity.durationMin),
     activity.free ? 'Free' : formatMoney({ min: activity.priceMin, max: activity.priceMax }, { unit: 'each' })]);
-  return <Screen tinted>
-    {header(`Question ${index + 1} of ${activities.length}`)}
+  const price = priceTag(activity);
+  return frame(`Question ${index + 1} of ${activities.length}`, <>
     <View style={styles.track} accessible accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: activities.length, now: Object.keys(answers).length }}>
       <View style={[styles.fill, { width: `${(Object.keys(answers).length / activities.length) * 100}%` }]} /></View>
     <Animated.View style={[styles.question, slide]}>
-    <Card variant="default" style={styles.card}>
+    <View style={styles.card}>
       {activity.imageUrl && <Image source={{ uri: activity.imageUrl }} style={styles.photo} accessible={false} />}
       <View style={styles.cardText}>
-        <Tag label={activity.category} />
+        <View style={styles.tags}><Tag label={activity.category} variant="soft" />{price && <Tag label={price} variant="accent" />}</View>
         <Label style={type.title1}>{activity.name}</Label>
         {meta ? <Label style={styles.secondary}>{meta}</Label> : null}
       </View>
-    </Card>
+    </View>
     </Animated.View>
     <Animated.View style={[styles.question, slide]}>
-    <Label style={[type.bodyStrong, styles.center]}>Would you do this with the group?</Label>
+    <Label style={[type.headline, styles.center]}>Would you do this with the group?</Label>
     <View style={styles.choices}>{CHOICES.map(c => {
       const on = answers[activity.id] === c.value;
       return <Pressable key={c.value} accessibilityRole="radio" accessibilityLabel={c.label} accessibilityState={{ selected: on }}
         onPress={() => answer(c.value)} style={styles.choice}>
-        <View style={[styles.circle, on && styles.circleOn]}><Feather name={c.icon} size={size.tabIcon} color={on ? color.onPrimary : color.text} /></View>
-        <Label style={type.subhead}>{c.label}</Label>
+        <View style={[styles.circle, on && styles.circleOn]}><Icon name={c.icon} size={26} color={on ? color.onPrimary : color.text} /></View>
+        <Label style={[type.subhead, styles.choiceLabel]}>{c.label}</Label>
       </Pressable>;
     })}</View>
     </Animated.View>
@@ -138,27 +138,28 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
       <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{failure}</Label>
       <Button label="Try again" variant="secondary" size="small" revised onPress={flush} />
     </View>}
-  </Screen>;
+  </>);
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center' },
-  headerText: { flex: 1, alignItems: 'center' },
-  tap: { minWidth: minTap, minHeight: minTap, justifyContent: 'center' },
   caption: { ...type.caption, color: color.textSecondary },
   secondary: { ...type.callout, color: color.textSecondary },
   center: { textAlign: 'center' },
-  track: { height: space.xs, borderRadius: radius.pill, backgroundColor: color.muted, overflow: 'hidden' },
+  choiceLabel: { color: color.textSecondary },
+  track: { height: space.xs, borderRadius: 2, backgroundColor: color.muted, overflow: 'hidden' },
   fill: { height: space.xs, backgroundColor: color.primary },
-  question: { gap: space.lg },
-  card: { padding: 0, overflow: 'hidden', gap: 0 },
-  photo: { width: '100%', aspectRatio: 1.5, backgroundColor: color.muted },
-  cardText: { padding: space.lg, gap: space.sm },
-  choices: { flexDirection: 'row', justifyContent: 'center', gap: space.xl },
-  choice: { alignItems: 'center', gap: space.xs, minWidth: minTap },
-  circle: { width: size.thumb, height: size.thumb, borderRadius: radius.pill, backgroundColor: color.bg,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.line },
-  circleOn: { backgroundColor: color.primary, borderColor: color.primary },
+  question: { gap: space.md + 2 },
+  // 3.2 (4223:5462): card radius 20, 250 pt photo, text px16 gap6, card shadow.
+  card: { borderRadius: radius.xl, backgroundColor: color.bg, overflow: 'hidden', paddingBottom: space.lg, gap: space.md, boxShadow: shadow.card },
+  photo: { width: '100%', height: 250, backgroundColor: color.muted },
+  cardText: { paddingHorizontal: space.lg, gap: space.xs + space.xxs },
+  tags: { flexDirection: 'row', gap: space.xs + space.xxs },
+  choices: { flexDirection: 'row', justifyContent: 'center', gap: 28 },
+  choice: { alignItems: 'center', gap: space.xs + space.xxs, width: 64 },
+  circle: { width: 64, height: 64, borderRadius: radius.pill, backgroundColor: color.bg,
+    alignItems: 'center', justifyContent: 'center', boxShadow: shadow.card },
+  circleOn: { backgroundColor: color.primary },
+  finished: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   failure: { gap: space.sm, alignItems: 'flex-start' },
   done: { alignItems: 'center', gap: space.sm, paddingTop: space.xxl },
   doneTile: { width: size.thumb, height: size.thumb, borderRadius: radius.md, borderWidth: 1, borderColor: color.tileBorder,

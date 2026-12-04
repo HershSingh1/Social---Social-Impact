@@ -1,4 +1,4 @@
-import Feather from '@expo/vector-icons/Feather';
+import { Icon } from '@/ui/Icon';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet } from 'react-native';
 import { Label } from '../../ui';
@@ -9,7 +9,7 @@ export function PlanBackBar({ toHome = false }: { toHome?: boolean }) {
   const label = toHome ? 'Home' : 'Back';
   return <Pressable accessibilityRole="button" accessibilityLabel={toHome ? 'Back to Home' : 'Back'} style={styles.back}
     onPress={() => (!toHome && router.canGoBack() ? router.back() : router.replace('/'))}>
-    <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
+    <Icon name="chevron-left" size={size.tabIcon} color={color.text} />
     <Label style={styles.label}>{label}</Label>
   </Pressable>;
 }

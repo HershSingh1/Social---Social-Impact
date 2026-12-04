@@ -158,6 +158,24 @@ describe('3.3 Mark availability', () => {
     expect(screen.getByText('Availability saved')).toBeTruthy();
   });
 
+  test('calendar answers show the synced line and Busy (calendar), unless the round skips calendars', async () => {
+    useScenario(scenario('no_data'));
+    mockTables.round_availability = [{ slot_id: 'slot-0', status: 'busy', source: 'calendar' }];
+    await mark();
+    expect(screen.getByText('Busy times synced from your calendar')).toBeTruthy();
+    expect(screen.getByText('Busy (calendar)', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  test('a round that skips calendars shows neither the synced line nor Busy (calendar)', async () => {
+    useScenario(scenario('no_data'));
+    mockTables.planning_rounds = { ...(mockTables.planning_rounds as object), use_calendars: false };
+    mockTables.round_availability = [{ slot_id: 'slot-0', status: 'busy', source: 'calendar' }];
+    await mark();
+    expect(screen.queryByText('Busy times synced from your calendar')).toBeNull();
+    expect(screen.queryByText('Busy (calendar)', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByText('Tap or drag to mark when you’re free')).toBeTruthy();
+  });
+
   test('a stale version is refetched and the draft stays for the next save', async () => {
     useScenario(scenario('no_data'));
     await mark();
