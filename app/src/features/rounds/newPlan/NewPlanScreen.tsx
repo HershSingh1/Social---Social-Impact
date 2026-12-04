@@ -5,7 +5,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, ErrorState, Label, Loading, Overline, Screen, Sheet, Tag, TextField } from '@/ui';
+import { Button, Card, ErrorState, Label, Loading, Overline, Screen, Segmented, Sheet, Tag, TextField } from '@/ui';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import { formatDateRange } from '@/lib/format';
 import { detailLine, fetchIdeasPage, ideasKey, type IdeaCursor, type IdeaScope } from '../../bucket/ideas';
@@ -29,6 +29,8 @@ type Picker = 'range' | 'deadline' | 'repeat' | null;
 type Feathers = keyof typeof Feather.glyphMap;
 /** Feather has no sparkles glyph; Help us decide uses Lucide's sparkles in Figma (4223:5388). */
 type TileIcon = Feathers | 'sparkles';
+
+const TIMING = [{ key: 'fixed', label: 'Pick a time' }, { key: 'find_time', label: 'Find a time' }] as const;
 
 const MODES: { mode: NewPlanMode; icon: TileIcon; title: string; line: string }[] = [
   { mode: 'decide', icon: 'sparkles', title: 'Help us decide', line: 'Quick quiz + suggestions based on everyone’s interests and budget' },
@@ -128,8 +130,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
     }
     return <Screen tinted footer={footer}>
       {header('Pick from saved ideas', true)}
-      <View style={styles.segment}>{(['group', 'mine'] as const).map(t => <Segment key={t} label={t === 'group' ? groupName : 'Mine'}
-        selected={tab === t} onPress={() => setTab(t)} />)}</View>
+      <Segmented options={[{ key: 'group', label: groupName }, { key: 'mine', label: 'Mine' }]} value={tab} onChange={setTab} />
       {bucket.isError && <ErrorState message="Couldn’t load the bucket list." onRetry={async () => {
         await (bucket.isFetchNextPageError ? bucket.fetchNextPage() : bucket.refetch());
       }} />}
@@ -171,8 +172,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
       error={error?.field === 'title' ? error.message : undefined} />
     <Overline>Details</Overline>
     <Card variant="default">
-      <View style={styles.segment}>{(['fixed', 'find_time'] as const).map(t => <Segment key={t} label={t === 'fixed' ? 'Pick a time' : 'Find a time'}
-        selected={draft.timing === t} onPress={() => edit({ timing: t })} />)}</View>
+      <Segmented options={TIMING} value={draft.timing} onChange={timing => edit({ timing })} />
       {draft.timing === 'fixed'
         ? <Row icon="clock" title="Date and time" line="Set on the next screen" onPress={send} />
         : <><Row icon="clock" title="Date range" line={rangeLine} onPress={() => setPicker('range')} />{deadlineRow}</>}
@@ -219,11 +219,6 @@ function Row({ icon, title, line, onPress }: { icon: Feathers; title: string; li
   </Pressable>;
 }
 
-function Segment({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="tab" accessibilityState={{ selected }} onPress={onPress} style={[styles.segmentItem, selected && styles.segmentOn]}>
-    <Label style={[type.subhead, styles.center]}>{label}</Label></Pressable>;
-}
-
 // Mounted only while open, so each opening starts from the saved value.
 function Choice({ title, value, labels, onDone, onClose }: {
   title: string; value: string; labels: Record<string, string>; onDone: (value: string) => void; onClose: () => void;
@@ -254,9 +249,6 @@ const styles = StyleSheet.create({
   radio: { width: space.xl, height: space.xl, borderRadius: radius.pill, borderWidth: 1.5, borderColor: color.lineStrong },
   radioOn: { borderWidth: 7, borderColor: color.primary },
   rowItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
-  segment: { flexDirection: 'row', backgroundColor: color.muted, borderRadius: radius.sm, padding: space.xs },
-  segmentItem: { flex: 1, minHeight: minTap - space.sm, justifyContent: 'center', borderRadius: radius.sm - 2 },
-  segmentOn: { backgroundColor: color.bg },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, borderBottomWidth: 1, borderBottomColor: color.line },
   box: { width: space.xl, height: space.xl, borderRadius: radius.xs, borderWidth: 1.5, borderColor: color.lineStrong,
     alignItems: 'center', justifyContent: 'center' },

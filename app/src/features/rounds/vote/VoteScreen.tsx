@@ -11,7 +11,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   formatCardDateLine, formatCount, formatDate, formatDeadline, formatProgress, formatTime, formatTimeRange, joinMeta, META_SEPARATOR,
 } from '@/lib/format';
-import { Button, Card, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag } from '@/ui';
+import { Button, Card, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag, Toast, useToast } from '@/ui';
 import { color, minTap, opacity, radius, size, space, type } from '@/ui/theme';
 import { RoundCommandError } from '../availability/api';
 import { windowLabel } from '../availability/grid';
@@ -35,7 +35,6 @@ type Draft = { activities: Id[]; time: Id | null };
 type Time = GetRoundVoteResult['times'][number];
 
 const codeOf = (error: unknown) => (error instanceof RoundCommandError ? error.command.code : 'unknown');
-const TOAST_MS = 3000;
 
 /** When the plan would start with this activity: a fixed listing's session in the time, else the time itself. The time
  * is the one picked (or the winner) when the activity fits it, otherwise the first time it fits. */
@@ -77,7 +76,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   const people = useVoters(viewerId, roundId, tally);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const { message: toast, show: setToast } = useToast();
   const [sheet, setSheet] = useState<'tie' | 'close' | 'restart' | 'cancel' | null>(null);
   const expected = useRef<number | null>(null);
   const mutation = useRef({ key: '', id: '' });
@@ -90,11 +89,6 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const zone = round.time_zone;
   const ballot = round.ballot;
@@ -224,10 +218,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   const organizerOpen = editable && isOrganizer;
 
   return <RoundFrame title="Vote" subtitle={round.title} onBack={onBack} footer={<View>
-    {toast && <View style={styles.toast} accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Feather name="check" size={size.mapIcon} color={color.onPrimary} />
-      <Text style={[type.subhead, styles.toastText]}>{toast}</Text>
-    </View>}
+    <Toast message={toast} icon={<Feather name="check" size={size.mapIcon} color={color.onPrimary} />} />
     {footer}
   </View>}>
     {refreshFailed && <RefreshNotice onRetry={onRefresh} />}
@@ -333,7 +324,4 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', backgroundColor: color.bg },
   boxOn: { backgroundColor: color.primary, borderColor: color.primary },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
-  toast: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg,
-    paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: color.primary, marginBottom: space.sm },
-  toastText: { color: color.onPrimary },
 });
