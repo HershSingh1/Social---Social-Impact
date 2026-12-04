@@ -2,8 +2,8 @@
 // Without a saved budget there is nothing to count, so it is off and says how to turn it on. The text says nobody sees your amount.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
-import { Card, ErrorState, Label, Loading } from '../../ui';
+import { StyleSheet, View } from 'react-native';
+import { Card, ErrorState, Label, Loading, Toggle } from '../../ui';
 import { color, space, type } from '../../ui/theme';
 import { fetchOptIn, OPT_IN_FAILED, optInKey, setOptIn } from './budget';
 
@@ -31,8 +31,7 @@ export function BudgetOptIn({ userId, hasBudget = true }: { userId: string; hasB
               <Label style={styles.muted}>{hasBudget
                 ? 'Nobody sees your amount. The filter hides activities above the lowest budget among people who opted in, and only when at least 3 people have.'
                 : 'Set a budget to turn this on.'}</Label></View>
-            <Switch accessibilityLabel="Use my budget in group filters" value={hasBudget && opt.data} disabled={saving || !hasBudget} onValueChange={next => { void change(next); }}
-              trackColor={{ true: color.primary }} />
+            <Toggle accessibilityLabel="Use my budget in group filters" value={hasBudget && opt.data} disabled={saving || !hasBudget} onValueChange={next => { void change(next); }} />
             <Label style={type.bodyStrong}>{saving ? 'Saving…' : hasBudget && opt.data ? 'On' : 'Off'}</Label>
           </View>
           {failed && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={type.bodyStrong}>{OPT_IN_FAILED}</Label>}

@@ -142,8 +142,8 @@ test('allowed: calendars that count and groups that see Free or Busy, each switc
   await show();
   expect(await screen.findByText('Calendar access: On')).toBeTruthy();
   expect(await screen.findByLabelText('Home counts')).toBeTruthy();
-  expect(screen.getByLabelText('Share with Friday Crew').props.value).toBe(true);
-  expect(screen.getByLabelText('Share with Climbing crew').props.value).toBe(false);
+  expect(screen.getByLabelText('Share with Friday Crew').props.accessibilityState.checked).toBe(true);
+  expect(screen.getByLabelText('Share with Climbing crew').props.accessibilityState.checked).toBe(false);
   expect(screen.getByText('Sees Free or Busy')).toBeTruthy();
   expect(screen.getByText('Not shared')).toBeTruthy();
 });
@@ -165,7 +165,7 @@ test('a failed switch says which group, keeps the old position and offers Try ag
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
   await act(async () => fireEvent(screen.getByLabelText('Share with Friday Crew'), 'valueChange', true));
   expect(screen.getByText('Couldn’t update Friday Crew. Try again.')).toBeTruthy();
-  expect(screen.getByLabelText('Share with Friday Crew').props.value).toBe(false);
+  expect(screen.getByLabelText('Share with Friday Crew').props.accessibilityState.checked).toBe(false);
   await press('Try again');
   expect(shareCalls()).toHaveLength(2);
 });
