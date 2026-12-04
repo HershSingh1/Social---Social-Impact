@@ -2,9 +2,8 @@
 // The bell opens Activity. Left out: the "Add your availability" row (round progress on Home is not wired yet).
 // Two additions Figma doesn't draw: "Manage groups", so Join with code and the group list stay one tap away, and "All plans"
 // beside UP NEXT, which opens the full plans list with saved drafts (the Activity tab no longer shows it).
-import Feather from '@expo/vector-icons/Feather';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvatarStack, Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
@@ -13,12 +12,12 @@ import { useMyGroups } from '../groups/useMyGroups';
 import { usePlansHubQuery } from '../plans/usePlansHub';
 import { goingLabel, greeting, groupState, needsInput, pickUpNext, todayLine, type NeedsInputItem } from './home';
 import { useDisplayName, useHomeRealtime, useUpNextDetails } from './useHome';
+import { Icon, type IconName } from '@/ui/Icon';
 
-type IconName = ComponentProps<typeof Feather>['name'];
 
 function IconTile({ name }: { name: IconName }) {
   return <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Feather name={name} size={size.tabIcon} color={color.orangeInk} />
+    <Icon name={name} size={size.tabIcon} color={color.orangeInk} />
   </View>;
 }
 
@@ -38,7 +37,7 @@ function UpNextCard({ plan, onOpen }: { plan: NonNullable<ReturnType<typeof pick
     {imageUrl && !imageFailed
       ? <Image source={{ uri: imageUrl }} resizeMode="cover" style={styles.photo} accessibilityLabel={`${plan.title} photo`}
         onError={() => setImageFailed(true)} />
-      : <View style={[styles.photo, styles.photoFallback]}><Feather name="image" size={size.tabIcon} color={color.orangeInk} accessibilityElementsHidden /></View>}
+      : <View style={[styles.photo, styles.photoFallback]}><Icon name="image" size={size.tabIcon} color={color.orangeInk} accessibilityElementsHidden /></View>}
     <Tag label="Confirmed" variant="dark" />
     <View style={styles.tight}>
       <Label accessibilityRole="header" style={type.title2}>{plan.title}</Label>
@@ -56,7 +55,7 @@ function UpNextCard({ plan, onOpen }: { plan: NonNullable<ReturnType<typeof pick
 
 function NeedsRow({ item, divider, onPress }: { item: NeedsInputItem; divider: boolean; onPress: () => void }) {
   return <View style={[styles.needsRow, divider && styles.divider]}>
-    <IconTile name={item.kind === 'vote' ? 'check-square' : 'calendar'} />
+    <IconTile name={item.kind === 'vote' ? 'list-checks' : 'calendar'} />
     <View style={styles.rowText}>
       <Label style={type.bodyStrong}>{item.title}</Label>
       <Label style={[type.caption, styles.secondary]}>{item.detail}</Label>
@@ -100,7 +99,7 @@ export default function HomeScreen({ userId }: { userId: string }) {
         </View>
         <Pressable accessibilityRole="button" onPress={() => router.navigate('/activity')} style={styles.iconButton}
           accessibilityLabel={needs.length ? `Activity, ${needs.length} waiting on you` : 'Activity'}>
-          <Feather name="bell" size={size.tabIcon} color={color.text} />
+          <Icon name="bell" size={size.tabIcon} color={color.text} />
           {needs.length > 0 && <View style={styles.dot} />}
         </Pressable>
       </View>
@@ -138,7 +137,7 @@ export default function HomeScreen({ userId }: { userId: string }) {
         <Card>
           <Heading title="Your groups" aside={<Pressable accessibilityRole="button" accessibilityLabel="New group"
             onPress={() => router.push('/groups/new')} style={styles.iconButton}>
-            <View style={styles.plus}><Feather name="plus" size={size.mapIcon} color={color.onPrimary} /></View>
+            <View style={styles.plus}><Icon name="plus" size={size.mapIcon} color={color.onPrimary} /></View>
           </Pressable>} />
           {groups.isPending ? <Loading label="Loading your groups…" />
             : !groups.data ? <ErrorState message="Couldn’t load your groups." onRetry={retryGroups} />
@@ -158,7 +157,7 @@ export default function HomeScreen({ userId }: { userId: string }) {
                       <Label style={type.bodyStrong}>{group.name}</Label>
                       <Label style={[type.caption, styles.secondary]}>{state}</Label>
                     </View>
-                    <Feather name="chevron-right" size={size.tabIcon} color={color.textSecondary} accessibilityElementsHidden />
+                    <Icon name="chevron-right" size={size.tabIcon} color={color.textSecondary} accessibilityElementsHidden />
                   </Pressable>;
                 })}
               <Button label="Join with code" variant="text" size="small" onPress={() => router.push('/join')} />

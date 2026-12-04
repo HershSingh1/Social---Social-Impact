@@ -1,18 +1,18 @@
 // Shared chrome for 3.3 and 3.4 (Figma 4223:5512, 4207:4786): nav bar with back and a two-line title, the Mine /
 // Group overlap segmented control, a scroll area that a grid drag can pause, and a pinned footer.
-import Feather from '@expo/vector-icons/Feather';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NavBar, NavIconButton, Segmented } from '@/ui';
 import { color, inset, screenGradient, space } from '@/ui/theme';
+import { Icon } from '@/ui/Icon';
 
 export function RoundFrame({ title, subtitle, onBack, footer, scrollEnabled = true, children }: {
   title: string; subtitle?: string; onBack: () => void; footer?: ReactNode; scrollEnabled?: boolean; children: ReactNode;
 }) {
   return <SafeAreaView style={styles.screen}>
     <NavBar title={title} subtitle={subtitle}
-      left={<NavIconButton label="Back" onPress={onBack} icon={<Feather name="chevron-left" size={24} color={color.text} />} />} />
+      left={<NavIconButton label="Back" onPress={onBack} icon={<Icon name="chevron-left" size={24} color={color.text} />} />} />
     <ScrollView scrollEnabled={scrollEnabled} contentContainerStyle={styles.content}>{children}</ScrollView>
     {footer && <View style={styles.footer}>{footer}</View>}
   </SafeAreaView>;

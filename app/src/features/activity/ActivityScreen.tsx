@@ -2,7 +2,6 @@
 // 4175:1518 (file 2kbelG2zUMSgjLrSy0YLUF). Rows open through routeFor, the same guarded destinations a push tap uses.
 // Left out of the frames and added: "Mark all read", the no-longer-available sheet, and a Show more button for older items.
 // TEC-173: Join and Decline are shown on pending group invitations (4263:7244).
-import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -14,6 +13,7 @@ import { activityKey, answerGroupInvite, type ActivityFilter } from './api';
 import { myGroupsKey } from '../groups/overview';
 import { EMPTY_COPY, sections, toRow, type Row } from './model';
 import { useActivity, useMarkRead } from './useActivity';
+import { Icon } from '@/ui/Icon';
 
 const SEGMENTS: { key: ActivityFilter; label: string }[] = [
   { key: 'all', label: 'All' }, { key: 'invites', label: 'Invites' }, { key: 'reminders', label: 'Reminders' },
@@ -22,7 +22,7 @@ const SEGMENTS: { key: ActivityFilter; label: string }[] = [
 function Lead({ row }: { row: Row }) {
   if (row.person) return <Avatar name={row.person} size="md" />;
   return <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Feather name={row.icon} size={size.mapIcon + 2} color={color.orangeInk} />
+    <Icon name={row.icon} size={size.mapIcon + 2} color={color.orangeInk} />
   </View>;
 }
 
@@ -102,7 +102,7 @@ export default function ActivityScreen() {
         <Label accessibilityRole="header" style={type.title1}>Activity</Label>
         <Pressable accessibilityRole="button" accessibilityLabel="Notification settings" style={styles.iconButton}
           onPress={() => router.push('/notification-settings')}>
-          <Feather name="settings" size={size.tabIcon} color={color.text} />
+          <Icon name="settings" size={size.tabIcon} color={color.text} />
         </Pressable>
       </View>
       <Segmented options={SEGMENTS} value={filter} onChange={setFilter} />

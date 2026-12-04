@@ -1,10 +1,10 @@
 // Figma: 4192:1785 Tab bar + → create menu, 4192:2079 + → New plan → pick group (file 2kbelG2zUMSgjLrSy0YLUF).
-import Feather from '@expo/vector-icons/Feather';
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Empty, ErrorState, Label, Loading, Sheet } from '@/ui';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import { useMyGroups } from '../groups/useMyGroups';
+import { Icon, type IconName } from '@/ui/Icon';
 
 type Props = {
   userId: string;
@@ -15,10 +15,10 @@ type Props = {
   onNewPlan: (groupId: string) => void;
 };
 
-function MenuRow({ icon, label, onPress }: { icon: ComponentProps<typeof Feather>['name']; label: string; onPress: () => void }) {
+function MenuRow({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.row}>
     <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Feather name={icon} size={size.menuIcon} color={color.text} />
+      <Icon name={icon} size={size.menuIcon} color={color.text} />
     </View>
     <Label style={type.bodyStrong}>{label}</Label>
   </Pressable>;

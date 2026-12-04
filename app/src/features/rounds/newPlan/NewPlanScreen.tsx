@@ -1,7 +1,5 @@
 // Figma: 4223:5388 3.1 New Plan · 4171:1194 own idea · 4216:5053 own idea, find a time · 4171:1348 saved ideas ·
 // 4193:2533 voting deadline · 4193:2721 repeat · 4193:2864 sending (file 2kbelG2zUMSgjLrSy0YLUF).
-import Feather from '@expo/vector-icons/Feather';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -17,6 +15,7 @@ import {
   type DeadlinePreset, type NewPlanDraft, type NewPlanMode, type RangePreset,
 } from './draft';
 import { sendRound } from './send';
+import { Icon, type IconName } from '@/ui/Icon';
 
 type Props = {
   userId: string; groupId: string; experienceId?: string;
@@ -26,15 +25,11 @@ type Props = {
 };
 type View3 = 'choose' | 'idea' | 'saved';
 type Picker = 'range' | 'deadline' | 'repeat' | null;
-type Feathers = keyof typeof Feather.glyphMap;
-/** Feather has no sparkles glyph; Help us decide uses Lucide's sparkles in Figma (4223:5388). */
-type TileIcon = Feathers | 'sparkles';
-
 const TIMING = [{ key: 'fixed', label: 'Pick a time' }, { key: 'find_time', label: 'Find a time' }] as const;
 
-const MODES: { mode: NewPlanMode; icon: TileIcon; title: string; line: string }[] = [
+const MODES: { mode: NewPlanMode; icon: IconName; title: string; line: string }[] = [
   { mode: 'decide', icon: 'sparkles', title: 'Help us decide', line: 'Quick quiz + suggestions based on everyone’s interests and budget' },
-  { mode: 'idea', icon: 'edit-2', title: 'I already have an idea', line: 'Propose an activity and time' },
+  { mode: 'idea', icon: 'pencil', title: 'I already have an idea', line: 'Propose an activity and time' },
   { mode: 'saved', icon: 'bookmark', title: 'Pick from saved ideas', line: 'Choose from the group’s bucket list' },
 ];
 
@@ -98,7 +93,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   </View>;
   const header = (title: string, back: boolean) => <View style={styles.header}>
     <Pressable accessibilityRole="button" accessibilityLabel={back ? 'Back' : 'Close'} onPress={back ? () => setView('choose') : onClose} style={styles.tap}>
-      <Feather name={back && view === 'saved' ? 'chevron-left' : 'x'} size={size.tabIcon} color={color.text} />
+      <Icon name={back && view === 'saved' ? 'chevron-left' : 'x'} size={size.tabIcon} color={color.text} />
     </Pressable>
     <View style={styles.headerText}><Label accessibilityRole="header" style={type.headline}>{title}</Label>
       <Label style={styles.caption}>{groupName}</Label></View>
@@ -151,8 +146,8 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
               else { edit({ mode: 'idea', title: idea.name.slice(0, 80), experienceIds: [] }); setView('idea'); }
             }} style={styles.check}>
             {id ? <View style={[styles.box, checked && styles.boxOn]}>
-              {checked && <Feather name="check" size={space.lg} color={color.onPrimary} />}
-            </View> : <Feather name="edit-2" size={space.lg} color={color.primary} />}
+              {checked && <Icon name="check" size={space.lg} color={color.onPrimary} />}
+            </View> : <Icon name="pencil" size={space.lg} color={color.primary} />}
             <View style={{ flex: 1 }}>
               <Label style={type.bodyStrong}>{idea.name}</Label>
               {idea.detail && <Label style={styles.caption}>{idea.detail}</Label>}
@@ -206,16 +201,15 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   </Screen>;
 }
 
-function Tile({ icon }: { icon: TileIcon }) {
+function Tile({ icon }: { icon: IconName }) {
   return <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    {icon === 'sparkles' ? <MaterialCommunityIcons name="star-four-points-outline" size={size.mapIcon} color={color.text} />
-      : <Feather name={icon} size={size.mapIcon} color={color.text} />}</View>;
+    <Icon name={icon} size={size.mapIcon} color={color.text} /></View>;
 }
 
-function Row({ icon, title, line, onPress }: { icon: Feathers; title: string; line: string; onPress: () => void }) {
+function Row({ icon, title, line, onPress }: { icon: IconName; title: string; line: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${line}`} onPress={onPress} style={styles.rowItem}>
     <Tile icon={icon} /><View style={styles.grow}><Label style={type.bodyStrong}>{title}</Label><Label style={styles.caption}>{line}</Label></View>
-    <Feather name="chevron-right" size={size.mapIcon} color={color.textSecondary} />
+    <Icon name="chevron-right" size={size.mapIcon} color={color.textSecondary} />
   </Pressable>;
 }
 

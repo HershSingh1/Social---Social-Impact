@@ -3,7 +3,6 @@
 // a separate 28 pt control with a 44 pt target. Only the organizer changes the shortlist and starts the vote.
 // Chips: All · Events · Places · Experiences · Free · Under $25 · Under $50 (kind and price combine). A card shows
 // "NN% match" when the server has one, and miles from the device only when location is already allowed.
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -20,6 +19,7 @@ import {
   ALL_FILTERS, filtersFor, KIND_CHIPS, openVote, PRICE_CHIPS, setShortlist, suggestionErrorMessage, useSuggestionRound,
   useSuggestions, type ChipFilters,
 } from './api';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   viewerId: Id; roundId: Id; onBack: () => void; onOpenExperience: (experienceId: Id) => void;
@@ -106,7 +106,7 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
         onRetry={async () => { await Promise.all([round.refetch(), list.refetch()]); }} />
       : <Loading variant="skeleton" label="Loading suggestions…" rows={2} />;
   } else if (r.stage !== 'shortlisting') {
-    body = <Empty icon="check-square" title="The vote has started" description="Pick what you’d do and when."
+    body = <Empty icon="list-checks" title="The vote has started" description="Pick what you’d do and when."
       action={{ label: 'Go to vote', onPress: onVoteOpened }} />;
   } else if (items.length === 0) {
     body = <Empty icon="search" title="No suggestions yet" description="Try another time or adjust your filters" />;
@@ -130,7 +130,7 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
   return <RoundFrame title="Suggestions" subtitle={subtitle} onBack={onBack} footer={footer}>
     <Card style={styles.banner}>
       <View style={styles.bannerTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <MaterialCommunityIcons name="star-four-points" size={size.mapIcon} color={color.text} />
+        <Icon name="sparkles" size={size.mapIcon} color={color.text} />
       </View>
       <View style={styles.bannerText}>
         <Text style={type.subhead}>Matched to your whole group</Text>

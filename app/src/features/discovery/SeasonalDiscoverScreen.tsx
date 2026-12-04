@@ -1,5 +1,4 @@
 // Figma: 4196:3575 Discover → seasonal; 4263:7372 seasonal empty state.
-import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Empty, ErrorState, Label, Loading, Screen } from '@/ui';
@@ -7,6 +6,7 @@ import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import { collectionState, seasonalIds, useCollections } from '../bucket/collections';
 import { cardMeta, DEFAULT_CITY } from './catalog';
 import { useExperiences } from './useExperiences';
+import { Icon } from '@/ui/Icon';
 
 export default function SeasonalDiscoverScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -26,7 +26,7 @@ export default function SeasonalDiscoverScreen() {
     <View style={styles.nav}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back" style={styles.back}
         onPress={() => router.canGoBack() ? router.back() : router.replace('/discover')}>
-        <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
+        <Icon name="chevron-left" size={size.tabIcon} color={color.text} />
       </Pressable>
       <View style={styles.title}>
         <Label accessibilityRole="header" style={type.headline}>{selected?.name ?? 'Seasonal ideas'}</Label>
@@ -49,7 +49,7 @@ export default function SeasonalDiscoverScreen() {
               <Label style={type.headline}>{item.name}</Label>
               <Label style={styles.meta}>{meta}</Label>
             </View>
-            <Feather name="chevron-right" size={size.mapIcon} color={color.textSecondary} />
+            <Icon name="chevron-right" size={size.mapIcon} color={color.textSecondary} />
           </Pressable>;
         })}
       </>}

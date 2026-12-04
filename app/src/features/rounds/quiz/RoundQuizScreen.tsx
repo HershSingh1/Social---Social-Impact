@@ -1,5 +1,4 @@
 // Figma: 4223:5462 3.2 Activity Quiz · 4193:2987 Quiz done (file 2kbelG2zUMSgjLrSy0YLUF).
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, View } from 'react-native';
@@ -12,11 +11,12 @@ import type { QuizValue } from '../contract';
 import {
   allAnswered, completionText, fetchRoundQuiz, nextUnanswered, putRoundQuiz, rebase, roundQuizKey, type QuizAnswers, type RoundQuiz,
 } from './quiz';
+import { Icon } from '@/ui/Icon';
 
 type Props = { userId: string; roundId: string; onClose: () => void; onBack: (groupId: string) => void };
 
-const CHOICES: { value: QuizValue; label: string; icon: 'check' | 'help-circle' | 'x' }[] = [
-  { value: 'yes', label: 'Yes', icon: 'check' }, { value: 'maybe', label: 'Maybe', icon: 'help-circle' }, { value: 'no', label: 'No', icon: 'x' },
+const CHOICES: { value: QuizValue; label: string; icon: 'check' | 'circle-help' | 'x' }[] = [
+  { value: 'yes', label: 'Yes', icon: 'check' }, { value: 'maybe', label: 'Maybe', icon: 'circle-help' }, { value: 'no', label: 'No', icon: 'x' },
 ];
 
 export function RoundQuizScreen(props: Props) {
@@ -84,7 +84,7 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
 
   const header = (line: string) => <View style={styles.header}>
     <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.tap}>
-      <Feather name="x" size={size.tabIcon} color={color.text} /></Pressable>
+      <Icon name="x" size={size.tabIcon} color={color.text} /></Pressable>
     <View style={styles.headerText}><Label accessibilityRole="header" style={type.headline}>Activity quiz</Label>
       <Label style={styles.caption}>{line}</Label></View>
     <View style={styles.tap} />
@@ -96,7 +96,7 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
     {header(quiz.title)}
     <View style={styles.done}>
       <View style={styles.doneTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Feather name="check" size={size.tabIcon} color={color.text} /></View>
+        <Icon name="check" size={size.tabIcon} color={color.text} /></View>
       <Label accessibilityRole="header" style={type.title2}>Quiz done</Label>
       <Label style={[styles.secondary, styles.center]}>We’ll suggest plans when everyone has finished or the deadline passes.</Label>
       {finished}
@@ -127,7 +127,7 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
       const on = answers[activity.id] === c.value;
       return <Pressable key={c.value} accessibilityRole="radio" accessibilityLabel={c.label} accessibilityState={{ selected: on }}
         onPress={() => answer(c.value)} style={styles.choice}>
-        <View style={[styles.circle, on && styles.circleOn]}><Feather name={c.icon} size={size.tabIcon} color={on ? color.onPrimary : color.text} /></View>
+        <View style={[styles.circle, on && styles.circleOn]}><Icon name={c.icon} size={size.tabIcon} color={on ? color.onPrimary : color.text} /></View>
         <Label style={type.subhead}>{c.label}</Label>
       </Pressable>;
     })}</View>

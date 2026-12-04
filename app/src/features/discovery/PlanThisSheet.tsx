@@ -1,7 +1,6 @@
 // Figma: 4223:6063 4.5 Plan this · Send to group (file 2kbelG2zUMSgjLrSy0YLUF). Picking a group opens the New plan form
 // at /round/new, which owns the client_key, so this sheet never writes. The "Send as" switch is left out: the form
 // asks for a set plan or a vote next, and showing the switch here would be a choice that does nothing.
-import Feather from '@expo/vector-icons/Feather';
 import { router, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -9,6 +8,7 @@ import { Button, Empty, ErrorState, Label, Loading, Sheet } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { formatCount } from '../../lib/format';
 import { useMyGroups } from '../groups/useMyGroups';
+import { Icon } from '@/ui/Icon';
 
 /** The New plan form for this group with this activity already picked. */
 export function roundHref(groupId: string, experienceId: string): string {
@@ -61,7 +61,7 @@ export function PlanThisSheet({ onClose, userId, experience, summary }: Props) {
           </View>}
     <Pressable accessibilityRole="button" accessibilityLabel="New group" style={styles.row}
       onPress={() => { onClose(); router.push('/groups/new'); }}>
-      <View style={styles.plus}><Feather name="plus" size={size.mapIcon} color={color.orangeInk} /></View>
+      <View style={styles.plus}><Icon name="plus" size={size.mapIcon} color={color.orangeInk} /></View>
       <Label style={type.bodyStrong}>New group</Label>
     </Pressable>
     {group && <>

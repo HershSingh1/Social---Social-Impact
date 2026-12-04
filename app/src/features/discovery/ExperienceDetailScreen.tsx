@@ -4,8 +4,7 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
 import { router, type Href, useLocalSearchParams } from 'expo-router';
-import { useContext, useEffect, useState, type ComponentProps } from 'react';
-import Feather from '@expo/vector-icons/Feather';
+import { useContext, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
@@ -29,6 +28,7 @@ import { isSavedAnywhere, useSaves } from './saves';
 import {
   type Experience, formatCheckedOn, formatLocation, formatPrice, formatTiming, sourceUrl,
 } from './experience';
+import { Icon, type IconName } from '@/ui/Icon';
 
 const HERO_HEIGHT = 210; // photo under the status bar in 4169:333 (4169:336)
 const HERO_BUTTON_TOP = 12; // back, share and bookmark sit 12 pt into the photo
@@ -52,14 +52,13 @@ function priceTexts(experience: Experience) {
   return { tag: money, row: money === 'Free' ? money : `${money} per person` };
 }
 
-type FeatherName = ComponentProps<typeof Feather>['name'];
 
 // Info row (4169:351): 36 pt icon tile, title and a caption line. With `action` the whole row is the control, as the
 // Directions line in 4169:357 is.
-function InfoRow({ icon, title, detail, action }: { icon: FeatherName; title: string; detail: string; action?: { label: string; onPress: () => void } }) {
+function InfoRow({ icon, title, detail, action }: { icon: IconName; title: string; detail: string; action?: { label: string; onPress: () => void } }) {
   const content = <>
     <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Feather name={icon} size={size.menuIcon} color={color.text} />
+      <Icon name={icon} size={size.menuIcon} color={color.text} />
     </View>
     <View style={styles.infoText}><Label style={type.subhead}>{title}</Label><Label style={styles.infoDetail}>{detail}</Label></View>
   </>;
@@ -87,7 +86,7 @@ const HIT_TOP = HERO_BUTTON_TOP - (minTap - size.mapButton) / 2;
 
 function BackButton({ top = 56 }: { top?: number }) {
   return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={[styles.backHit, { top }]}>
-    <View style={styles.circle}><Feather name="chevron-left" size={size.tabIcon} color={color.text} /></View>
+    <View style={styles.circle}><Icon name="chevron-left" size={size.tabIcon} color={color.text} /></View>
   </Pressable>;
 }
 
@@ -97,7 +96,7 @@ function ShareButton({ name, id }: { name: string; id: string }) {
   }
   return <Pressable accessibilityRole="button" accessibilityLabel={`Share ${name}`} onPress={() => { void share(); }}
     style={[styles.rightHit, { top: HIT_TOP, right: space.lg + size.mapButton + HERO_BUTTON_GAP }]}>
-    <View style={styles.circle}><Feather name="share" size={size.menuIcon} color={color.text} /></View>
+    <View style={styles.circle}><Icon name="share" size={size.menuIcon} color={color.text} /></View>
   </Pressable>;
 }
 
@@ -106,7 +105,7 @@ function SaveButton({ saved, onPress }: { saved: boolean; onPress: () => void })
   return <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Saved. Change where this is saved' : 'Save this activity'}
     onPress={onPress} style={[styles.rightHit, { top: HIT_TOP, right: space.lg }]}>
     <View style={[styles.circle, saved && styles.savedCircle]}>
-      <Feather name="bookmark" size={size.menuIcon} color={saved ? color.onPrimary : color.text} />
+      <Icon name="bookmark" size={size.menuIcon} color={saved ? color.onPrimary : color.text} />
     </View>
   </Pressable>;
 }

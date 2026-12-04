@@ -1,7 +1,6 @@
 // Figma: 4223:6111 Post an Event (compose), 4197:4026 preview, 4171:941 submitted, 4197:4130 location,
 // 4197:4333 date and time, 4197:4431 cover photo (file 2kbelG2zUMSgjLrSy0YLUF). Personal posting only (D24): there is no
 // "Posting as" choice, no Verify organization step and no open event group. Compose, Preview and Publish share one draft.
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -18,6 +17,7 @@ import { DateTimeSheet } from './DateTimeSheet';
 import { EventPreview } from './EventPreview';
 import { PlaceSheet, type Place } from './PlaceSheet';
 import { SubmittedView } from './SubmittedView';
+import { Icon } from '@/ui/Icon';
 import { EMPTY_EVENT, EventSubmitError, draftFromEvent, eventPayload, newEventKey, startInstant, submissionsKey, submitEvent, validateEvent,
   type EventDraft, type EventErrors } from './eventDraft';
 
@@ -48,7 +48,7 @@ function PickerField({ label, value, placeholder, error, onPress }: { label: str
 function NavBar({ title, onClose, right }: { title: string; onClose: () => void; right?: { label: string; onPress: () => void } }) {
   return <View style={styles.nav}>
     <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.navSide}>
-      <Feather name="x" size={size.tabIcon + 2} color={color.text} />
+      <Icon name="x" size={size.tabIcon + 2} color={color.text} />
     </Pressable>
     <Label accessibilityRole="header" style={[type.headline, styles.navTitle]}>{title}</Label>
     <View style={[styles.navSide, styles.navRight]}>
@@ -144,7 +144,7 @@ export default function PublishScreen() {
                 onPress={() => { setDraft(d => ({ ...d, photoConfirmed: !d.photoConfirmed })); setErrors(e => ({ ...e, photoConfirmed: undefined })); }} />
             </>
             : <Pressable accessibilityRole="button" accessibilityLabel="Add a cover photo" onPress={() => setSheet('cover')} style={styles.coverEmpty}>
-              <Feather name="upload" size={size.tabIcon} color={color.text} />
+              <Icon name="upload" size={size.tabIcon} color={color.text} />
               <Label style={styles.coverText}>Add a cover photo</Label>
             </Pressable>}
           {errors.photoConfirmed && <Label accessibilityRole="alert">{errors.photoConfirmed}</Label>}

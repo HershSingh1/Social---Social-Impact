@@ -1,9 +1,9 @@
 // Figma: Profile → levels 4199:4317 (file 2kbelG2zUMSgjLrSy0YLUF). The counts come from levels.ts.
-import Feather from '@expo/vector-icons/Feather';
 import { StyleSheet, View } from 'react-native';
 import { Label, Sheet } from '../../ui';
 import { color, radius, size, space, type } from '../../ui/theme';
 import { LEVELS, plansText } from './levels';
+import { Icon } from '@/ui/Icon';
 
 export function LevelsSheet({ visible, level, onClose }: { visible: boolean; level: number; onClose: () => void }) {
   return <Sheet title="Levels" visible={visible} onClose={onClose}>
@@ -15,12 +15,12 @@ export function LevelsSheet({ visible, level, onClose }: { visible: boolean; lev
         const detail = `Level ${row.level} · ${plansText(row.minPlans)}${here ? ' · you’re here' : ''}`;
         // The check mark is drawn, so the words say the same thing for screen readers.
         return <View key={row.level} accessible accessibilityLabel={`${row.name}. ${detail}. ${reached ? 'Reached' : 'Not reached yet'}`} style={styles.row}>
-          <View style={styles.tile} importantForAccessibility="no-hide-descendants"><Feather name="award" size={18} color={color.text} /></View>
+          <View style={styles.tile} importantForAccessibility="no-hide-descendants"><Icon name="award" size={18} color={color.text} /></View>
           <View style={styles.text}>
             <Label style={type.subhead}>{row.name}</Label>
             <Label style={styles.caption}>{detail}</Label>
           </View>
-          {reached && <Feather name="check" size={18} color={color.text} accessibilityElementsHidden />}
+          {reached && <Icon name="check" size={18} color={color.text} accessibilityElementsHidden />}
         </View>;
       })}
     </View>

@@ -1,6 +1,5 @@
 // Figma: 4197:3750 Organizer page (file 2kbelG2zUMSgjLrSy0YLUF). Personal hosts only (D24): the "Verified organization"
 // line becomes "Personal events", the share button is left out, and past rows show the date without an attendance count.
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
 import { router, type Href, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -10,6 +9,7 @@ import { color, screenGradient, inset, minTap, radius, shadow, size, space, type
 import { formatDate, formatMoney, formatTime, joinMeta } from '../../lib/format';
 import { deviceZone } from './EventPreview';
 import { loadOrganizer, organizerKey, splitEvents, type OrganizerEvent } from './organizer';
+import { Icon } from '@/ui/Icon';
 
 function priceText(event: OrganizerEvent) {
   if (event.price_kind === 'unknown') return null;
@@ -25,13 +25,13 @@ function EventRow({ event, past }: { event: OrganizerEvent; past: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={joinMeta([event.name, meta])}
     onPress={() => router.push(`/experience/${event.id}` as Href)} style={styles.row}>
     <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Feather name="calendar" size={size.mapIcon} color={color.text} />
+      <Icon name="calendar" size={size.mapIcon} color={color.text} />
     </View>
     <View style={styles.text}>
       <Label style={type.subhead}>{event.name}</Label>
       {meta ? <Label style={styles.meta}>{meta}</Label> : null}
     </View>
-    <Feather name="chevron-right" size={size.mapIcon} color={color.text} />
+    <Icon name="chevron-right" size={size.mapIcon} color={color.text} />
   </Pressable>;
 }
 
@@ -76,7 +76,7 @@ export default function OrganizerScreen() {
   return <SafeAreaView style={styles.screen}>
     <View style={styles.nav}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.back}>
-        <Feather name="chevron-left" size={size.tabIcon} color={color.text} />
+        <Icon name="chevron-left" size={size.tabIcon} color={color.text} />
       </Pressable>
     </View>
     <ScrollView contentContainerStyle={styles.content}>{body}</ScrollView>

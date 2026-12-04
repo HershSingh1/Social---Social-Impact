@@ -1,6 +1,5 @@
 // Figma: 4196:4148 Map → group picker, 4171:472 Location sharing opt-in (file 2kbelG2zUMSgjLrSy0YLUF).
 // Visual fidelity unverified: built from node IDs and the Save sheet pattern while the Figma MCP was rate-limited.
-import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -10,6 +9,7 @@ import { formatTime } from '../../lib/format';
 import { groupLocationKey, locationShareMessage, myLocationSharesKey, setGroupLocation, type LocationShare } from '../groups/api';
 import { useMyGroups } from '../groups/useMyGroups';
 import { currentFix, useGroupLocation, useMyLocationShares } from './groupLocation';
+import { Icon } from '@/ui/Icon';
 
 type Props = { visible: boolean; onClose: () => void; userId: string };
 type Notice = { groupId: string; text: string };
@@ -119,7 +119,7 @@ export function LocationOptIn({ userId, groupId, groupName }: { userId?: string;
     setDecided(n => n + 1);
   }
   return <Sheet title={`Share your location with ${groupName}?`} visible={ask} onClose={close} showClose={false}
-    leading={<View style={styles.optInIcon}><Feather name="map-pin" size={size.mapIcon} color={color.orangeInk} /></View>}>
+    leading={<View style={styles.optInIcon}><Icon name="map-pin" size={size.mapIcon} color={color.orangeInk} /></View>}>
     <Label style={styles.caption}>They’ll see an approximate spot on this map. You can turn it off anytime.</Label>
     {notice && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice.text}</Label>}
     <Button label="Share approximate location"
