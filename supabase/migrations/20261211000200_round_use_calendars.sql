@@ -23,7 +23,7 @@ declare
   tz text := start_round.time_zone;
 begin
   if start_round.client_key is null then raise exception 'client_key_required' using errcode = 'P0001'; end if;
-  hash := md5(jsonb_build_object(
+  hash := md5((jsonb_build_object(
     'group_id', start_round.group_id, 'mode', start_round.mode, 'title', btrim(start_round.title),
     'description', nullif(btrim(start_round.description), ''), 'experience_ids', to_jsonb(start_round.experience_ids),
     'start_date', start_round.start_date, 'end_date', start_round.end_date, 'duration_min', start_round.duration_min,
@@ -121,6 +121,8 @@ begin
                                   start_round.day_start_hour, start_round.day_end_hour) t;
 
   return jsonb_build_object('round_id', r.id, 'stage', r.stage, 'version', r.version, 'contract_version', r.contract_version);
+end $$;
+
 revoke all on function public.start_round(uuid, uuid, text, text, text, uuid[], date, date, integer, text, timestamptz,
   timestamptz, text, integer, integer, boolean) from public, anon;
 grant execute on function public.start_round(uuid, uuid, text, text, text, uuid[], date, date, integer, text, timestamptz,
