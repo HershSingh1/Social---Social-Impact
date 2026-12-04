@@ -2,8 +2,8 @@
 // Upcoming, with an on switch for the organizer. Turning it off asks first; the plan and its past outings stay.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
-import { Button, Card, ErrorState, Label, Loading, Sheet } from '../../ui';
+import { StyleSheet, View } from 'react-native';
+import { Button, Card, ErrorState, Label, Loading, Sheet, Toggle } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { fetchRepeats, repeatDetail, repeatsKey, repeatTitle, stopFailed, stopRepeat, type RepeatRow } from './hub';
 import { Icon } from '@/ui/Icon';
@@ -33,8 +33,8 @@ export function RepeatingPlans({ groupId, userId }: { groupId: string; userId: s
           <Label style={styles.caption}>{repeatDetail(row)}</Label>
         </View>
         {row.can_stop
-          ? <Switch accessibilityLabel={`${repeatTitle(row)}, ${row.title}, repeating. Turn off to stop repeating`}
-            value onValueChange={on => { if (!on) setConfirming(row); }} trackColor={{ true: color.primary }} style={styles.switch} />
+          ? <Toggle accessibilityLabel={`${repeatTitle(row)}, ${row.title}, repeating. Turn off to stop repeating`}
+            value onValueChange={on => { if (!on) setConfirming(row); }} />
           : <Label style={styles.caption}>On</Label>}
       </View>
     </Card>)}
@@ -59,7 +59,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   tile: { width: size.avatar.md, height: size.avatar.md, borderRadius: radius.sm, backgroundColor: color.tileFill,
     borderWidth: 1, borderColor: color.tileBorder, alignItems: 'center', justifyContent: 'center' },
-  switch: { minHeight: minTap, minWidth: minTap },
   caption: { ...type.caption, color: color.textSecondary },
   secondary: { color: color.textSecondary },
 });

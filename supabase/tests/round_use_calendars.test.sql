@@ -32,6 +32,8 @@ create function pg_temp.answer(rid uuid, src text, mutation integer) returns jso
 
 -- Ana (1) organizes; Ben (2) answers. Group 11 skips calendars, group 12 keeps the default.
 insert into auth.users (id) select pg_temp.fx(n) from generate_series(1, 2) n;
+update profiles p set display_name = x.name
+  from (values (1, 'Ana'), (2, 'Ben')) x(n, name) where p.id = pg_temp.fx(x.n);
 insert into groups (id, name, owner_id, client_key) values
   (pg_temp.fx(11), 'No calendars', pg_temp.fx(1), pg_temp.fx(11)),
   (pg_temp.fx(12), 'Calendars', pg_temp.fx(1), pg_temp.fx(12));

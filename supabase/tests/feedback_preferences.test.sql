@@ -295,6 +295,10 @@ select throws_ok($$select feedback_summary(pg_temp.id('past'))$$, '42501', null,
 set local role authenticated;
 
 -- Private stars (R1): 1 to 5, saved by their author through set_feedback, readable only by that author.
+-- a was marked as not going above; put them back so they can rate again.
+reset role;
+update attendance set attended = 'yes' where plan_id = pg_temp.id('past') and user_id = pg_temp.id('a');
+set local role authenticated;
 select pg_temp.as_user('a');
 select lives_ok($$select set_feedback(pg_temp.id('past'), 'would_do_again', array['Great for groups'], 'SECRET-A-REASON', false, 4::smallint)$$, 'Stars are saved with the rating');
 select is((select stars from feedback where plan_id = pg_temp.id('past')), 4::smallint, 'and read back by their author');

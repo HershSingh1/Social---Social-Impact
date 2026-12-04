@@ -3,8 +3,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
-import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag } from '../../ui';
+import { AppState, Linking, StyleSheet, View } from 'react-native';
+import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Tag, Toggle } from '../../ui';
 import { color, minTap, space, type } from '../../ui/theme';
 import { useMyGroups } from '../groups/useMyGroups';
 import { askAccess, getAccess, listCalendars, loadCounted, saveCounted } from './device';
@@ -139,7 +139,7 @@ function SwitchRow({ label, sub, switchLabel, on, busy = false, onChange }: {
       <Label style={type.bodyStrong}>{label}</Label>
       {sub && <Label style={styles.muted}>{sub}</Label>}
     </View>
-    <Switch accessibilityLabel={switchLabel} value={on} disabled={busy} onValueChange={next => { void onChange(next); }} trackColor={{ true: color.primary }} />
+    <Toggle accessibilityLabel={switchLabel} value={on} disabled={busy} onValueChange={next => { void onChange(next); }} />
     <Label style={type.bodyStrong}>{busy ? 'Saving…' : on ? 'On' : 'Off'}</Label>
   </View>;
 }
