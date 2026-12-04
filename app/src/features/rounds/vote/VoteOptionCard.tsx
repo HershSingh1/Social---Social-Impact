@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatCount, joinMeta } from '@/lib/format';
-import { AvatarStack, Card, Overline, Tag } from '@/ui';
+import { Card, Overline, Tag } from '@/ui';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import { priceText } from '../suggestions/SuggestionsScreen';
 import type { Voter, VoteActivity } from './api';
@@ -26,7 +26,7 @@ export function VoteOptionCard({ activity, when, place, approvals, voters, eligi
       : <View style={[styles.thumb, styles.placeholder]} />}
     <View style={styles.text}>
       {when && <Overline>{when}</Overline>}
-      <Text style={type.title2} numberOfLines={2}>{activity.name}</Text>
+      <Text style={styles.name} numberOfLines={2}>{activity.name}</Text>
       {meta ? <Text style={styles.caption} numberOfLines={1}>{meta}</Text> : null}
     </View>
     {editable
@@ -34,7 +34,7 @@ export function VoteOptionCard({ activity, when, place, approvals, voters, eligi
       : picked && <Tag label="Picked" variant="dark" />}
   </View>;
   const who = voters.length > 0 ? `, ${voters.map(v => v.name).join(', ')}` : '';
-  return <Card variant="dense" style={styles.card}>
+  return <Card variant="dense" style={[styles.card, styles.shadow]}>
     {editable
       ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={onToggle}
         accessibilityLabel={`${activity.name}, ${joinMeta([when, meta])}, ${votes}${who}`} style={styles.hit}>{top}</Pressable>
@@ -43,22 +43,47 @@ export function VoteOptionCard({ activity, when, place, approvals, voters, eligi
       <View style={[styles.fill, { width: `${Math.round(share * 100)}%` }]} />
     </View>
     <View style={styles.bottom}>
-      {voters.length > 0 && <AvatarStack people={voters.slice(0, MAX_FACES)} />}
-      <Text style={[styles.callout, styles.flex]}>
+      {voters.length > 0 && <Faces people={voters.slice(0, MAX_FACES)} />}
+      <Text style={[styles.caption, styles.flex]}>
         {voters.length > MAX_FACES ? `+${voters.length - MAX_FACES} · ${votes}` : votes}
       </Text>
       <Pressable accessibilityRole="button" accessibilityLabel={`Details: ${activity.name}`} onPress={onDetails} style={styles.details}>
-        <Text style={type.subhead}>Details</Text>
-        <Icon name="chevron-right" size={size.mapIcon - 2} color={color.text} />
+        <Text style={styles.detailsText}>Details</Text>
+        <Icon name="chevron-right" size={14} color={color.text} />
       </Pressable>
     </View>
   </Card>;
 }
 
+// The voters' faces are 24 pt on the strong surface with secondary initials, overlapping 8 pt (4207:4571). They differ
+// from the pink and amber avatars used elsewhere, so they are drawn here.
+function Faces({ people }: { people: Voter[] }) {
+  return <View style={styles.faces} accessible accessibilityLabel={people.map(p => p.name).join(', ')}>
+    {people.map((person, index) => <View key={person.id} style={[styles.face, index > 0 && styles.faceOverlap]}
+      accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {person.uri ? <Image source={{ uri: person.uri }} style={styles.facePhoto} accessible={false} />
+        : <Text maxFontSizeMultiplier={1} style={styles.initial}>{Array.from(person.name.trim())[0]?.toLocaleUpperCase() ?? '?'}</Text>}
+    </View>)}
+  </View>;
+}
+
 const BOX = 22;
 const THUMB = 64;
 const styles = StyleSheet.create({
-  card: { gap: space.sm },
+  // Option card (4207:4571): px12 py10, gap 8, lighter shadow than a plain card: 0 8 24 rgba(66,28,46,.09) + 0 1 3 .05.
+  card: { gap: space.sm, paddingVertical: 10 },
+  shadow: { boxShadow: [
+    { offsetX: 0, offsetY: 8, blurRadius: 24, color: 'rgba(66,28,46,0.09)' },
+    { offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(66,28,46,0.05)' },
+  ] },
+  name: { ...type.headline, color: color.text },
+  detailsText: { ...type.captionStrong, color: color.text },
+  faces: { flexDirection: 'row', alignItems: 'center' },
+  face: { width: size.avatar.xs, height: size.avatar.xs, borderRadius: size.avatar.xs / 2, backgroundColor: color.strong,
+    borderWidth: 1.5, borderColor: color.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  faceOverlap: { marginLeft: -space.sm },
+  facePhoto: { width: '100%', height: '100%' },
+  initial: { ...type.tab, letterSpacing: 0, color: color.textSecondary },
   hit: { minHeight: minTap },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.md, backgroundColor: color.muted },
@@ -66,11 +91,10 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: space.xxs },
   flex: { flex: 1 },
   caption: { ...type.caption, color: color.textSecondary },
-  callout: { ...type.callout, color: color.textSecondary },
   box: { width: BOX, height: BOX, borderRadius: radius.xs, borderWidth: 1.5, borderColor: color.lineStrong,
     alignItems: 'center', justifyContent: 'center', backgroundColor: color.bg },
   boxOn: { backgroundColor: color.primary, borderColor: color.primary },
-  track: { height: space.xs + 2, borderRadius: radius.pill, backgroundColor: color.muted, overflow: 'hidden' },
+  track: { height: 6, borderRadius: radius.pill, backgroundColor: color.muted, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.primary },
   bottom: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   details: { minHeight: minTap, minWidth: minTap, flexDirection: 'row', alignItems: 'center', gap: space.xxs },
