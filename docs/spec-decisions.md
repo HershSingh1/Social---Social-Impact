@@ -143,6 +143,14 @@ Open owner decision (not part of this proposal): the lobby shows every member th
 
 Still for people, not decisions: the legal texts (Terms, Privacy Policy, photo content policy) before P2-02 or P2-11 ship, and the design frames in the design brief.
 
+## Private star rating on the group hub
+
+Decided 2026-12-03, approver Noah. The group hub's "Rate your last plan" card (Figma 4223:5367) takes a 1 to 5 star rating. It is private to its author by default, with a subtle option to make it public.
+
+| # | Question | Decision |
+| --- | --- | --- |
+| R1 | Where does a private star rating live, when `feedback.rating` holds only would_do_again, maybe or not_for_me and `public_reviews.stars` is public? | `feedback.stars smallint null check (stars between 1 and 5)`, read through the existing `own_feedback` select policy (author only). `set_feedback` gains a trailing `stars smallint default null`; the old five-argument call works unchanged and keeps saved stars. `rating` may be null when `stars` is given: the existing answer stays, or a first rating follows the stars (4 to 5 would do again, 3 maybe, 1 to 2 not for me), because the row needs one of the three answers. A new error code `invalid_stars` (P0001). Making a rating public is the separate, existing `publish_review` with its consent step; nothing is copied from the private rating without that step. Migration `20261210000400_feedback_stars.sql`, tests in `feedback_preferences.test.sql`. |
+
 ## Linear
 
 Every entry above is tracked in Linear project "Sidequest P0–P2" (team Product & Design): D1/D2 → PRO-1 (done), D9 → PRO-13 (done), D10 → PRO-14, D11 → PRO-22, C1 → PRO-2, C2 → PRO-3, C3 → PRO-4, C4 → PRO-5, C5 → PRO-6, C6 → PRO-7, C7 → PRO-8, F1–F5 → PRO-9, G1–G12 → PRO-10, G15 → PRO-21.

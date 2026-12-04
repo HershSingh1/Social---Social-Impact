@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { loadSavedDrafts } from './drafts';
 import { EMPTY_HUB_DATA, type HubPick, type HubPlan, type ViewerPlanStatus } from './hub';
+import { uniqueChannel } from '../../lib/channel';
 
 export const plansHubQueryKey = ['plans-hub'] as const;
 const HUB_FALLBACK_REFETCH_MS = 30_000;
@@ -98,7 +99,7 @@ export function usePlansHubRealtime(userId: string | undefined, data: HubData | 
   useEffect(() => {
     if (!userId) return;
     const refresh = () => { void queryClient.invalidateQueries({ queryKey: plansHubQueryKey }); };
-    const channel = supabase.channel('plans-hub-live');
+    const channel = supabase.channel(uniqueChannel('plans-hub-live'));
     for (const target of plansHubRealtimeTargets(userId, planIds ? planIds.split(',') : [], pickIds ? pickIds.split(',') : [])) {
       channel.on('postgres_changes', { event: '*', schema: 'public', ...target }, refresh);
     }
