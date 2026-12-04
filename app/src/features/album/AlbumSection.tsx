@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, Empty, ErrorState, Label, Loading, Tag } from '../../ui';
+import { Button, Card, Empty, ErrorState, Label, Loading, Overline, Tag } from '../../ui';
 import { color, minTap, radius, space, type } from '../../ui/theme';
 import { answersKey, fetchMyAnswers } from '../outings/outings';
 import { AddSheet, type NewPost } from './AddSheet';
@@ -16,14 +16,23 @@ import { useUploads } from './useUploads';
 
 export const audienceLine = (count: number) => `Visible to the ${count} ${count === 1 ? 'person' : 'people'} on this plan`;
 
-export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: {
+/**
+ * `variant="album"` is the Album screen (4208:5370): no card, a "Shared album" overline with an Add photos action, and a
+ * three-column grid with 4 pt gaps. The screen then owns the Add photos footer, so it can open the sheet through
+ * `adding` and `onAddingChange`. The default is the card the plan page uses.
+ */
+export function AlbumSection({ planId, userId, invitees, groupName, hasGroup, variant = 'card', adding: addingProp, onAddingChange }: {
   planId: string; userId: string; invitees: { userId: string; name: string }[]; groupName: string | null; hasGroup: boolean;
+  variant?: 'card' | 'album'; adding?: boolean; onAddingChange?: (adding: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   // Photo links last five minutes, so a screen left open reads the album again before they lapse.
   const album = useQuery({ queryKey: albumKey(planId), queryFn: () => fetchAlbum(planId), refetchInterval: ALBUM_REFRESH_MS });
   const went = useQuery({ queryKey: answersKey(planId, userId), queryFn: () => fetchMyAnswers(planId, userId, false) });
-  const [adding, setAdding] = useState(false);
+  const [ownAdding, setOwnAdding] = useState(false);
+  const adding = addingProp ?? ownAdding;
+  const setAdding = onAddingChange ?? setOwnAdding;
+  const albumLook = variant === 'album';
   const [open, setOpen] = useState<AlbumItem | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [more, setMore] = useState<AlbumItem | null>(null);
@@ -54,11 +63,17 @@ export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: 
     uploads.add(picked);
   }
 
-  return <Card>
-    <View style={styles.header}>
-      <Label accessibilityRole="header" style={type.title2}>Photos and notes</Label>
-      {canAdd && <Button label="Add" accessibilityLabel="Add to the album" size="small" variant="secondary" onPress={async () => setAdding(true)} />}
-    </View>
+  const Wrap = albumLook ? View : Card;
+  return <Wrap style={albumLook ? styles.albumWrap : undefined}>
+    {albumLook
+      ? <View style={styles.albumHeader}>
+        <Overline accessibilityRole="header" style={styles.overline}>Shared album</Overline>
+        {canAdd && <Button label="Add photos" accessibilityLabel="Add photos to the shared album" size="compact" variant="text" onPress={async () => setAdding(true)} />}
+      </View>
+      : <View style={styles.header}>
+        <Label accessibilityRole="header" style={type.title2}>Photos and notes</Label>
+        {canAdd && <Button label="Add" accessibilityLabel="Add to the album" size="small" variant="secondary" onPress={async () => setAdding(true)} />}
+      </View>}
     <Label style={styles.muted}>{audience}</Label>
     {notice && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={type.bodyStrong}>{notice}</Label>}
     {album.isPending ? <Loading label="Loading the album…" />
@@ -75,11 +90,11 @@ export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: 
         <UploadTray drafts={drafts} onRetry={uploads.retry} onRemove={uploads.remove} />
         {items.length === 0 && drafts.length === 0
           ? <Empty title="No photos yet" description={canAdd ? 'Add the first one.' : 'Only people who went can add photos.'} />
-          : photos.length > 0 && <View style={styles.grid}>
+          : photos.length > 0 && <View style={albumLook ? styles.albumGrid : styles.grid}>
             {photos.map((i, index) => <Pressable key={i.id} accessibilityRole="button" onPress={() => setViewing(i.id)}
               accessibilityHint={`Opens the photo viewer. Photo ${index + 1} of ${photos.length}`}
-              accessibilityLabel={`Photo added by ${nameOf(i.userId)}${i.audience === 'group' ? ', shared with group' : ''}`} style={styles.tileBox}>
-              {i.url ? <Image source={{ uri: i.url }} style={styles.tile} accessible={false} /> : <View style={styles.tile} />}
+              accessibilityLabel={`Photo added by ${nameOf(i.userId)}${i.audience === 'group' ? ', shared with group' : ''}`} style={albumLook ? styles.albumTileBox : styles.tileBox}>
+              {i.url ? <Image source={{ uri: i.url }} style={albumLook ? styles.albumTile : styles.tile} accessible={false} /> : <View style={albumLook ? styles.albumTile : styles.tile} />}
               {i.audience === 'group' && <View style={styles.tag}><Tag label="Shared with group" variant="dark" /></View>}
             </Pressable>)}
           </View>}
@@ -96,7 +111,7 @@ export function AlbumSection({ planId, userId, invitees, groupName, hasGroup }: 
       onMore={setMore} onClose={() => { setViewing(null); setMore(null); }} onStale={() => { void refresh(); }}>
       {more && sheetFor(more, true)}
     </PhotoViewer>}
-  </Card>;
+  </Wrap>;
 }
 
 const styles = StyleSheet.create({
@@ -104,6 +119,13 @@ const styles = StyleSheet.create({
   muted: { color: color.textSecondary },
   warn: { ...type.bodyStrong, color: color.orangeInk, backgroundColor: color.orangeSoft, padding: space.md, borderRadius: 8 },
   actions: { flexDirection: 'row', gap: space.sm },
+  // 6.2 Album: header row (4208:5413), 350 pt grid of 114 pt squares with 4 pt gaps and 6 pt corners (4208:5416, 4208:5417).
+  albumWrap: { gap: space.md },
+  albumHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: minTap },
+  overline: { color: color.textSecondary },
+  albumGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  albumTileBox: { width: '32.5%', aspectRatio: 1 },
+  albumTile: { width: '100%', height: '100%', borderRadius: radius.xs, backgroundColor: color.surface },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tileBox: { width: '31%', aspectRatio: 1, minHeight: minTap },
   tile: { width: '100%', height: '100%', borderRadius: radius.sm, backgroundColor: color.surface },

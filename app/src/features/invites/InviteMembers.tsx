@@ -5,20 +5,8 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Avatar, Button, Empty, ErrorState, Label, Loading, Sheet, TextField } from '@/ui';
 import { space } from '@/ui/theme';
-import { supabase } from '@/lib/supabase';
-import { profileCards } from '../groups/overview';
+import { inviteCandidates, inviteToGroup } from './candidates';
 import { invitesKey } from './remind';
-
-async function inviteCandidates(viewerId: string, groupId: string) {
-  const { data, error } = await supabase.from('group_members').select('group_id, user_id')
-    .is('removed_at', null).eq('blocked', false);
-  if (error) throw error;
-  const current = new Set((data ?? []).filter(row => row.group_id === groupId).map(row => row.user_id));
-  const eligible = [...new Set((data ?? []).map(row => row.user_id))].filter(id => id !== viewerId && !current.has(id));
-  const cards = await Promise.all(Array.from({ length: Math.ceil(eligible.length / 50) }, (_, index) =>
-    profileCards(eligible.slice(index * 50, (index + 1) * 50))));
-  return cards.flatMap(batch => [...batch.values()]).sort((a, b) => a.name.localeCompare(b.name));
-}
 
 export function InviteMembers({ groupId, userId }: { groupId: string; userId: string }) {
   const [open, setOpen] = useState(false);
@@ -34,8 +22,7 @@ export function InviteMembers({ groupId, userId }: { groupId: string; userId: st
   async function invite(id: string) {
     const key = keys.current.get(id) ?? randomUUID();
     keys.current.set(id, key);
-    const { error } = await supabase.rpc('invite_to_group', { group_id: groupId, recipient_id: id, client_key: key });
-    if (error) throw error;
+    await inviteToGroup(groupId, id, key);
     setSent(current => [...current, id]);
     keys.current.delete(id);
     await client.invalidateQueries({ queryKey: invitesKey(groupId) });

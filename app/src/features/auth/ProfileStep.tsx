@@ -1,4 +1,4 @@
-// Figma: 28:3089 1.3 Profile Setup (file MkYNxuYFuktTR0yGExJnK7)
+// Figma: 1.3 Profile Setup · parity 4322:7934 (base 4223:5216; file 2kbelG2zUMSgjLrSy0YLUF). The city caption is kept (it is in the parity frame).
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Label, TextField } from '../../ui';
@@ -38,10 +38,8 @@ export function ProfileStep({ initial, userId, onBack, onSaved }: Props) {
   return <OnboardingFrame step={1} title="Set up your profile" subtitle="This is how friends and groups will see you."
     onBack={onBack} backLabel="Back to sign in"
     footer={<Button label="Continue" onPress={submit} errorMessage="Couldn’t save your profile. Check your connection and try again." />}>
-    <View style={styles.avatar}>
-      <ProfilePhotoControl name={input.name || '?'} uri={photo?.uri} canRemove={Boolean(photo)}
-        onChoose={setPhoto} onRemove={() => setPhoto(null)} />
-    </View>
+    <ProfilePhotoControl name={input.name || '?'} uri={photo?.uri} canRemove={Boolean(photo)}
+      onChoose={setPhoto} onRemove={() => setPhoto(null)} />
     <TextField label="Full name" value={input.name} onChangeText={set('name')} error={errors.name}
       autoCapitalize="words" autoComplete="name" textContentType="name" />
     <TextField label="Username" value={input.username} onChangeText={set('username')} error={errors.username}
@@ -59,7 +57,6 @@ export function ProfileStep({ initial, userId, onBack, onSaved }: Props) {
 }
 
 const styles = StyleSheet.create({
-  avatar: { alignItems: 'center' },
   // At 200% text the two fields stack instead of squeezing.
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   flex: { flexGrow: 1, flexBasis: 140 },

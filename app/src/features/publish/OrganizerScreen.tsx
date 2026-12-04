@@ -26,7 +26,7 @@ function EventRow({ event, past }: { event: OrganizerEvent; past: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={joinMeta([event.name, meta])}
     onPress={() => router.push(`/experience/${event.id}` as Href)} style={styles.row}>
     <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Icon name="calendar" size={size.mapIcon} color={color.text} />
+      <Icon name="ticket" size={size.mapIcon} color={color.text} />
     </View>
     <View style={styles.text}>
       <Label style={type.subhead}>{event.name}</Label>
