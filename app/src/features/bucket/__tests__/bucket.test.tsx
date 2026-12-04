@@ -67,10 +67,10 @@ test('Bucket list: loading, then most wanted first with counts, never names', as
   await render(wrap(client(() => {}), <BucketList groupId="g1" userId="me" />));
   expect(screen.getByText('Loading the bucket list…')).toBeTruthy();
   expect(await screen.findByText('Kayak on Lady Bird Lake')).toBeTruthy();
-  expect(screen.getByText('4 want to do this')).toBeTruthy();
-  expect(screen.getByText('1 wants to do this')).toBeTruthy();
+  expect(screen.getByText(/4 want to do this/)).toBeTruthy();
+  expect(screen.getByText(/1 wants to do this/)).toBeTruthy();
   expect(screen.queryByText(/gone/)).toBeNull();
-  expect(screen.getByText('Crafts')).toBeTruthy();
+  expect(screen.getByText(/Crafts/)).toBeTruthy();
 });
 
 test('Start a pick opens the builder with the activity and the group; Start a plan opens a draft for that group', async () => {

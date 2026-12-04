@@ -13,7 +13,8 @@ export function MemberRow({ member, you = false, children }: { member: Member; y
   return <View style={styles.row}>
     <Avatar name={member.name} uri={avatarUrl(member.avatarPath)} />
     <Label style={[type.bodyStrong, styles.name]}>{you ? `${member.name} (you)` : member.name}</Label>
-    {member.isOwner && <Tag label="Organizer" variant="dark" />}
+    {/* Tag is top-aligned on its own; the frame (4322:7724) centres it on the name. */}
+    {member.isOwner && <View style={styles.tag}><Tag label="Organizer" variant="dark" /></View>}
     {children}
   </View>;
 }
@@ -47,4 +48,5 @@ const styles = StyleSheet.create({
   count: { ...type.subhead, color: color.textSecondary },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
   name: { flex: 1 },
+  tag: { alignSelf: 'center' },
 });

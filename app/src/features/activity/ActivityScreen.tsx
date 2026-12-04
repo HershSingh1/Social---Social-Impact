@@ -1,4 +1,4 @@
-// Figma: 6.1 Activity 4223:6160 (All), Activity → Invites 4198:3841, Activity → Reminders 4198:4042, Empty · Activity
+// Figma: 6.1 Activity · parity 4322:7889 (base 4223:6160; All), Activity → Invites 4198:3841, Activity → Reminders 4198:4042, Empty · Activity
 // 4175:1518 (file 2kbelG2zUMSgjLrSy0YLUF). Rows open through routeFor, the same guarded destinations a push tap uses.
 // Left out of the frames and added: "Mark all read", the no-longer-available sheet, and a Show more button for older items.
 // TEC-173: Join and Decline are shown on pending group invitations (4263:7244).
@@ -22,12 +22,12 @@ const SEGMENTS: { key: ActivityFilter; label: string }[] = [
 function Lead({ row }: { row: Row }) {
   if (row.person) return <Avatar name={row.person} size="md" />;
   return <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Icon name={row.icon} size={size.mapIcon + 2} color={color.orangeInk} />
+    <Icon name={row.icon} size={20} color={color.text} />
   </View>;
 }
 
-function FeedRow({ row, divider, onOpen, onAction, onAnswer }: {
-  row: Row; divider: boolean; onOpen: (row: Row) => void; onAction: (href: string) => void; onAnswer: (id: string, accept: boolean) => Promise<void>;
+function FeedRow({ row, onOpen, onAction, onAnswer }: {
+  row: Row; onOpen: (row: Row) => void; onAction: (href: string) => void; onAnswer: (id: string, accept: boolean) => Promise<void>;
 }) {
   const [answering, setAnswering] = useState(false);
   const id = row.pendingInviteId;
@@ -37,7 +37,7 @@ function FeedRow({ row, divider, onOpen, onAction, onAnswer }: {
     try { await onAnswer(id, accept); } finally { setAnswering(false); }
   }
   const status = row.unread ? 'New. ' : '';
-  return <View style={[styles.row, divider && styles.divider]}>
+  return <View style={styles.row}>
     <Pressable accessibilityRole="button" accessibilityLabel={`${status}${row.title}. ${row.detail}. ${row.age}`}
       onPress={() => onOpen(row)} style={styles.rowMain}>
       <Lead row={row} />
@@ -115,18 +115,19 @@ export default function ActivityScreen() {
             onRetry={async () => { await refetch(); }} />}
           {groups.length === 0
             ? <Empty icon="bell" title={EMPTY_COPY[filter].title} description={EMPTY_COPY[filter].description} />
-            : groups.map(group => <Card key={group.title}>
+            : groups.map(group => <Card key={group.title} style={styles.feedCard}>
               <View style={styles.cardHeading}>
                 <Label style={[type.overline, styles.secondary]}>{group.title}</Label>
                 {group.title === 'New' && unread > 0 && <Button label="Mark all read" variant="text" size="small"
                   onPress={async () => { await markAll(); }} />}
               </View>
-              {group.rows.map((row, index) => <FeedRow key={row.id} row={row} divider={index > 0} onOpen={open}
+              {group.rows.map(row => <FeedRow key={row.id} row={row} onOpen={open}
                 onAction={href => router.push(href as never)} onAnswer={answer} />)}
             </Card>)}
-          {feed.hasNextPage && <Button label="Show more" variant="secondary" size="small"
-            errorMessage="Couldn’t load more. Try again."
-            onPress={async () => { const result = await feed.fetchNextPage(); if (result.isError) throw result.error; }} />}
+          {feed.hasNextPage && <View style={styles.more}>
+            <Button label="Show more" variant="secondary" size="small" errorMessage="Couldn’t load more. Try again."
+              onPress={async () => { const result = await feed.fetchNextPage(); if (result.isError) throw result.error; }} />
+          </View>}
         </>}
     </ScrollView>
 
@@ -139,15 +140,17 @@ export default function ActivityScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
-  content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.md, flexGrow: 1 },
+  // Content is 12 / 20 / 24 / 20 with 14 between blocks; each card is 14 / 14 / 6 / 14 (4322:7889).
+  content: { paddingHorizontal: inset.screen, paddingTop: space.md, paddingBottom: space.xl, gap: 14, flexGrow: 1 },
+  feedCard: { paddingTop: 14, paddingHorizontal: 14, paddingBottom: 6, gap: 0 },
+  more: { alignItems: 'center' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   secondary: { color: color.textSecondary },
-  cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: space.xl },
+  cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap', minHeight: minTap, paddingVertical: space.sm },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: space.md, flex: 1, minWidth: 200, minHeight: minTap },
   rowText: { flex: 1, gap: space.xxs },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
-  iconTile: { width: size.avatar.md, height: size.avatar.md, borderRadius: radius.sm, backgroundColor: color.orangeSoft,
-    alignItems: 'center', justifyContent: 'center' },
+  iconTile: { width: size.avatar.md, height: size.avatar.md, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+    backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
 });
