@@ -1,8 +1,8 @@
 // Figma (TEC-153 board A and B): the feedback sheet. Share with group is off by default and says what sharing does.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
-import { Button, Chip, Label, Sheet, TextField } from '../../ui';
+import { StyleSheet, View } from 'react-native';
+import { Button, Chip, Label, Sheet, TextField, Toggle } from '../../ui';
 import { color, space, type } from '../../ui/theme';
 import { feedbackFailed, feedbackKey, RATINGS, REASON_MAX, setFeedback, TAGS, validateFeedback, type Feedback, type FeedbackErrors, type Rating } from './feedback';
 
@@ -45,7 +45,7 @@ export function FeedbackSheet({ planId, planName, userId, initial, visible, onCl
           ? 'On: the group sees only a count, like “3 of 4 who shared would do again”. Your name and reason are never shown.'
           : 'Off: only you see this.'}</Label>
       </View>
-      <Switch accessibilityLabel="Share with group" value={shared} onValueChange={setShared} trackColor={{ true: color.primary }} />
+      <Toggle accessibilityLabel="Share with group" value={shared} onValueChange={setShared} />
       <Label style={type.bodyStrong}>{shared ? 'On' : 'Off'}</Label>
     </View>
     <Button label="Save feedback" errorMessage={feedbackFailed} onPress={save} />

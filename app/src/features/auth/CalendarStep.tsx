@@ -1,8 +1,8 @@
 // Figma: 1.5 Calendar · revised 4208:4707 (file 2kbelG2zUMSgjLrSy0YLUF; older 28:3178 in MkYNxuYFuktTR0yGExJnK7). Two
 // calendar tiles side by side, a Permissions card with three toggles, and one Continue that leads to the optional join.
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
-import { Button, Card, Label, Overline, Tag } from '../../ui';
+import { StyleSheet, View } from 'react-native';
+import { Button, Card, Label, Overline, Tag, Toggle } from '../../ui';
 import { color, radius, shadow, space, type } from '../../ui/theme';
 import { requestCalendarAccess } from './onboarding';
 import { OnboardingFrame } from './OnboardingFrame';
@@ -36,8 +36,7 @@ function PermissionRow({ icon, title, detail, value, onChange }: {
   return <View style={styles.row}>
     <IconTile name={icon} warm />
     <View style={styles.text}><Label style={type.bodyStrong}>{title}</Label><Label style={styles.secondary}>{detail}</Label></View>
-    <Switch value={value} onValueChange={onChange} accessibilityLabel={title}
-      trackColor={{ true: color.primary, false: color.lineStrong }} />
+    <Toggle value={value} onValueChange={onChange} accessibilityLabel={title} />
   </View>;
 }
 

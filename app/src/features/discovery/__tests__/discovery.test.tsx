@@ -72,7 +72,7 @@ test('"Include unknown prices" is on by default; off hides unknown prices under 
   await setup(CATALOG);
   await fireEvent.press(screen.getByRole('button', { name: 'Filters' }));
   const toggle = screen.getByRole('switch', { name: 'Include unknown prices' });
-  expect(toggle.props.value).toBe(true);
+  expect(toggle.props.accessibilityState.checked).toBe(true);
   await choose('Under $25');
   await fireEvent(toggle, 'valueChange', false);
   expect(screen.getByText('Off: hidden when a price limit is set')).toBeTruthy();
