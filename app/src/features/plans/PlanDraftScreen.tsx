@@ -7,6 +7,7 @@ import { logEvent } from '../../lib/analytics';
 import { formatClock, formatWhen, zoneLabel } from '../../lib/time';
 import { BookingNotice } from '../discovery/BookingNotice';
 import { bookingText } from './plan';
+import { PlanBackBar } from './PlanBackBar';
 import { AgainBanner } from './AgainBanner';
 import { repeatPhrase, setRepeat } from './again';
 import { TimeField } from './TimeField';
@@ -119,6 +120,7 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule
   const acked = draft.acknowledged === true;
   if (step === 'review') {
     return <Screen>
+      <PlanBackBar />
       <Label accessibilityRole="header" style={type.title1}>Review your plan</Label>
       <Review draft={draft} context={ctx} />
       {ctx.experience.bookingRequired === true && <BookingNotice required providerName={ctx.experience.providerName} url={ctx.experience.bookingUrl} />}
@@ -134,6 +136,7 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule
 
   const fixed = ctx.experience.timingKind === 'fixed';
   return <Screen>
+    <PlanBackBar />
     <Label accessibilityRole="header" style={type.title1}>{ctx.experience.name}</Label>
     {draft.again && <AgainBanner again={draft.again} onStop={async () => {
       await setRepeat(draft.again!.planId, null);

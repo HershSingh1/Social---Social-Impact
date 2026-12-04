@@ -45,14 +45,16 @@ const ROSTER: { label: string; status: RsvpStatus }[] = [
 ];
 
 /** A shared link opened cold has nothing to go back to, so Back lands on Plans. */
-function goBack() {
-  if (router.canGoBack()) router.back();
+function goBack(toHome = false) {
+  // Just sent: Back goes to Home, not to the activity the plan was started from.
+  if (toHome) router.replace('/' as Href);
+  else if (router.canGoBack()) router.back();
   else router.replace('/plan' as Href);
 }
 
 function Shell({ children }: { children: ReactNode }) {
   return <SafeAreaView style={styles.screen}>
-    <HeroButton icon="chevron-left" label="Back" onPress={goBack} />
+    <HeroButton icon="chevron-left" label="Back" onPress={() => goBack()} />
     <View style={styles.state}>{children}</View>
   </SafeAreaView>;
 }
@@ -122,7 +124,7 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
 
   return <SafeAreaView style={styles.screen} edges={['bottom']}>
     <ScrollView contentContainerStyle={styles.content}>
-      <PlanHero name={plan.name} imageUrl={listing?.imageUrl} onBack={goBack} onShare={() => { void sharePlan(plan, isOrganizer); }} />
+      <PlanHero name={plan.name} imageUrl={listing?.imageUrl} onBack={() => goBack(justSent)} onShare={() => { void sharePlan(plan, isOrganizer); }} />
       <View style={planStyles.body}>
         {justSent && <Label accessibilityRole="alert" style={styles.banner}>Invitations sent</Label>}
         {query.isError && <ErrorState message="Couldn’t refresh this plan. Showing what we loaded last." onRetry={retry} />}
