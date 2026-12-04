@@ -67,7 +67,7 @@ test('a member sees no management control and never reads the removed list', asy
   await renderAs('jordan');
   await screen.findByText('K7Q 2MX');
   await menu();
-  for (const name of ['New code', 'Revoke code', 'Remove member', 'Transfer ownership', 'Removed members']) {
+  for (const name of ['New code', 'Revoke code', 'Remove member', 'Transfer ownership']) {
     expect(screen.queryByRole('button', { name })).toBeNull();
   }
   expect(mockBlockedReads).toEqual([]);

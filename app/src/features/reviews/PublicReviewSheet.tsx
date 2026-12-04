@@ -12,12 +12,14 @@ import { publishReview, reviewFailed, reviewsRootKey, REVIEW_COMMENT_MAX, REVIEW
 
 type Errors = { stars?: string; comment?: string; consent?: string };
 
-export function PublicReviewSheet({ planId, planName, onClose, onPublished }: {
+export function PublicReviewSheet({ planId, planName, onClose, onPublished, initialStars = 0 }: {
   planId: string; planName: string; onClose: () => void; onPublished: (review: PublishedReview) => void;
+  /** Starts the star choice at the person's private rating (group hub); consent still has to be turned on. */
+  initialStars?: number;
 }) {
   const queryClient = useQueryClient();
   const clientKey = useRef(newKey());
-  const [stars, setStars] = useState(0);
+  const [stars, setStars] = useState(initialStars);
   const [tags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
   const [consent, setConsent] = useState(false);
