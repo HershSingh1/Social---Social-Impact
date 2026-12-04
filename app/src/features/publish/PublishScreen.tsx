@@ -59,7 +59,12 @@ function NavBar({ title, onClose, right }: { title: string; onClose: () => void;
 
 export default function PublishScreen() {
   const { session } = useAuth();
-  const userId = session!.user.id;
+  // Signing out re-renders this screen once with no session before the auth gate moves off it.
+  if (!session) return null;
+  return <PublishForm userId={session.user.id} />;
+}
+
+function PublishForm({ userId }: { userId: string }) {
   const client = useQueryClient();
   const { resubmit } = useLocalSearchParams<{ resubmit?: string }>();
   const resubmitId = Array.isArray(resubmit) ? resubmit[0] : resubmit;

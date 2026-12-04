@@ -45,14 +45,16 @@ const ROSTER: { label: string; status: RsvpStatus }[] = [
 ];
 
 /** A shared link opened cold has nothing to go back to, so Back lands on Plans. */
-function goBack() {
-  if (router.canGoBack()) router.back();
+function goBack(toHome = false) {
+  // Just sent: Back goes to Home, not to the activity the plan was started from.
+  if (toHome) router.replace('/' as Href);
+  else if (router.canGoBack()) router.back();
   else router.replace('/plan' as Href);
 }
 
 function Shell({ children }: { children: ReactNode }) {
   return <SafeAreaView style={styles.screen}>
-    <HeroButton icon="chevron-left" label="Back" onPress={goBack} />
+    <HeroButton icon="chevron-left" label="Back" onPress={() => goBack()} />
     <View style={styles.state}>{children}</View>
   </SafeAreaView>;
 }
@@ -122,7 +124,7 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
 
   return <SafeAreaView style={styles.screen} edges={['bottom']}>
     <ScrollView contentContainerStyle={styles.content}>
-      <PlanHero name={plan.name} imageUrl={listing?.imageUrl} onBack={goBack} onShare={() => { void sharePlan(plan, isOrganizer); }} />
+      <PlanHero name={plan.name} imageUrl={listing?.imageUrl} onBack={() => goBack(justSent)} onShare={() => { void sharePlan(plan, isOrganizer); }} />
       <View style={planStyles.body}>
         {justSent && <Label accessibilityRole="alert" style={styles.banner}>Invitations sent</Label>}
         {query.isError && <ErrorState message="Couldn’t refresh this plan. Showing what we loaded last." onRetry={retry} />}
@@ -135,9 +137,10 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
         <InfoRow icon="calendar" title={`${formatWhen(rev.startAt)}–${formatClock(rev.endAt)}`} detail={zoneLabel(new Date(rev.startAt))} />
         <InfoRow icon="map-pin" title={rev.meetingPoint} detail={joinMeta([address, listing?.area])}
           action={address ? { label: 'Directions', onPress: () => { void Linking.openURL(`https://maps.apple.com/?q=${encodeURIComponent(address)}`); } } : undefined} />
-        <InfoRow icon="tag" title={joinMeta([ticketUrl ? 'Get tickets' : 'Tickets', priceText(rev.price)])}
+        {/* An own idea has no listing, so no price or tickets to show. */}
+        {!plan.ownIdea && <InfoRow icon="tag" title={joinMeta([ticketUrl ? 'Get tickets' : 'Tickets', priceText(rev.price)])}
           detail={joinMeta([priceChangeLine(rev.price), bookingText(rev.bookingRequired)])}
-          onPress={ticketUrl ? () => { void Linking.openURL(ticketUrl); } : undefined} />
+          onPress={ticketUrl ? () => { void Linking.openURL(ticketUrl); } : undefined} />}
         {rev.note ? <InfoRow icon="pen-line" title="Note from the organizer" detail={rev.note} /> : null}
         {rev.bookingRequired === true && <BookingNotice required providerName={listing?.providerName} url={listing?.bookingUrl} />}
         {about ? <>

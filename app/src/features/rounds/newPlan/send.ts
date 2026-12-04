@@ -35,7 +35,11 @@ export async function sendRound(userId: string, draft: NewPlanDraft, action: Sta
   } catch (error) {
     // The form changed after a send whose reply was lost. That request may have landed; this one is new, so it
     // needs its own key. If the first did land, the server answers active_round_exists.
-    if (!(error instanceof RoundError) || error.code !== 'client_key_reused') throw error;
+    // invalid_deadline on a saved request: its deadlines were worked out when the form first went out, and have
+    // since passed. The server checks the key before the deadlines, so a request that had landed would have
+    // returned its round; this one never did, so send a new one with deadlines from now.
+    const stale = error instanceof RoundError && error.code === 'invalid_deadline' && draft.sent !== undefined;
+    if (!(error instanceof RoundError) || (error.code !== 'client_key_reused' && !stale)) throw error;
     next = requestFor({ ...next, clientKey: randomUUID(), sent: undefined }, action, now);
     await savePlanDraft(userId, next);
     onSaved(next);

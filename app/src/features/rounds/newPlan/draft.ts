@@ -101,11 +101,13 @@ export function planAction(draft: NewPlanDraft, suggested: Id[] = []): NewPlanAc
     return { kind: 'start_round', mode: 'quiz', experienceIds: draft.experienceIds.slice(0, ROUND_LIMITS.maxActivities) };
   }
   if (draft.mode === 'idea') {
-    if (draft.timing === 'fixed') {
-      return draft.experienceIds[0] ? plan(draft.experienceIds[0]) : { kind: 'invalid', field: 'timing',
-        message: 'A set time needs an activity from Discover for now. Use Find a time, or open the activity and tap Start a plan.' };
-    }
+    if (draft.timing === 'fixed' && draft.experienceIds[0]) return plan(draft.experienceIds[0]);
     if (!draft.title.trim()) return { kind: 'invalid', field: 'title', message: 'Say what the idea is.' };
+    if (draft.timing === 'fixed') {
+      // An own idea with no listing: the plan draft sets the date, time and place, then send_idea_plan sends it.
+      const note = draft.description.trim() ? `&note=${encodeURIComponent(draft.description.trim())}` : '';
+      return { kind: 'send_plan', href: `/plan/new?group=${draft.groupId}&idea=${encodeURIComponent(draft.title.trim())}${note}${repeat}` };
+    }
     return { kind: 'start_round', mode: 'find_time', experienceIds: draft.experienceIds.slice(0, 1) };
   }
   const ids = [...new Set([...draft.experienceIds, ...suggested])].slice(0, ROUND_LIMITS.maxActivities);
