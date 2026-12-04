@@ -1,10 +1,12 @@
-// Figma: 4223:6286 6.4 Bucket List, 4171:1955 Bucket list switcher (fidelity unverified: built from the node IDs and
+// Figma: 4223:6286 6.4 Bucket List (NavBar with back, Segmented switcher for Mine and up to two groups), 4171:1955 Bucket list switcher (fidelity unverified: built from the node IDs and
 // existing patterns). Mine (private) or one of the viewer's groups.
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, ErrorState, Label, Loading, Screen } from '../../ui';
-import { space, type } from '../../ui/theme';
+import { Button, Chip, ErrorState, Loading, NavBar, NavIconButton, Segmented } from '../../ui';
+import { color, space } from '../../ui/theme';
+import { Icon } from '@/ui/Icon';
+import { NavScreen } from '../auth/NavScreen';
 import { useMyGroups } from '../groups/useMyGroups';
 import { BucketIdeas } from './BucketIdeas';
 
@@ -18,19 +20,23 @@ export function BucketListScreen({ userId, initialGroupId }: Props) {
   const group = list.find(g => g.id === groupId);
   const waiting = groupId !== undefined && groups.isPending;
 
-  return <Screen>
-    <Label accessibilityRole="header" style={type.title1}>Bucket list</Label>
-    <View style={styles.switcher} accessibilityRole="radiogroup" accessibilityLabel="Whose list">
-      <Chip label="Mine" selected={!group} onPress={() => setGroupId(undefined)} />
-      {list.map(g => <Chip key={g.id} label={g.name} selected={group?.id === g.id} onPress={() => setGroupId(g.id)} />)}
-    </View>
+  const nav = <NavBar title="Bucket list"
+    left={<NavIconButton label="Back" onPress={() => router.back()} icon={<Icon name="chevron-left" size={24} color={color.text} />} />} />;
+  const options = [{ key: 'mine', label: 'Mine' }, ...list.map(g => ({ key: g.id, label: g.name }))];
+  return <NavScreen nav={nav} gap={space.md}>
+    {list.length <= 2
+      ? <Segmented options={options} value={group?.id ?? 'mine'} onChange={key => setGroupId(key === 'mine' ? undefined : key)} />
+      // Three or more groups would crush the control, so they stay as chips that wrap.
+      : <View style={styles.switcher} accessibilityRole="radiogroup" accessibilityLabel="Whose list">
+        <Chip label="Mine" selected={!group} onPress={() => setGroupId(undefined)} />
+        {list.map(g => <Chip key={g.id} label={g.name} selected={group?.id === g.id} onPress={() => setGroupId(g.id)} />)}
+      </View>}
     {groups.isError && !groups.data && <ErrorState message="Couldn’t load your groups." onRetry={async () => { await groups.refetch(); }} />}
     {waiting ? <Loading variant="skeleton" label="Loading the bucket list…" />
       : group ? <BucketIdeas key={group.id} userId={userId} scope={{ kind: 'group', groupId: group.id }} listName={group.name} />
         : <BucketIdeas key="mine" userId={userId} scope={{ kind: 'mine' }} listName="Mine" />}
     <Button label="Seasonal ideas" variant="secondary" onPress={() => router.push('/seasonal' as never)} />
-    <Button label="Back" variant="text" onPress={() => router.back()} />
-  </Screen>;
+  </NavScreen>;
 }
 
 const styles = StyleSheet.create({ switcher: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm } });
