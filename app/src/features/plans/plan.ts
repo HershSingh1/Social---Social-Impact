@@ -15,6 +15,8 @@ export type Plan = {
   id: string; name: string; organizerId: string; state: 'sent' | 'cancelled' | 'draft'; cancelReason: string | null;
   /** For "Start a new plan from it". The experience is null once its listing is removed. */
   groupId: string | null; experienceId: string | null;
+  /** Sent as an own idea at a set time (send_idea_plan): there was never a listing, price or booking. */
+  ownIdea?: boolean;
   /** The pick whose vote led to this plan, or null when it was planned straight from the catalog. */
   pickId?: string | null;
   /** Set by the server on every edit, material or minor. */
@@ -59,14 +61,17 @@ const toRevision = (r: RevisionRow): Revision => ({
 
 export class PlanUnavailable extends Error { constructor() { super('plan_unavailable'); } }
 
+/** `plans.experience_category` of a plan made by send_idea_plan. */
+export const OWN_IDEA_CATEGORY = 'Own idea';
+
 /** Reads only; RLS returns nothing for a plan the viewer isn't invited to. */
 export async function fetchPlan(planId: string): Promise<Plan> {
-  const plan = await supabase.from('plans').select('id, experience_name, organizer_id, state, cancel_reason, current_revision, group_id, experience_id, updated_at, repeat_rule, pick_id')
+  const plan = await supabase.from('plans').select('id, experience_name, organizer_id, state, cancel_reason, current_revision, group_id, experience_id, experience_category, updated_at, repeat_rule, pick_id')
     .eq('id', planId).maybeSingle();
   if (plan.error) throw plan.error;
   if (!plan.data) throw new PlanUnavailable();
   const p = plan.data as { id: string; experience_name: string; organizer_id: string; state: Plan['state']; cancel_reason: string | null; current_revision: number;
-    group_id: string | null; experience_id: string | null; updated_at: string; repeat_rule?: Plan['repeatRule']; pick_id?: string | null };
+    group_id: string | null; experience_id: string | null; experience_category?: string; updated_at: string; repeat_rule?: Plan['repeatRule']; pick_id?: string | null };
   const [revisions, rsvps] = await Promise.all([
     supabase.from('plan_revisions').select('revision, start_at, end_at, meeting_point, note, price_snapshot, booking_required')
       .eq('plan_id', planId),
@@ -83,7 +88,8 @@ export async function fetchPlan(planId: string): Promise<Plan> {
   type ProfileCard = { user_id: string; display_name: string; avatar_path: string | null };
   const cardOf = new Map(((cards.data ?? []) as ProfileCard[]).map(c => [c.user_id, c]));
   return {
-    id: p.id, name: p.experience_name, organizerId: p.organizer_id, state: p.state, cancelReason: p.cancel_reason, groupId: p.group_id, experienceId: p.experience_id, updatedAt: p.updated_at, repeatRule: p.repeat_rule ?? null, pickId: p.pick_id ?? null,
+    id: p.id, name: p.experience_name, organizerId: p.organizer_id, state: p.state, cancelReason: p.cancel_reason, groupId: p.group_id, experienceId: p.experience_id,
+    ownIdea: p.experience_category === OWN_IDEA_CATEGORY, updatedAt: p.updated_at, repeatRule: p.repeat_rule ?? null, pickId: p.pick_id ?? null,
     current: toRevision(current), revisions: revs.map(toRevision),
     invitees: rows.map(r => ({ userId: r.user_id, name: cardOf.get(r.user_id)?.display_name ?? 'Member',
       avatar: avatarUrl(cardOf.get(r.user_id)?.avatar_path), status: r.status,

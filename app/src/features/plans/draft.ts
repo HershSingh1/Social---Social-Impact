@@ -9,8 +9,9 @@ import { MEETING_POINT_MAX, NOTE_MAX } from './limits';
 
 export { MEETING_POINT_MAX, NOTE_MAX };
 
-/** Where a draft came from: Plan this on a closed pick, or Start a plan on Detail. */
-export type DraftSource = { groupId: string; experienceId: string; pickId?: string };
+/** Where a draft came from: Plan this on a closed pick, Start a plan on Detail, or an own idea at a set time on 3.1
+ * New plan. An own idea has no listing: `idea` is its title and `experienceId` is empty. */
+export type DraftSource = { groupId: string; experienceId: string; pickId?: string; idea?: string };
 
 /** Set on a draft made by Plan again (P2-04), so the draft can say where it came from and what changed. */
 export type AgainInfo = {
@@ -42,7 +43,8 @@ export type DraftErrors = Partial<Record<DraftField, string>>;
 
 // Drafts live on the phone until Phase 1b adds server drafts (spec-decision C2).
 export const DRAFT_KEY_PREFIX = 'sidequest.planDraft:';
-const storageKey = ({ groupId, experienceId, pickId }: DraftSource) => `${DRAFT_KEY_PREFIX}${groupId}:${experienceId}:${pickId ?? '-'}`;
+const storageKey = ({ groupId, experienceId, pickId, idea }: DraftSource) =>
+  `${DRAFT_KEY_PREFIX}${groupId}:${idea ? `idea:${idea}` : experienceId}:${pickId ?? '-'}`;
 
 export async function loadDraft(source: DraftSource): Promise<PlanDraft | null> {
   const raw = await AsyncStorage.getItem(storageKey(source));
@@ -83,6 +85,7 @@ const SERVER_ERRORS: Record<string, [DraftField, string]> = {
   recipient_not_a_member: ['recipients', 'Someone you picked has left the group. Check the list and send again.'],
   unconfirmed_info_not_acknowledged: ['acknowledged', 'This listing’s price or booking isn’t confirmed. Tick the box to send anyway.'],
   pick_already_planned: ['form', 'This vote already has a plan.'],
+  invalid_title: ['form', 'Give the idea a name of up to 80 characters on New plan.'],
   client_key_conflict: ['form', 'This plan was already sent. Check the Plans tab.'],
 };
 
@@ -91,12 +94,16 @@ export class SendRefused extends Error {
 }
 
 export async function sendPlan(draft: PlanDraft): Promise<string> {
-  const { data, error } = await supabase.rpc('send_plan', {
-    client_key: draft.clientKey, group_id: draft.groupId, experience_id: draft.experienceId,
+  const shared = {
+    client_key: draft.clientKey, group_id: draft.groupId,
     start_local: toChicagoLocal(new Date(draft.start)), end_local: toChicagoLocal(new Date(draft.end)),
     meeting_point: draft.meetingPoint.trim(), note: draft.note.trim() || null, recipients: draft.recipients,
-    pick_id: draft.pickId ?? null, time_zone: 'America/Chicago', acknowledged: draft.acknowledged === true,
-  });
+    time_zone: 'America/Chicago',
+  };
+  const { data, error } = draft.idea
+    ? await supabase.rpc('send_idea_plan', { ...shared, title: draft.idea })
+    : await supabase.rpc('send_plan', { ...shared, experience_id: draft.experienceId, pick_id: draft.pickId ?? null,
+      acknowledged: draft.acknowledged === true });
   if (error) {
     const known = Object.keys(SERVER_ERRORS).find(code => error.message.includes(code));
     if (known) throw new SendRefused(...SERVER_ERRORS[known]);
@@ -154,21 +161,34 @@ export function acknowledgeLabel(unconfirmed: PlanContext['experience']['unconfi
   return `I understand the ${unconfirmed[0]} is unconfirmed`;
 }
 
-/** The experience and group members a draft needs. Reads only; RLS decides. */
-export async function fetchPlanContext(groupId: string, experienceId: string, me: string): Promise<PlanContext> {
-  const [ex, members] = await Promise.all([
-    supabase.from('experiences').select('name, meeting_point, address, hours_text, duration_min, timing_kind, price_kind, price_min, price_max, booking_required, sessions, provider_name, booking_url, source')
-      .eq('id', experienceId).maybeSingle(),
-    supabase.from('group_members').select('user_id').eq('group_id', groupId).is('removed_at', null).eq('blocked', false).order('joined_at'),
-  ]);
-  if (ex.error) throw ex.error;
+async function otherMembers(groupId: string, me: string): Promise<PlanContext['members']> {
+  const members = await supabase.from('group_members').select('user_id').eq('group_id', groupId).is('removed_at', null)
+    .eq('blocked', false).order('joined_at');
   if (members.error) throw members.error;
-  if (!ex.data) throw new Error('experience_not_found');
-  const e = ex.data as Record<string, unknown>;
   const others = ((members.data ?? []) as { user_id: string }[]).map(m => m.user_id).filter(id => id !== me);
   const cards = others.length ? await supabase.rpc('get_profile_cards', { user_ids: others }) : { data: [], error: null };
   if (cards.error) throw cards.error;
   const nameOf = new Map(((cards.data ?? []) as { user_id: string; display_name: string }[]).map(c => [c.user_id, c.display_name]));
+  return others.map(userId => ({ userId, name: nameOf.get(userId) ?? 'Member' }));
+}
+
+/** An own idea has no listing, so nothing about price, booking, hours or sessions is known or asked about. */
+export const ideaExperience = (title: string): PlanContext['experience'] => ({
+  name: title, meetingPoint: null, hoursText: null, durationMin: null, timingKind: 'idea', priceLabel: '',
+  bookingRequired: false, providerName: null, bookingUrl: null, unconfirmed: [], sessions: [],
+});
+
+/** The experience (or own idea) and group members a draft needs. Reads only; RLS decides. */
+export async function fetchPlanContext(source: DraftSource, me: string): Promise<PlanContext> {
+  if (source.idea) return { experience: ideaExperience(source.idea), members: await otherMembers(source.groupId, me) };
+  const [ex, members] = await Promise.all([
+    supabase.from('experiences').select('name, meeting_point, address, hours_text, duration_min, timing_kind, price_kind, price_min, price_max, booking_required, sessions, provider_name, booking_url, source')
+      .eq('id', source.experienceId).maybeSingle(),
+    otherMembers(source.groupId, me),
+  ]);
+  if (ex.error) throw ex.error;
+  if (!ex.data) throw new Error('experience_not_found');
+  const e = ex.data as Record<string, unknown>;
   return {
     experience: {
       name: String(e.name), meetingPoint: (e.meeting_point ?? e.address ?? null) as string | null,
@@ -180,6 +200,6 @@ export async function fetchPlanContext(groupId: string, experienceId: string, me
       bookingUrl: (e.booking_url as string | null) || sourceUrl(String(e.source ?? '')),
       priceLabel: priceLabel(String(e.price_kind), e.price_min as number | null, e.price_max as number | null),
     },
-    members: others.map(userId => ({ userId, name: nameOf.get(userId) ?? 'Member' })),
+    members,
   };
 }

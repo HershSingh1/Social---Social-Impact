@@ -7,7 +7,7 @@ import { ACTORS, CATALOG, GROUP_ID, NOW, START_ROUND } from '../../fixtures/gold
 import { RoundError } from '../../api';
 import { roundStep } from '../../steps';
 import { loadPlanDraft, newPlanDraft, planAction, savePlanDraft, startRoundArgs, type NewPlanDraft } from '../draft';
-import { sendRound } from '../send';
+import { requestFor, sendRound } from '../send';
 import { NewPlanScreen } from '../NewPlanScreen';
 
 type Result = { data: unknown; error: { message: string; details?: string } | null };
@@ -111,7 +111,10 @@ test('each mode sends the right request', () => {
   expect(planAction(draft(), [])).toMatchObject({ kind: 'invalid', field: 'ideas' });
   expect(planAction(draft({ mode: 'idea', timing: 'find_time' }))).toEqual({ kind: 'start_round', mode: 'find_time', experienceIds: [] });
   expect(planAction(draft({ mode: 'idea', timing: 'find_time', title: ' ' }))).toMatchObject({ kind: 'invalid', field: 'title' });
-  expect(planAction(draft({ mode: 'idea', timing: 'fixed' }))).toMatchObject({ kind: 'invalid', field: 'timing' });
+  // An own idea at a set time goes to the plan draft with its title (and description as the note) instead of a listing.
+  expect(planAction(draft({ mode: 'idea', timing: 'fixed', title: ' Picnic & frisbee ', description: 'Bring a blanket' })))
+    .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&idea=Picnic%20%26%20frisbee&note=Bring%20a%20blanket` });
+  expect(planAction(draft({ mode: 'idea', timing: 'fixed', title: ' ' }))).toMatchObject({ kind: 'invalid', field: 'title' });
   expect(planAction(draft({ mode: 'idea', timing: 'fixed', experienceIds: [CATALOG.compatibleShow.id] })))
     .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}` });
   expect(planAction(draft({ mode: 'saved', experienceIds: [CATALOG.flexiblePlace.id] })))
@@ -191,4 +194,23 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   expect(await screen.findByDisplayValue('Private picnic')).toBeTruthy();
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'group', group_id: GROUP_ID }));
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'mine', group_id: null }));
+});
+
+test('a saved request whose deadlines have passed is replaced with one made from now', async () => {
+  const sentArgs: StartRoundArgs[] = [];
+  mockRpc.mockImplementation(async (fn, args) => {
+    if (fn !== 'start_round') return { data: null, error: null };
+    sentArgs.push(args as StartRoundArgs);
+    // The server refuses the old deadlines and accepts new ones.
+    if (Date.parse((args as StartRoundArgs).collect_by) <= now.getTime()) return { data: null, error: { message: 'invalid_deadline' } };
+    return { data: { round_id: 'round-1', stage: 'collecting', version: 1, contract_version: 2 }, error: null };
+  });
+  const action = { kind: 'start_round', mode: 'quiz', experienceIds: quizIds } as const;
+  const old = new Date(now.getTime() - 3 * 86_400_000);
+  const first = requestFor(draft(), action, old);
+  const result = await sendRound(ana, first, action, now);
+  expect(result.round_id).toBe('round-1');
+  expect(sentArgs).toHaveLength(2);
+  expect(sentArgs[1].client_key).not.toBe(sentArgs[0].client_key);
+  expect(Date.parse(sentArgs[1].collect_by)).toBeGreaterThan(now.getTime());
 });
