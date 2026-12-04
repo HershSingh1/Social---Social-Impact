@@ -73,6 +73,7 @@ export const radius = {
   md: 12, // Large button (4:157)
   lg: 16, // Card (28:5705)
   xl: 20, // Top corners of the bottom sheet (28:4876)
+  toggle: 16, // Toggle track (4208:4745)
   pill: 999, // Chip (4:170 is 17 on a 34 pt height, so a full pill)
 } as const;
 
@@ -115,6 +116,7 @@ export const size = {
   mapIcon: 18, // glyph inside a map button
   iconTile: 36, // rounded tile behind a row icon (2.1 Home 28:3386)
   homePhoto: 120, // height of the Up next photo (2.1 Home 28:3386)
+  toggle: { width: 51, height: 31, knob: 27, inset: 2 }, // Toggle (4208:4745)
   skeletonThumb: 88, // image block in a loading card (Loading Discover 4175:1254)
 } as const;
 
