@@ -52,22 +52,24 @@ function renderAs(userId: string, onBack = () => {}) {
   </QueryClientProvider>);
 }
 const press = (name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
+const menu = () => press('Group menu');
 const rpcNames = () => mockCalls.map(([fn]) => fn);
 
 test('the owner sees every management control', async () => {
   await renderAs('maya');
   await screen.findByText('K7Q 2MX');
-  for (const name of ['Revoke group code', 'Make a new group code', 'Manage Jordan']) expect(screen.getByRole('button', { name })).toBeTruthy();
+  await menu();
+  for (const name of ['New code', 'Revoke code', 'Remove member', 'Transfer ownership', 'Leave group']) expect(screen.getByRole('button', { name })).toBeTruthy();
   expect(mockBlockedReads.length).toBeGreaterThan(0);
 });
 
 test('a member sees no management control and never reads the removed list', async () => {
   await renderAs('jordan');
   await screen.findByText('K7Q 2MX');
-  for (const name of ['Revoke group code', 'Make a new group code', 'Manage Maya', 'Allow Maya back']) {
+  await menu();
+  for (const name of ['New code', 'Revoke code', 'Remove member', 'Transfer ownership', 'Removed members']) {
     expect(screen.queryByRole('button', { name })).toBeNull();
   }
-  expect(screen.queryByText('Removed')).toBeNull();
   expect(mockBlockedReads).toEqual([]);
 });
 
@@ -75,8 +77,9 @@ test('an owner with other members is told to transfer first and cannot confirm l
   const onBack = jest.fn();
   await renderAs('maya', onBack);
   await screen.findByText('K7Q 2MX');
-  await press('Leave Saturday crew');
-  expect(screen.getByText('You’re the owner. Make someone else the owner first: tap Manage next to a member.')).toBeTruthy();
+  await menu();
+  await press('Leave group');
+  expect(screen.getByText('You’re the owner. Make someone else the owner first: open the ⋯ menu and choose Transfer ownership.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Leave (group|and archive)$/ })).toBeNull();
   await press('OK');
   expect(rpcNames()).not.toContain('leave_group');
@@ -88,7 +91,8 @@ test('a sole owner leaves and archives after confirming', async () => {
   const onBack = jest.fn();
   await renderAs('maya', onBack);
   await screen.findByText('K7Q 2MX');
-  await press('Leave Saturday crew');
+  await menu();
+  await press('Leave group');
   await press('Leave and archive');
   expect(mockCalls).toContainEqual(['leave_group', { group_id: 'g1' }]);
   expect(onBack).toHaveBeenCalled();
@@ -101,14 +105,16 @@ test('transfer: the sheet says the owner stays a member, and the menus reload fo
   };
   await renderAs('maya');
   await screen.findByText('K7Q 2MX');
-  await press('Manage Jordan');
-  await press('Make Jordan the owner');
+  await menu();
+  await press('Transfer ownership');
+  await press('Transfer ownership: Jordan');
   expect(screen.getByText('Jordan will manage the code and members. You stay in the group as a member.')).toBeTruthy();
   await press('Make owner');
   expect(mockCalls).toContainEqual(['transfer_owner', { group_id: 'g1', user_id: 'jordan' }]);
   expect(await screen.findByText('Jordan is now the owner.')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Revoke group code' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Manage Jordan' })).toBeNull();
+  await menu();
+  expect(screen.queryByRole('button', { name: 'Revoke code' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
   expect(screen.getByText('Maya (you)')).toBeTruthy();
 });
 
@@ -116,8 +122,9 @@ test('a stale sheet: the server refuses a transfer from someone no longer the ow
   mockRpc.transfer_owner = () => ({ data: null, error: { message: 'not_owner' } });
   await renderAs('maya');
   await screen.findByText('K7Q 2MX');
-  await press('Manage Jordan');
-  await press('Make Jordan the owner');
+  await menu();
+  await press('Transfer ownership');
+  await press('Transfer ownership: Jordan');
   await press('Make owner');
   expect(await screen.findByText('Only the group’s owner can do that.')).toBeTruthy();
   expect(screen.getByText('Make Jordan the owner?')).toBeTruthy();
@@ -128,7 +135,8 @@ test('a stale sheet: a revoke refused by the server shows no success notice', as
   mockRpc.revoke_code = () => ({ data: null, error: { message: 'not_owner' } });
   await renderAs('maya');
   await screen.findByText('K7Q 2MX');
-  await press('Revoke group code');
+  await menu();
+  await press('Revoke code');
   await press('Revoke code');
   expect(await screen.findByText('Only the group’s owner can do that.')).toBeTruthy();
   expect(screen.queryByText('Code revoked. Current members stay.')).toBeNull();
@@ -139,7 +147,8 @@ test('a stale Leave sheet after removal keeps the person on the sheet with the r
   const onBack = jest.fn();
   await renderAs('jordan', onBack);
   await screen.findByText('K7Q 2MX');
-  await press('Leave Saturday crew');
+  await menu();
+  await press('Leave group');
   await press('Leave group');
   expect(await screen.findByText('You’re no longer in this group.')).toBeTruthy();
   expect(onBack).not.toHaveBeenCalled();
