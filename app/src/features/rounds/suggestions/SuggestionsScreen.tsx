@@ -3,7 +3,6 @@
 // a separate 28 pt control with a 44 pt target. Only the organizer changes the shortlist and starts the vote.
 // Chips: All · Events · Places · Experiences · Free · Under $25 · Under $50 (kind and price combine). A card shows
 // "NN% match" when the server has one, and miles from the device only when location is already allowed.
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -20,6 +19,7 @@ import {
   ALL_FILTERS, filtersFor, KIND_CHIPS, openVote, PRICE_CHIPS, setShortlist, suggestionErrorMessage, useSuggestionRound,
   useSuggestions, type ChipFilters,
 } from './api';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   viewerId: Id; roundId: Id; onBack: () => void; onOpenExperience: (experienceId: Id) => void;
@@ -106,7 +106,7 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
         onRetry={async () => { await Promise.all([round.refetch(), list.refetch()]); }} />
       : <Loading variant="skeleton" label="Loading suggestions…" rows={2} />;
   } else if (r.stage !== 'shortlisting') {
-    body = <Empty icon="check-square" title="The vote has started" description="Pick what you’d do and when."
+    body = <Empty icon="list-checks" title="The vote has started" description="Pick what you’d do and when."
       action={{ label: 'Go to vote', onPress: onVoteOpened }} />;
   } else if (items.length === 0) {
     body = <Empty icon="search" title="No suggestions yet" description="Try another time or adjust your filters" />;
@@ -127,10 +127,10 @@ export function SuggestionsScreen({ viewerId, roundId, onBack, onOpenExperience,
       : <Text style={styles.waiting}>The organizer picks what goes to the vote.</Text>;
   }
 
-  return <RoundFrame title="Suggestions" subtitle={subtitle} onBack={onBack} footer={footer}>
+  return <RoundFrame title="Suggestions" subtitle={subtitle} onBack={onBack} footer={footer} gap={space.md + 2}>
     <Card style={styles.banner}>
       <View style={styles.bannerTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <MaterialCommunityIcons name="star-four-points" size={size.mapIcon} color={color.text} />
+        <Icon name="sparkles" size={size.mapIcon} color={color.text} />
       </View>
       <View style={styles.bannerText}>
         <Text style={type.subhead}>Matched to your whole group</Text>
@@ -168,7 +168,7 @@ function SuggestionCard({ item, zone, windowStart, position, added, canEdit, bus
         : <View style={[styles.image, styles.placeholder]}><Text style={type.subhead}>{item.category}</Text></View>}
       <View style={styles.cardText}>
         {when && <Overline>{when}</Overline>}
-        <Text style={type.title2} numberOfLines={2}>{item.name}</Text>
+        <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
         {meta ? <Text style={styles.caption} numberOfLines={1}>{meta}</Text> : null}
       </View>
     </Pressable>
@@ -188,7 +188,7 @@ function SuggestionCard({ item, zone, windowStart, position, added, canEdit, bus
 
 const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  bannerTile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+  bannerTile: { width: size.iconTile, height: size.iconTile, borderRadius: 9, borderWidth: 1, borderColor: color.tileBorder,
     backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   bannerText: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },
@@ -196,10 +196,12 @@ const styles = StyleSheet.create({
   notice: { ...type.callout, color: color.orangeInk, backgroundColor: color.orangeSoft, padding: space.md, borderRadius: radius.md },
   card: { gap: space.sm },
   cardTap: { gap: space.sm, minHeight: minTap },
-  image: { width: '100%', height: size.skeletonThumb + space.sm, borderRadius: radius.md, backgroundColor: color.muted },
+  image: { width: '100%', height: size.skeletonThumb + space.sm, borderRadius: radius.sm, backgroundColor: color.muted },
   placeholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.orangeSoft },
-  cardText: { gap: space.xxs },
+  // Card text and actions sit 4 pt in from the image edge (4223:5632).
+  cardText: { gap: space.xxs, paddingHorizontal: space.xs },
+  name: { ...type.headline, color: color.text },
   tags: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
-  cardActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  cardActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs },
   waiting: { ...type.callout, color: color.textSecondary, textAlign: 'center', paddingVertical: space.sm },
 });

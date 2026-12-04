@@ -12,6 +12,10 @@ export const color = {
   surface: '#fbf2f2', // bg/subtle
   muted: '#f3e3e5', // bg/muted
   strong: '#e9d3d6', // bg/strong
+  segmentTrack: '#f2dde0', // track of the segmented control (2.4 Group Hub 4223:5309)
+  // Initials avatar fills alternate between these two (Lobby → Remind Sam 4192:3149)
+  avatarPink: '#f1d0d5',
+  avatarAmber: '#ffe6b8',
 
   // Text
   text: '#2b1119', // text/primary (17.5:1 on bg)
@@ -69,6 +73,7 @@ export const radius = {
   md: 12, // Large button (4:157)
   lg: 16, // Card (28:5705)
   xl: 20, // Top corners of the bottom sheet (28:4876)
+  toggle: 16, // Toggle track (4208:4745)
   pill: 999, // Chip (4:170 is 17 on a 34 pt height, so a full pill)
 } as const;
 
@@ -111,6 +116,7 @@ export const size = {
   mapIcon: 18, // glyph inside a map button
   iconTile: 36, // rounded tile behind a row icon (2.1 Home 28:3386)
   homePhoto: 120, // height of the Up next photo (2.1 Home 28:3386)
+  toggle: { width: 51, height: 31, knob: 27, inset: 2 }, // Toggle (4208:4745)
   skeletonThumb: 88, // image block in a loading card (Loading Discover 4175:1254)
 } as const;
 
@@ -121,10 +127,17 @@ export const shadow = {
     { offsetX: 0, offsetY: 8, blurRadius: 24, spreadDistance: -4, color: 'rgba(66,28,46,0.09)' },
     { offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(66,28,46,0.05)' },
   ],
-  // Primary button on the screen frames (28:4908): 0 1 1 rgba(67,29,45,.12), 0 4 6 rgba(67,29,45,.28)
+  // Large primary button (Lobby → Remind Sam 4192:3149 footer): 0 4 12 -2 rgba(67,29,45,.28), 0 1 2 rgba(67,29,45,.12)
   button: [
-    { offsetX: 0, offsetY: 1, blurRadius: 1, color: 'rgba(67,29,45,0.12)' },
-    { offsetX: 0, offsetY: 4, blurRadius: 6, color: 'rgba(67,29,45,0.28)' },
+    { offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: -2, color: 'rgba(67,29,45,0.28)' },
+    { offsetX: 0, offsetY: 1, blurRadius: 2, color: 'rgba(67,29,45,0.12)' },
+  ],
+  // Small secondary button (4192:3149 "Copy", "Remind"): 0 2 6 rgba(67,29,45,.07)
+  buttonSecondary: [{ offsetX: 0, offsetY: 2, blurRadius: 6, color: 'rgba(67,29,45,0.07)' }],
+  // Input field (4192:2240 and 4223:5216): 0 4 12 -2 rgba(66,28,46,.07), 0 1 2 rgba(66,28,46,.06)
+  field: [
+    { offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: -2, color: 'rgba(66,28,46,0.07)' },
+    { offsetX: 0, offsetY: 1, blurRadius: 2, color: 'rgba(66,28,46,0.06)' },
   ],
 } as const;
 

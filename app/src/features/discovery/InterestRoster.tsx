@@ -1,12 +1,12 @@
 // Figma: 4169:369 the Interested row on 4.4 Event detail; 4197:3581 Event detail → Interested; 4263:7260 limited
 // visibility. Friends (people who share an active group with the viewer) are named; everyone else is a count (D26).
-import Feather from '@expo/vector-icons/Feather';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useState } from 'react';
 import { Avatar, AvatarStack, Button, Card, ErrorState, Label, Loading, Overline, Sheet } from '@/ui';
 import { color, minTap, opacity, size, space, type } from '@/ui/theme';
 import { supabase } from '@/lib/supabase';
+import { Icon } from '@/ui/Icon';
 
 type Roster = {
   total: number;
@@ -66,7 +66,7 @@ export function InterestRoster({ experienceId, userId }: { experienceId: string;
         <Label style={type.subhead}>{title}</Label>
         <Label style={styles.detail}>{detail}</Label>
       </View>
-      <Feather name="chevron-right" size={size.menuIcon} color={color.textSecondary} />
+      <Icon name="chevron-right" size={size.menuIcon} color={color.textSecondary} />
     </Pressable>
     <Sheet title={`Interested · ${data.total}`} visible={open} onClose={() => setOpen(false)}>
       {data.friends.length > 0 ? <>

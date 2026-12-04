@@ -1,11 +1,9 @@
 // What a feed row says and where it goes. The server sends ids, a kind and a few looked-up names; the words are
 // built here. A row the viewer can no longer open says so and carries no target.
-import type Feather from '@expo/vector-icons/Feather';
-import type { ComponentProps } from 'react';
 import { routeFor } from '../notifications/route';
 import type { ActivityItem } from './api';
+import type { IconName } from '@/ui/Icon';
 
-type IconName = ComponentProps<typeof Feather>['name'];
 
 export type RowAction = { label: string; href: string };
 
@@ -82,7 +80,7 @@ export function toRow(item: ActivityItem, now: number): Row {
         ? (open && item.at_time ? closesIn(item.at_time, now) : 'Voting has closed')
         : `${who} opened a vote`;
       return { ...row, title, detail: join(subject, group, item.my_status === 'voted' ? 'you voted' : notVoted && 'you haven’t voted'),
-        icon: item.kind === 'pick_closing' ? 'clock' : 'check-square',
+        icon: item.kind === 'pick_closing' ? 'clock' : 'list-checks',
         action: notVoted && row.href ? { label: 'Vote', href: row.href } : null };
     }
     case 'pick_result':
@@ -90,10 +88,10 @@ export function toRow(item: ActivityItem, now: number): Row {
     case 'material_change': {
       const confirm = item.my_status === 'needs_reconfirm' && item.target_state === 'sent';
       return { ...row, title: `Plan changed: ${subject}`, detail: join(group, when, confirm && 'confirm you can still make it'),
-        icon: 'edit-2', action: confirm && row.href ? { label: 'Reply', href: row.href } : null };
+        icon: 'pencil', action: confirm && row.href ? { label: 'Reply', href: row.href } : null };
     }
     case 'cancellation':
-      return { ...row, title: `Plan cancelled: ${subject}`, detail: join(group, when), icon: 'x-circle' };
+      return { ...row, title: `Plan cancelled: ${subject}`, detail: join(group, when), icon: 'circle-x' };
     case 'organizer_nudge': {
       const waiting = item.my_status === 'awaiting' && item.target_state === 'sent';
       return { ...row, title: `${who} is waiting for your reply`, detail: join(subject, group, when),

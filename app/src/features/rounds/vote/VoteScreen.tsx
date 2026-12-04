@@ -3,7 +3,6 @@
 //        4254:7202 No votes → Cancel plan? · 4254:7228 Vote → Plan cancelled
 // One ballot: every activity the person would do plus one time. The checks are local until Submit; "Vote sent" shows
 // only after submit_round_ballot returns an accepted ballot_version. After the close the same cards freeze.
-import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -11,7 +10,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   formatCardDateLine, formatCount, formatDate, formatDeadline, formatProgress, formatTime, formatTimeRange, joinMeta, META_SEPARATOR,
 } from '@/lib/format';
-import { Button, Card, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag } from '@/ui';
+import { Button, Card, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag, Toast, useToast } from '@/ui';
 import { color, minTap, opacity, radius, size, space, type } from '@/ui/theme';
 import { RoundCommandError } from '../availability/api';
 import { windowLabel } from '../availability/grid';
@@ -23,6 +22,7 @@ import {
   type Voter, type VoteRound,
 } from './api';
 import { VoteOptionCard } from './VoteOptionCard';
+import { Icon } from '@/ui/Icon';
 
 type Props = {
   viewerId: Id; roundId: Id; onBack: () => void; onOpenExperience: (id: Id) => void; onOpenPlan: (planId: Id) => void;
@@ -35,7 +35,6 @@ type Draft = { activities: Id[]; time: Id | null };
 type Time = GetRoundVoteResult['times'][number];
 
 const codeOf = (error: unknown) => (error instanceof RoundCommandError ? error.command.code : 'unknown');
-const TOAST_MS = 3000;
 
 /** When the plan would start with this activity: a fixed listing's session in the time, else the time itself. The time
  * is the one picked (or the winner) when the activity fits it, otherwise the first time it fits. */
@@ -77,7 +76,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   const people = useVoters(viewerId, roundId, tally);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const { message: toast, show: setToast } = useToast();
   const [sheet, setSheet] = useState<'tie' | 'close' | 'restart' | 'cancel' | null>(null);
   const expected = useRef<number | null>(null);
   const mutation = useRef({ key: '', id: '' });
@@ -90,11 +89,6 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const zone = round.time_zone;
   const ballot = round.ballot;
@@ -198,12 +192,12 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
     }
     return frame(<>
       <Empty icon="clock" title="No one voted" description={description} />
-      <Sheet title="Start a new vote?" visible={sheet === 'restart'} onClose={() => setSheet(null)}>
+      <Sheet title="Start a new vote?" showClose={false} visible={sheet === 'restart'} onClose={() => setSheet(null)}>
         <Text style={styles.callout}>You’ll start from the same options and time, and can change them before the vote opens. The new vote runs as long as the last one.</Text>
         <Button label="Start new vote" revised errorMessage="Couldn’t start a new vote. Try again." onPress={restart} />
         <Button label="Not now" variant="secondary" revised onPress={() => setSheet(null)} />
       </Sheet>
-      <Sheet title="Cancel this plan?" visible={sheet === 'cancel'} onClose={() => setSheet(null)}>
+      <Sheet title="Cancel this plan?" showClose={false} visible={sheet === 'cancel'} onClose={() => setSheet(null)}>
         <Text style={styles.callout}>{`${round.title} ends for everyone in the group. Nothing was booked, and you can start a new plan any time.`}</Text>
         <Button label="Cancel plan" revised errorMessage="Couldn’t cancel. Try again." onPress={cancel} />
         <Button label="Keep plan" variant="secondary" revised onPress={() => setSheet(null)} />
@@ -223,17 +217,14 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   else footer = <Button label="Submit vote" revised disabled={!canSubmit} errorMessage="Couldn’t send your vote. Try again." onPress={submit} />;
   const organizerOpen = editable && isOrganizer;
 
-  return <RoundFrame title="Vote" subtitle={round.title} onBack={onBack} footer={<View>
-    {toast && <View style={styles.toast} accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Feather name="check" size={size.mapIcon} color={color.onPrimary} />
-      <Text style={[type.subhead, styles.toastText]}>{toast}</Text>
-    </View>}
+  return <RoundFrame title="Vote" subtitle={round.title} onBack={onBack} gap={10} footer={<View>
+    <Toast message={toast} icon={<Icon name="check" size={size.mapIcon} color={color.onPrimary} />} />
     {footer}
   </View>}>
     {refreshFailed && <RefreshNotice onRetry={onRefresh} />}
     <StatusCard closed={!editable} confirmed={!!winner} tally={tally} zone={zone} now={now}
       action={organizerOpen && tally.voted < tally.eligible
-        ? <Button label="Remind" size="compact" variant="secondary" accessibilityLabel="Remind everyone who hasn’t voted"
+        ? <Button label="Remind" size="small" variant="secondary" accessibilityLabel="Remind everyone who hasn’t voted"
           errorMessage="Couldn’t send. Try again." onPress={remind} /> : null} />
     {notice && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
     <Overline accessibilityRole="header">{editable ? 'Activity · pick all you’d do' : 'Activity'}</Overline>
@@ -244,52 +235,59 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
       picked={winner?.experience_id === a.experience_id} onToggle={() => toggleActivity(a.experience_id)}
       onDetails={() => onOpenExperience(a.experience_id)} />)}
     <Overline accessibilityRole="header">Time</Overline>
-    <Card variant="dense" style={styles.times}>
-      {tally.times.map(t => {
-        const fits = timeFits(t.experience_ids);
-        const label = windowLabel(t.start_at, t.end_at, zone);
-        const votes = formatCount(t.votes, 'vote');
-        const free = freeText(t.free_count, tally.eligible);
-        const selected = picks.time === t.time_id;
-        const why = editable && !fits ? 'Doesn’t fit the activities you picked' : null;
-        const row = <View style={styles.timeRow}>
+    {tally.times.map(t => {
+      const fits = timeFits(t.experience_ids);
+      const label = windowLabel(t.start_at, t.end_at, zone);
+      const votes = formatCount(t.votes, 'vote');
+      const free = freeText(t.free_count, tally.eligible);
+      const selected = picks.time === t.time_id;
+      const why = editable && !fits ? 'Doesn’t fit the activities you picked' : null;
+      const share = tally.eligible > 0 ? Math.min(1, t.votes / tally.eligible) : 0;
+      const card = <Card variant="dense" style={[styles.timeCard, selected && editable && styles.timeSelected]}>
+        <View style={styles.timeRow}>
           {editable && <View style={[styles.box, selected && styles.boxOn]}>
-            {selected && <Feather name="check" size={size.mapIcon} color={color.onPrimary} />}</View>}
+            {selected && <Icon name="check" size={size.mapIcon - 2} color={color.onPrimary} />}</View>}
           <View style={styles.flex}>
             <Text style={type.bodyStrong}>{label}</Text>
             {free && <Text style={styles.caption}>{free}</Text>}
             {why && <Text style={styles.caption}>{why}</Text>}
           </View>
-          <Text style={styles.caption}>{votes}</Text>
+          <Text style={styles.votes}>{votes}</Text>
           {winner?.time_id === t.time_id && <Tag label="Picked" variant="dark" />}
-        </View>;
-        const spoken = [label, free, votes, why, winner?.time_id === t.time_id && 'picked'].filter(Boolean).join(', ');
-        return editable
-          ? <Pressable key={t.time_id} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: !fits }}
-            accessibilityLabel={spoken} disabled={!fits} onPress={() => edit({ time: t.time_id })}
-            style={[styles.hit, !fits && styles.dim]}>{row}</Pressable>
-          : <View key={t.time_id} accessible accessibilityLabel={spoken}>{row}</View>;
-      })}
-    </Card>
+        </View>
+        <View style={styles.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={[styles.fill, { width: `${Math.round(share * 100)}%` }]} />
+        </View>
+      </Card>;
+      const spoken = [label, free, votes, why, winner?.time_id === t.time_id && 'picked'].filter(Boolean).join(', ');
+      return editable
+        ? <Pressable key={t.time_id} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: !fits }}
+          accessibilityLabel={spoken} disabled={!fits} onPress={() => edit({ time: t.time_id })}
+          style={!fits && styles.dim}>{card}</Pressable>
+        : <View key={t.time_id} accessible accessibilityLabel={spoken}>{card}</View>;
+    })}
     {editable && timeExtra?.(id => edit({ time: id }))}
     {organizerOpen && <LinkRow icon="lock" label="Close vote" onPress={() => setSheet('close')} />}
     <LinkRow icon="shuffle" label="Built-in tie-breaker" onPress={() => setSheet('tie')} />
-    <Sheet title="How ties are broken" visible={sheet === 'tie'} onClose={() => setSheet(null)}>
+    <Sheet title="How ties are broken" showClose={false} visible={sheet === 'tie'} onClose={() => setSheet(null)}>
       <Text style={styles.callout}>Most votes wins. If it’s still tied, the earliest time wins, then the option added first.</Text>
       <Button label="Got it" revised onPress={() => setSheet(null)} />
     </Sheet>
-    <Sheet title="Close the vote now?" visible={sheet === 'close'} onClose={() => setSheet(null)}>
+    <Sheet title="Close the vote now?" showClose={false} visible={sheet === 'close'} onClose={() => setSheet(null)}>
       <Text style={styles.callout}>{`${formatProgress(tally.voted, tally.eligible, 'voted')}. The top choice becomes the plan, and no one can change their vote after this.`}</Text>
       <Button label="Close vote now" revised errorMessage="Couldn’t close. Try again."
         onPress={async () => { await close(); setSheet(null); }} />
+      <Button label="Not now" variant="secondary" revised onPress={() => setSheet(null)} />
     </Sheet>
   </RoundFrame>;
 }
 
+// "Close vote", "Built-in tie-breaker" and "Suggest another time" are their own cards: px16 py12, a bare 20 pt icon and
+// Subhead text (4207:4571).
 function LinkRow({ icon, label, onPress }: { icon: 'lock' | 'shuffle'; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
-    <Card variant="dense" style={styles.linkRow}>
-      <Feather name={icon} size={size.mapIcon} color={color.text} />
+    <Card style={styles.linkRow}>
+      <Icon name={icon} size={20} color={color.text} />
       <Text style={[type.subhead, styles.flex]}>{label}</Text>
     </Card>
   </Pressable>;
@@ -305,7 +303,7 @@ function StatusCard({ closed, confirmed, tally, zone, now, action }: {
     : joinMeta([`${formatDate(tally.vote_by, { timeZone: zone })} at ${formatTime(tally.vote_by, { timeZone: zone, style: 'full' })}`, progress]);
   return <Card style={styles.status}>
     <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Feather name={closed ? 'check' : 'clock'} size={size.mapIcon} color={color.text} />
+      <Icon name={closed ? 'check' : 'clock'} size={size.mapIcon} color={color.text} />
     </View>
     <View style={styles.flex} accessible accessibilityLabel={`${title}. ${detail}`}>
       <Text style={type.bodyStrong}>{title}</Text>
@@ -320,20 +318,22 @@ const styles = StyleSheet.create({
   flex: { flex: 1, gap: space.xxs },
   footer: { gap: space.sm },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
+  tile: { width: size.iconTile, height: size.iconTile, borderRadius: 9, borderWidth: 1, borderColor: color.tileBorder,
     backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   caption: { ...type.caption, color: color.textSecondary },
   callout: { ...type.callout, color: color.textSecondary },
   notice: { ...type.callout, color: color.orangeInk, backgroundColor: color.orangeSoft, padding: space.md, borderRadius: radius.md },
-  times: { gap: space.xs },
-  hit: { minHeight: minTap, justifyContent: 'center' },
+  // Time card: px16 py12 gap 10; the chosen one has a 1.5 primary border. The border is always there (transparent when
+  // unchosen) and the padding gives its width back, so choosing never shifts the list.
+  timeCard: { gap: 10, paddingHorizontal: space.lg - 1.5, paddingVertical: space.md - 1.5, borderWidth: 1.5, borderColor: 'transparent' },
+  timeSelected: { borderColor: color.primary },
+  votes: { ...type.captionStrong, color: color.textSecondary },
+  track: { height: 6, borderRadius: 3, backgroundColor: color.muted, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: color.primary },
   dim: { opacity: opacity.disabled },
-  timeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.xs },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 40 },
   box: { width: BOX, height: BOX, borderRadius: radius.xs, borderWidth: 1.5, borderColor: color.lineStrong,
     alignItems: 'center', justifyContent: 'center', backgroundColor: color.bg },
   boxOn: { backgroundColor: color.primary, borderColor: color.primary },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
-  toast: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg,
-    paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: color.primary, marginBottom: space.sm },
-  toastText: { color: color.onPrimary },
 });

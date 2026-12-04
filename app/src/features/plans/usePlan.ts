@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { fetchPlan, planKey } from './plan';
+import { uniqueChannel } from '../../lib/channel';
 
 // Realtime only says "something changed"; the plan is always reread through react-query.
 // While the channel isn't connected, a 5 s poll keeps counts close to live.
@@ -14,7 +15,7 @@ export function usePlan(planId: string) {
 
   useEffect(() => {
     const invalidate = () => { void queryClient.invalidateQueries({ queryKey: planKey(planId) }); };
-    const channel = supabase.channel(`plan:${planId}`)
+    const channel = supabase.channel(uniqueChannel(`plan:${planId}`))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rsvps', filter: `plan_id=eq.${planId}` }, invalidate)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_revisions', filter: `plan_id=eq.${planId}` }, invalidate)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plans', filter: `id=eq.${planId}` }, invalidate)

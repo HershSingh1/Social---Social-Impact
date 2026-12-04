@@ -18,7 +18,8 @@ function mockBuilder(table: string) {
 jest.mock('../../../lib/supabase', () => ({ supabase: { rpc: (fn: string, args?: Record<string, unknown>) => mockRpc(fn, args), from: (table: string) => mockBuilder(table) } }));
 let mockKey = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `key-${++mockKey}` }));
-jest.mock('../../auth', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
+let mockSession: { user: { id: string } } | null = { user: { id: 'me' } };
+jest.mock('../../auth', () => ({ useAuth: () => ({ session: mockSession }) }));
 const mockBack = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({ router: { back: () => mockBack(), push: jest.fn() }, useLocalSearchParams: () => mockParams }));
@@ -53,8 +54,15 @@ async function fillEverything() {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks(); mockRows = []; mockParams = {};
+  jest.clearAllMocks(); mockRows = []; mockParams = {}; mockSession = { user: { id: 'me' } };
   mockRpc.mockResolvedValue({ data: 'submission-1', error: null });
+});
+
+test('signing out while the screen is open renders nothing instead of crashing', async () => {
+  const view = await render(wrap(<PublishScreen />));
+  mockSession = null;
+  await view.rerender(wrap(<PublishScreen />));
+  expect(screen.queryByText('Publish event')).toBeNull();
 });
 
 test('the form leaves out organization posting, verification and open event groups', async () => {

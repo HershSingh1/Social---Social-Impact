@@ -1,12 +1,12 @@
 // Figma 4197:4130 Post an event, location. Searching asks the phone's geocoder, so no coordinates reach us except the
 // ones of the place the person picks. "Use my current location" asks for permission only when tapped (rule 6); if it is
 // denied, the search and the typed address still work. Picking nothing leaves the draft as it was.
-import Feather from '@expo/vector-icons/Feather';
 import * as Location from 'expo-location';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Label, Sheet, TextField } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
+import { Icon } from '@/ui/Icon';
 
 export type Place = { location: string; lat?: number; lng?: number };
 type Found = { title: string; detail: string; lat: number; lng: number };
@@ -32,7 +32,7 @@ async function search(query: string): Promise<Found[]> {
 function Row({ icon, title, detail, onPress }: { icon: 'navigation' | 'map-pin'; title: string; detail?: string; onPress: () => void | Promise<void> }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={detail ? `${title}, ${detail}` : title} onPress={() => { void onPress(); }} style={styles.row}>
     <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Feather name={icon} size={size.mapIcon} color={color.text} />
+      <Icon name={icon} size={size.mapIcon} color={color.text} />
     </View>
     <View style={styles.text}>
       <Label style={type.bodyStrong}>{title}</Label>

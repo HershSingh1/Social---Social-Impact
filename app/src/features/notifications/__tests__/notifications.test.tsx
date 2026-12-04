@@ -46,7 +46,8 @@ jest.mock('expo-notifications', () => ({
 }));
 let mockLast: unknown = null;
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
+const mockBack = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), back: () => mockBack() } }));
 
 const UNDETERMINED: Perm = { granted: false, canAskAgain: true, status: 'undetermined' };
 const GRANTED: Perm = { granted: true, canAskAgain: true, status: 'granted' };
@@ -119,13 +120,23 @@ test('quiet hours start off with 10 PM to 8 AM ready, and a failed save keeps th
     { enabled: true, start_time: '22:00', end_time: '08:00', time_zone: expect.any(String) }));
 });
 
+test('the nav bar has a Back button, and the rows carry no On or Off text beside the switches', async () => {
+  await wrap(<NotificationSettingsScreen />);
+  expect(await screen.findByLabelText('Plan sent to you')).toBeTruthy();
+  // The quiet hours row still reads "Off" when no window is set; the seven switch rows have no such text.
+  expect(screen.queryByText('On')).toBeNull();
+  expect(screen.getAllByText('Off')).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 test('settings shows seven switches, on unless the person turned one off, and saves a change', async () => {
   mockPrefs = [{ kind: 'pick_result', enabled: false }];
   await wrap(<NotificationSettingsScreen />);
   expect(await screen.findByLabelText('Plan sent to you')).toBeTruthy();
   expect(screen.getAllByRole('switch')).toHaveLength(7);
-  expect(screen.getByLabelText('Pick result').props.value).toBe(false);
-  expect(screen.getByLabelText('Pick opened').props.value).toBe(true);
+  expect(screen.getByLabelText('Pick result').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByLabelText('Pick opened').props.accessibilityState.checked).toBe(true);
   await fireEvent(screen.getByLabelText('Pick opened'), 'valueChange', false);
   await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('set_notification_pref', { kind: 'pick_opened', enabled: false }));
 });
@@ -136,7 +147,7 @@ test('a switch that fails to save stays where it was and says so under the row',
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
   await fireEvent(screen.getByLabelText('Plan cancelled'), 'valueChange', false);
   expect(await screen.findByText('Couldn’t save. Try again.')).toBeTruthy();
-  expect(screen.getByLabelText('Plan cancelled').props.value).toBe(true);
+  expect(screen.getByLabelText('Plan cancelled').props.accessibilityState.checked).toBe(true);
 });
 
 test('denied in iPhone Settings: the switches are read-only and a button opens iPhone Settings', async () => {

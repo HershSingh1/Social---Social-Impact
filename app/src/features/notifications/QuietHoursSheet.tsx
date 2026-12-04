@@ -2,8 +2,8 @@
 // native time wheels, and Done, which saves. Saving failures stay under the button and keep the chosen times.
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
-import { Button, Label, Sheet } from '../../ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Button, Label, Sheet, Toggle } from '../../ui';
 import { color, minTap, space, type } from '../../ui/theme';
 import { DEFAULT_QUIET_HOURS, deviceZone, fromWheel, hourLabel, saveQuietHours, toWheel, type QuietHours } from './quietHours';
 
@@ -33,7 +33,7 @@ export function QuietHoursSheet({ visible, saved, onClose, onSaved }: {
     <Label style={styles.secondary}>No notifications in this window. Voting deadlines still arrive after it ends.</Label>
     <View style={styles.row}>
       <Label style={type.bodyStrong}>Quiet hours</Label>
-      <Switch accessibilityLabel="Quiet hours" value={enabled} onValueChange={setEnabled} trackColor={{ true: color.primary }} />
+      <Toggle accessibilityLabel="Quiet hours" value={enabled} onValueChange={setEnabled} />
     </View>
     {(['start', 'end'] as Edge[]).map(edge => {
       const [value, set, label] = times[edge];

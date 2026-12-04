@@ -5,6 +5,7 @@ import { logEvent } from '@/lib/analytics';
 import { avatarUrl } from '@/lib/avatar';
 import { supabase } from '@/lib/supabase';
 import { addDraftOption, EMPTY_DRAFT, type DraftOption, type PickDraft, type VoteValue } from './model';
+import { uniqueChannel } from '../../lib/channel';
 
 const DRAFT_KEY = 'sidequest:pick-draft:v1';
 export const pickKey = (id: string) => ['pick', id] as const;
@@ -175,7 +176,7 @@ export function usePick(id: string) {
   useEffect(() => {
     if (!id) return;
     const refresh = () => { void client.invalidateQueries({ queryKey: pickKey(id) }); };
-    const channel = supabase.channel(`pick-${id}`)
+    const channel = supabase.channel(uniqueChannel(`pick-${id}`))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'option_tallies' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pick_voter_status', filter: `pick_id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pick_options', filter: `pick_id=eq.${id}` }, refresh)

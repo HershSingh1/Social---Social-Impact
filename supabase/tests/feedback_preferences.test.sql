@@ -40,12 +40,12 @@ insert into attendance (plan_id, user_id, attended) values (pg_temp.id('draft'),
 
 select has_table('public', 'feedback', 'feedback exists');
 select has_table('public', 'preferences', 'preferences exists');
-select has_function('public', 'set_feedback', array['uuid','text','text[]','text','boolean'], 'set_feedback has the agreed arguments');
+select has_function('public', 'set_feedback', array['uuid','text','text[]','text','boolean','smallint'], 'set_feedback has the agreed arguments, stars last');
 select has_function('public', 'delete_feedback', array['uuid'], 'delete_feedback has the agreed arguments');
 select has_function('public', 'set_preferences', array['text[]','text[]','text'], 'set_preferences exists');
 select has_function('public', 'clear_preferences', array[]::text[], 'clear_preferences has no arguments');
 select has_function('public', 'feedback_summary', array['uuid'], 'feedback_summary has the agreed arguments');
-select ok(not has_function_privilege('anon', 'public.set_feedback(uuid,text,text[],text,boolean)', 'EXECUTE')
+select ok(not has_function_privilege('anon', 'public.set_feedback(uuid,text,text[],text,boolean,smallint)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.delete_feedback(uuid)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.set_preferences(text[],text[],text)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.clear_preferences()', 'EXECUTE')
@@ -293,6 +293,32 @@ select throws_ok($$select delete_feedback(pg_temp.id('past'))$$, 'P0001', 'profi
 set local role anon;
 select throws_ok($$select feedback_summary(pg_temp.id('past'))$$, '42501', null, 'Signed-out calls cannot read the summary');
 set local role authenticated;
+
+-- Private stars (R1): 1 to 5, saved by their author through set_feedback, readable only by that author.
+-- a was marked as not going above; put them back so they can rate again.
+reset role;
+update attendance set attended = 'yes' where plan_id = pg_temp.id('past') and user_id = pg_temp.id('a');
+set local role authenticated;
+select pg_temp.as_user('a');
+select lives_ok($$select set_feedback(pg_temp.id('past'), 'would_do_again', array['Great for groups'], 'SECRET-A-REASON', false, 4::smallint)$$, 'Stars are saved with the rating');
+select is((select stars from feedback where plan_id = pg_temp.id('past')), 4::smallint, 'and read back by their author');
+select lives_ok($$select set_feedback(pg_temp.id('past'), 'would_do_again', array['Great for groups'], 'SECRET-A-REASON', false)$$, 'The old five-argument call still works');
+select is((select stars from feedback where plan_id = pg_temp.id('past')), 4::smallint, 'and keeps the stars already saved');
+select throws_ok($$select set_feedback(pg_temp.id('past'), 'maybe', '{}', null, false, 6::smallint)$$, 'P0001', 'invalid_stars', 'Six stars are refused');
+select throws_ok($$select set_feedback(pg_temp.id('past'), 'maybe', '{}', null, false, 0::smallint)$$, 'P0001', 'invalid_stars', 'Zero stars are refused');
+select is((select stars from feedback where plan_id = pg_temp.id('past')), 4::smallint, 'Refused calls changed nothing');
+select throws_ok($$insert into feedback (plan_id, user_id, rating, stars) values (pg_temp.id('cancelled'), pg_temp.id('a'), 'maybe', 9)$$, '42501', null, 'Clients cannot write the table, stars included');
+select lives_ok($$select set_feedback(pg_temp.id('past'), null, null, null, false, 5::smallint)$$, 'Stars with no rating keep the existing answer');
+select is((select rating from feedback where plan_id = pg_temp.id('past')), 'would_do_again', 'the rating is unchanged');
+select is((select stars from feedback where plan_id = pg_temp.id('past')), 5::smallint, 'and the stars are replaced');
+select pg_temp.as_user('c');
+select is((select count(*) from feedback where user_id = pg_temp.id('a')), 0::bigint, 'Nobody else reads another person''s stars');
+select pg_temp.as_user('maya');
+select lives_ok($$select set_feedback(pg_temp.id('past'), null, null, null, false, 2::smallint)$$, 'A first rating can be stars alone');
+select is((select rating from feedback where plan_id = pg_temp.id('past')), 'not_for_me', 'it gets the answer that matches 2 stars');
+select lives_ok($$select delete_feedback(pg_temp.id('past'))$$, 'maya removes it again');
+select pg_temp.as_user('e');
+select throws_ok($$select set_feedback(pg_temp.id('past'), null, null, null, false, 5::smallint)$$, '42501', 'not_attended', 'Stars follow the same attendance rule');
 
 -- Deleting an account takes feedback and preferences with it.
 select pg_temp.as_user('b');
