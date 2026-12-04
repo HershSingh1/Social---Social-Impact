@@ -91,13 +91,14 @@ export function TextField({ label, error, style, revised = false, accessibilityL
 // Figma 4.1 Discover · parity (4322:7779): selected is amber (#ffdfa6, 1.5 #eda545 border, soft amber shadow), unselected
 // is white with a 1 pt #e2cbcf border. No check mark, as in Figma; screen readers get the checked state.
 // `variant` is kept so existing callers compile; the amber fill now belongs to the selected state, not to a variant.
-export function Chip({ label, selected = false, disabled = false, onPress }: {
-  label: string; selected?: boolean; disabled?: boolean; variant?: 'default' | 'quick'; onPress: () => void;
+// `warm` is the chip on 6.2 Album's "How was it?" card (4208:5403): selected fills yellow with an orange 1.5 pt border, no shadow.
+export function Chip({ label, selected = false, disabled = false, variant = 'default', onPress }: {
+  label: string; selected?: boolean; disabled?: boolean; variant?: 'default' | 'quick' | 'warm'; onPress: () => void;
 }) {
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label}
     accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress}
     style={[styles.hitArea, styles.hug]}>
-    <View style={[styles.chip, selected ? styles.chipSelected : styles.chipDefault,
+    <View style={[styles.chip, selected ? (variant === 'warm' ? styles.chipWarm : styles.chipSelected) : styles.chipDefault,
       disabled && styles.disabled]}>
       <Label style={[type.subhead, { color: selected ? color.primary : color.text }]}>{label}</Label>
     </View>
@@ -361,6 +362,7 @@ const styles = StyleSheet.create({
     boxShadow: [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(67,29,45,0.06)' }] },
   chipSelected: { backgroundColor: color.quickChip, borderWidth: 1.5, borderColor: color.quickChipBorder,
     boxShadow: [{ offsetX: 0, offsetY: 3, blurRadius: 8, spreadDistance: -1, color: 'rgba(201,130,42,0.22)' }] },
+  chipWarm: { backgroundColor: color.quickChip, borderWidth: 1.5, borderColor: color.quickChipBorder },
   card: { paddingHorizontal: inset.cardX, paddingVertical: inset.cardY, gap: space.md, backgroundColor: color.bg,
     borderRadius: radius.lg, boxShadow: [...shadow.card] },
   // Initials avatar (4192:3149): pink or amber fill, 2 pt white border, ink #431d2d.

@@ -1,4 +1,4 @@
-// Figma: 6.3 My Profile 4223:6224 (file 2kbelG2zUMSgjLrSy0YLUF), with the edit-interests sheet 4209:5305 and the levels
+// Figma: 6.3 My Profile 4223:6224 (interest chips use the selected style, as on 1.4) (file 2kbelG2zUMSgjLrSy0YLUF), with the edit-interests sheet 4209:5305 and the levels
 // sheet 4199:4317. The Bucket list card shows the first two ideas on My list (6.4 Bucket List 4223:6286 has the rest).
 import { useQuery } from '@tanstack/react-query';
 import { type Href, router, useFocusEffect } from 'expo-router';
@@ -6,13 +6,14 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
 import { Avatar, Button, Card, Empty, ErrorState, Label, Loading, RefreshNotice, Screen } from '../../ui';
-import { color, inset, minTap, radius, size, space, type } from '../../ui/theme';
+import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { loadOwnProfile, ownProfileKey, type OwnProfile } from '../auth/api';
 import { MIN_INTERESTS } from '../auth/onboarding';
 import { type BucketIdea, fetchIdeasPage, ideasKey, planHref } from '../bucket/ideas';
 import { fetchInterests, interestsKey } from '../quiz/quiz';
 import { fetchProfileSummary, profileSummaryKey, type ProfileSummary } from './api';
 import { EditInterestsSheet } from './EditInterestsSheet';
+import { InterestChip } from './InterestChip';
 import { chosenInterests, interestLabel } from './interests';
 import { levelProgress, type LevelProgress } from './levels';
 import { LevelsSheet } from './LevelsSheet';
@@ -61,7 +62,7 @@ export function ProfileScreen({ userId }: { userId: string }) {
         </Pressable>}
       </View>
       {interests.data ? chosen.length > 0
-        ? <View style={styles.chips}>{chosen.map(id => <View key={id} style={styles.chip}><Label style={type.subhead}>{interestLabel(id)}</Label></View>)}</View>
+        ? <View style={styles.chips}>{chosen.map(id => <InterestChip key={id} label={interestLabel(id)} />)}</View>
         : <Empty icon="heart" title="No interests yet" description={`Pick at least ${MIN_INTERESTS} and Discover lists your matches first.`}
           action={{ label: 'Add interests', onPress: () => setSheet('interests') }} />
         : interests.isError ? <ErrorState message="Couldn’t load your interests." onRetry={async () => { await refetchInterests(); }} />
@@ -161,7 +162,5 @@ const styles = StyleSheet.create({
   ideaTitle: { flex: 1 },
   box: { width: 22, height: 22, borderRadius: radius.xs, borderWidth: 1.5, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },
   boxDone: { backgroundColor: color.primary, borderColor: color.primary },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.xs, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: color.orangeSoft, borderWidth: 1.5, borderColor: color.orange },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 });

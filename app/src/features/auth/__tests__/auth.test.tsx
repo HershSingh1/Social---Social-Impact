@@ -171,15 +171,15 @@ async function reachInterests() {
 }
 const chip = (name: string) => act(async () => fireEvent.press(screen.getByRole('checkbox', { name })));
 
-test('interests: Continue waits for 3, then saves them as yes with the spend through set_profile_defaults', async () => {
+test('interests: Continue waits for 3 and says so, then saves them as yes with the spend through set_profile_defaults', async () => {
   await reachInterests();
   mockRpc.mockClear();
   await chip('Brunch');
   await chip('Hiking');
-  expect(screen.getByRole('button', { name: 'Continue · 2 selected' }).props.accessibilityState.disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Continue. Pick at least 3 interests first' }).props.accessibilityState.disabled).toBe(true);
   await chip('Film');
-  await act(async () => fireEvent.press(screen.getByRole('radio', { name: '$$, Under $50' })));
-  await tap('Continue · 3 selected');
+  await act(async () => fireEvent.press(screen.getByRole('tab', { name: '$$' })));
+  await tap('Continue');
   expect(mockRpc).toHaveBeenNthCalledWith(1, 'set_interests', { answers: { brunch: 'yes', hiking: 'yes', film: 'yes' } });
   expect(mockRpc).toHaveBeenNthCalledWith(2, 'set_profile_defaults', { budget_cap: 50 });
   expect(await screen.findByText('Connect your calendar')).toBeTruthy();
@@ -197,7 +197,7 @@ test('a failed save keeps the picks and shows Try again text under the button', 
   await reachInterests();
   mockRpc.mockResolvedValue({ error: { message: 'offline' } });
   await chip('Brunch'); await chip('Hiking'); await chip('Film');
-  await tap('Continue · 3 selected');
+  await tap('Continue');
   expect(screen.getByText(/Couldn’t save your answers/)).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Film' }).props.accessibilityState.checked).toBe(true);
 });
@@ -210,7 +210,7 @@ test('calendar step: nothing is requested until Connect is tapped, and a denial 
   await tap('Connect Apple Calendar');
   expect(mockCalendarRequest).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/Calendar access wasn’t allowed/)).toBeTruthy();
-  await tap('Skip for now');
+  await tap('Continue');
   expect(await AsyncStorage.getItem('sidequest.onboarding.u1')).toBeNull();
 });
 
@@ -219,7 +219,8 @@ test('calendar step: granting shows Connected', async () => {
   await tap('Skip');
   mockCalendarRequest.mockResolvedValue({ granted: true });
   await tap('Connect Google Calendar');
-  expect(screen.getAllByText('Connected')).toHaveLength(2);
+  expect(screen.getAllByText('Connected')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Connect Apple Calendar' })).toBeTruthy();
 });
 
 test('reopening resumes at the first unfinished step; people with a name and no marker are done', async () => {

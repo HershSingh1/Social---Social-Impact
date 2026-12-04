@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { fetchRoster, rosterKey } from './api';
+import { uniqueChannel } from '../../lib/channel';
 
 // Realtime only tells us "something changed"; the list itself is always read through react-query.
 // Until the channel reports SUBSCRIBED (or after it drops) a 5 s poll keeps the list within the P0-03 target.
@@ -14,7 +15,7 @@ export function useGroupRoster(groupId: string) {
 
   useEffect(() => {
     const invalidate = () => { void queryClient.invalidateQueries({ queryKey: rosterKey(groupId) }); };
-    const channel = supabase.channel(`group-members:${groupId}`)
+    const channel = supabase.channel(uniqueChannel(`group-members:${groupId}`))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members', filter: `group_id=eq.${groupId}` }, invalidate)
       .subscribe(status => {
         const subscribed = status === 'SUBSCRIBED';
