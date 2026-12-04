@@ -8,6 +8,6 @@ export default function CreateRoute() {
   const { session } = useAuth();
   if (!session) return null;
   return <CreateSheet userId={session.user.id} groupId={group || undefined} onClose={() => router.back()}
-    onNewGroup={() => router.replace('/groups/new')}
+    onNewGroup={() => router.replace('/groups/new')} onJoin={() => router.replace('/join')}
     onNewPlan={groupId => router.replace({ pathname: '/round/new', params: { group: groupId } })} />;
 }

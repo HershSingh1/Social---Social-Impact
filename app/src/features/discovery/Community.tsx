@@ -1,11 +1,11 @@
 // Figma: 4174:1178 Discover · Community, 4174:1761 Premium information.
-import Feather from '@expo/vector-icons/Feather';
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Avatar, Button, Card, Label, Sheet } from '@/ui';
 import { color, inset, minTap, radius, size, space, type } from '@/ui/theme';
 import { cardMeta, type Origin } from './catalog';
 import { useAuthorName } from './localSpots';
 import type { Experience } from './useExperiences';
+import { Icon } from '@/ui/Icon';
 
 export function DiscoverSegments({ community, onChoose, onPremium }: {
   community: boolean; onChoose: (community: boolean) => void; onPremium: () => void;
@@ -36,7 +36,7 @@ export function CommunityControls({ mode, typed, onSearch, onMode, onShare }: {
   return <>
     <View style={styles.controls}>
       <View style={styles.search}>
-        <Feather name="search" size={size.mapIcon} color={color.textSecondary} />
+        <Icon name="search" size={size.mapIcon} color={color.textSecondary} />
         <TextInput accessibilityLabel="Search" value={typed} onChangeText={onSearch} style={styles.input}
           placeholder="Find local experiences" placeholderTextColor={color.textMuted} autoCorrect={false} clearButtonMode="while-editing" />
       </View>
@@ -48,9 +48,9 @@ export function CommunityControls({ mode, typed, onSearch, onMode, onShare }: {
     {onShare && <Pressable accessibilityRole="button" accessibilityLabel="Share an experience" onPress={onShare}>
       <Card variant="dense">
         <View style={styles.row}>
-          <View style={styles.accentIcon}><Feather name="plus" size={size.mapIcon} color={color.text} /></View>
+          <View style={styles.accentIcon}><Icon name="plus" size={size.mapIcon} color={color.text} /></View>
           <Label style={[type.subhead, styles.flex]}>Share an experience</Label>
-          <Feather name="chevron-right" size={size.mapIcon} color={color.text} />
+          <Icon name="chevron-right" size={size.mapIcon} color={color.text} />
         </View>
       </Card>
     </Pressable>}
@@ -85,7 +85,7 @@ export function PremiumInformation({ visible, onClose }: { visible: boolean; onC
       'Timing, cost and tips from the people who shared them',
       'Suggestions tailored to your interests',
     ].map(line => <View key={line} style={styles.row}>
-      <Feather name="check" size={size.mapIcon} color={color.text} accessible={false} />
+      <Icon name="check" size={size.mapIcon} color={color.text} accessible={false} />
       <Label style={[type.subhead, styles.flex]}>{line}</Label>
     </View>)}
     <Button label="Got it" onPress={onClose} />

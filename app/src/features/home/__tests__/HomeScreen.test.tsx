@@ -50,21 +50,23 @@ test('Ready: greeting, Up next card, Needs your input and Your groups, each open
   expect(screen.getByText('4 going')).toBeTruthy();
   expect(screen.getByText(/CST|CDT/)).toBeTruthy();
 
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'View plan, Comedy Night at Cap City' })));
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: /^Comedy Night at Cap City, .*, Friday Crew$/ })));
   expect(mockPush).toHaveBeenCalledWith('/plan/p1');
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Vote: Vote on Saturday plans' })));
   expect(mockPush).toHaveBeenCalledWith('/pick/k1');
   await act(async () => fireEvent.press(screen.getByRole('button', { name: /^Friday Crew, Plan confirmed/ })));
   expect(mockPush).toHaveBeenCalledWith('/groups/g1');
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Join with code' })));
-  expect(mockPush).toHaveBeenCalledWith('/join');
+  await act(async () => fireEvent.press(screen.getByRole('link', { name: 'See all groups' })));
+  expect(mockPush).toHaveBeenCalledWith('/groups');
 });
 
-test('All plans sits beside Up next and opens the plans list with drafts, even while loading', async () => {
-  mockHub = query({ isPending: true });
+test('the parity frame has no All plans, View plan, Join with code, Manage groups or + on Home', async () => {
   await show();
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'All plans, including drafts' })));
-  expect(mockPush).toHaveBeenCalledWith('/plan');
+  expect(screen.queryByText('All plans')).toBeNull();
+  expect(screen.queryByText('View plan')).toBeNull();
+  expect(screen.queryByText('Join with code')).toBeNull();
+  expect(screen.queryByText('Manage groups')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New group' })).toBeNull();
 });
 
 test('a plan waiting on an RSVP gets an Answer button and counts toward the total', async () => {

@@ -1,7 +1,6 @@
 // Frame: `TEC-109 · Profile defaults and photo (P0-17) · draft`, Figma 4145:12152 (file MkYNxuYFuktTR0yGExJnK7), boards B to F:
 // nothing set, saved, field error, error on save, loading. The Profile tab is not built, so this opens from Settings.
 // C5: these values are stored and shown here only. They do not start the price filter.
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -9,13 +8,14 @@ import { Button, Card, Chip, ErrorState, Label, Loading, Screen, TextField } fro
 import { color, radius, space, type } from '../../ui/theme';
 import { BudgetOptIn } from '../budget/BudgetOptIn';
 import { budgetText, defaultsKey, fetchDefaults, parseBudget, SAVE_FAILED, saveDefaults, TRANSPORT, type Defaults, type Transport } from './defaults';
+import { Icon } from '@/ui/Icon';
 
 const PRIVACY = 'Only you can see this. It is never shown to your groups or copied into a plan.';
 
 function Privacy() {
   return <Card><View style={styles.privacy}>
     <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Ionicons name="lock-closed-outline" size={18} color={color.text} />
+      <Icon name="lock" size={18} color={color.text} />
     </View>
     <Label style={styles.flex}>{PRIVACY}</Label>
   </View></Card>;
@@ -79,7 +79,7 @@ function Form({ userId, saved }: { userId: string; saved: Defaults }) {
       <Button label="Try again" variant="secondary" onPress={save} />
     </>}
     {justSaved && <View style={styles.saved} accessible accessibilityLiveRegion="polite" accessibilityLabel="Saved just now">
-      <Ionicons name="checkmark" size={16} color={color.text} />
+      <Icon name="check" size={16} color={color.text} />
       <Label style={type.bodyStrong}>Saved just now</Label>
     </View>}
   </Screen>;

@@ -7,6 +7,7 @@ import { listedSessions, newDraft, validateDraft, type PlanDraft } from '../draf
 
 type Result = { data: unknown; error: { message: string } | null };
 const mockSend = jest.fn<(args: Record<string, unknown>) => Promise<Result>>();
+const mockSendIdea = jest.fn<(args: Record<string, unknown>) => Promise<Result>>();
 const mockSetRepeat = jest.fn<(args: Record<string, unknown>) => Promise<Result>>();
 function mockBuilder(result: Result) {
   const b: Record<string, unknown> = {};
@@ -23,6 +24,7 @@ jest.mock('../../../lib/supabase', () => ({ supabase: {
     ? { data: mockExperience, error: null }
     : { data: [{ user_id: 'maya' }, { user_id: 'jordan' }, { user_id: 'sam' }], error: null }),
   rpc: (fn: string, args: Record<string, unknown>) => fn === 'send_plan' ? mockSend(args)
+    : fn === 'send_idea_plan' ? mockSendIdea(args)
     : fn === 'set_repeat' ? mockSetRepeat(args)
     : Promise.resolve({ data: [{ user_id: 'jordan', display_name: 'Jordan' }, { user_id: 'sam', display_name: 'Sam' }], error: null }),
 } }));
@@ -41,7 +43,7 @@ const draft = (change: Partial<PlanDraft> = {}): PlanDraft => ({
   ...newDraft(source, { start: new Date('2026-11-14T16:00:00Z'), durationMin: 120, meetingPoint: 'South gate', recipients: ['jordan'] }), ...change,
 });
 
-beforeEach(async () => { mockSend.mockReset(); mockSetRepeat.mockReset(); mockKey = 0; mockExperience = flexible; await AsyncStorage.clear(); });
+beforeEach(async () => { mockSend.mockReset(); mockSendIdea.mockReset(); mockSetRepeat.mockReset(); mockKey = 0; mockExperience = flexible; await AsyncStorage.clear(); });
 
 test('validation: past start, end before start, a skipped DST hour, and field lengths', () => {
   expect(validateDraft(draft(), NOW)).toEqual({});
@@ -206,4 +208,25 @@ test('Review shows no provider link when booking is not needed', async () => {
   await screen.findByText('Saved on this phone');
   await tap('Review');
   expect(screen.queryByText('Going here does not reserve a spot.')).toBeNull();
+});
+
+test('an own idea at a set time: no listing rows, the note carried over, and send_idea_plan with its title', async () => {
+  mockSendIdea.mockResolvedValue({ data: 'plan-9', error: null });
+  await render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <PlanDraftScreen source={{ groupId: 'g1', experienceId: '', idea: 'Picnic at Zilker' }} organizerId="maya"
+      proposedStart="2099-11-14T16:00:00Z" initialNote="Bring a blanket" onSent={mockOnSent} />
+  </QueryClientProvider>);
+  expect(await screen.findByText('Picnic at Zilker')).toBeTruthy();
+  expect(screen.queryByText('Hours unverified')).toBeNull();
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Meeting point'), 'Big tree by the lawn'); });
+  await tap('Review');
+  expect(screen.queryByText('Cost')).toBeNull();
+  expect(screen.queryByText('Booking')).toBeNull();
+  expect(screen.getByText('Bring a blanket')).toBeTruthy();
+  await tap('Send invitation');
+  expect(mockSend).not.toHaveBeenCalled();
+  expect(mockSendIdea).toHaveBeenCalledWith(expect.objectContaining({ title: 'Picnic at Zilker', group_id: 'g1',
+    meeting_point: 'Big tree by the lawn', note: 'Bring a blanket', recipients: ['jordan', 'sam'] }));
+  expect(mockSendIdea.mock.calls[0][0]).not.toHaveProperty('experience_id');
+  expect(mockOnSent).toHaveBeenCalledWith('plan-9');
 });

@@ -2,11 +2,11 @@
 // · 4228:6695 best time selected · 4228:6862 alternate time selected
 // One grid for both modes (handoff: screen ownership). Every cell is its own 44 pt button that says its state in words,
 // so tapping is the accessible alternative to dragging. Long-press a cell, then drag, to edit or select several.
-import Feather from '@expo/vector-icons/Feather';
 import { useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import type { AvailabilityStatus, Id, Instant, Interval, OverlapCell } from '../contract';
+import { Icon } from '@/ui/Icon';
 import { cellName, cellsIn, freeOf, heatStep, hitTest, layoutGrid, nextStatus, statusWord, windowFrom,
   type GridCell, type HitLayout } from './grid';
 
@@ -126,7 +126,7 @@ function GridCellButton({ cell, grid, timeZone, selected, onPress, onLongPress, 
       delayLongPress={250}
       style={styles.cellSlot}>
       <View style={[styles.cell, status === 'free' ? styles.free : status === 'busy' ? styles.busy : styles.unset]}>
-        {status === 'free' && <Feather name="check" size={size.mapIcon - 2} color={color.onPrimary} />}
+        {status === 'free' && <Icon name="check" size={size.mapIcon - 2} color={color.onPrimary} />}
         {status === 'busy' && <Text style={styles.busyText}>Busy</Text>}
       </View>
     </Pressable>;

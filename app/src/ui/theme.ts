@@ -12,6 +12,10 @@ export const color = {
   surface: '#fbf2f2', // bg/subtle
   muted: '#f3e3e5', // bg/muted
   strong: '#e9d3d6', // bg/strong
+  segmentTrack: '#f2dde0', // track of the segmented control (2.4 Group Hub 4223:5309)
+  // Initials avatar fills alternate between these two (Lobby → Remind Sam 4192:3149)
+  avatarPink: '#f1d0d5',
+  avatarAmber: '#ffe6b8',
 
   // Text
   text: '#2b1119', // text/primary (17.5:1 on bg)
@@ -121,10 +125,17 @@ export const shadow = {
     { offsetX: 0, offsetY: 8, blurRadius: 24, spreadDistance: -4, color: 'rgba(66,28,46,0.09)' },
     { offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(66,28,46,0.05)' },
   ],
-  // Primary button on the screen frames (28:4908): 0 1 1 rgba(67,29,45,.12), 0 4 6 rgba(67,29,45,.28)
+  // Large primary button (Lobby → Remind Sam 4192:3149 footer): 0 4 12 -2 rgba(67,29,45,.28), 0 1 2 rgba(67,29,45,.12)
   button: [
-    { offsetX: 0, offsetY: 1, blurRadius: 1, color: 'rgba(67,29,45,0.12)' },
-    { offsetX: 0, offsetY: 4, blurRadius: 6, color: 'rgba(67,29,45,0.28)' },
+    { offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: -2, color: 'rgba(67,29,45,0.28)' },
+    { offsetX: 0, offsetY: 1, blurRadius: 2, color: 'rgba(67,29,45,0.12)' },
+  ],
+  // Small secondary button (4192:3149 "Copy", "Remind"): 0 2 6 rgba(67,29,45,.07)
+  buttonSecondary: [{ offsetX: 0, offsetY: 2, blurRadius: 6, color: 'rgba(67,29,45,0.07)' }],
+  // Input field (4192:2240 and 4223:5216): 0 4 12 -2 rgba(66,28,46,.07), 0 1 2 rgba(66,28,46,.06)
+  field: [
+    { offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: -2, color: 'rgba(66,28,46,0.07)' },
+    { offsetX: 0, offsetY: 1, blurRadius: 2, color: 'rgba(66,28,46,0.06)' },
   ],
 } as const;
 

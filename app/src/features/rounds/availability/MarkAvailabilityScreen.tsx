@@ -2,7 +2,6 @@
 // Edits stay in a local draft on top of your saved answers. Save sends the whole draft in one put_round_availability
 // call (all or nothing); on any failure the draft stays on screen. A save keeps one mutation_id until the draft changes,
 // so retrying after a lost reply never applies the same edits twice.
-import Feather from '@expo/vector-icons/Feather';
 import { randomUUID } from 'expo-crypto';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -13,6 +12,7 @@ import type { AvailabilityStatus, Id } from '../contract';
 import { roundSubtitle, RoundCommandError, useOwnAnswers, useRoundMeta, useRoundSlots, useSaveAvailability } from './api';
 import { AvailabilityGrid } from './AvailabilityGrid';
 import { MineGroupSwitch, RoundFrame } from './RoundFrame';
+import { Icon } from '@/ui/Icon';
 
 export function saveErrorMessage(error: unknown): string {
   const code = error instanceof RoundCommandError ? error.command.code : 'unknown';
@@ -21,6 +21,7 @@ export function saveErrorMessage(error: unknown): string {
     case 'not_collecting':
     case 'collection_closed': return 'Availability is closed for this round. Your changes weren’t saved.';
     case 'slot_not_in_round': return 'This round’s times changed. Your changes weren’t saved.';
+    case 'calendar_off_for_round': return 'This plan doesn’t use calendars. Mark your times by hand.';
     default: return 'Couldn’t save. Your changes are still here. Try again.';
   }
 }
@@ -41,7 +42,8 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
   const changes = useMemo(() => Object.entries(draft)
     .filter(([id, status]) => answers[id]?.status !== status || answers[id]?.source !== 'manual')
     .map(([slot_id, status]) => ({ slot_id, status, source: 'manual' as const })), [draft, answers]);
-  const syncedFromCalendar = Object.values(answers).some(a => a.source === 'calendar');
+  // A round that skips calendars (decision PL5) never shows the calendar legend or the synced line.
+  const syncedFromCalendar = meta.data?.use_calendars !== false && Object.values(answers).some(a => a.source === 'calendar');
 
   function paint(ids: Id[], status: AvailabilityStatus) {
     setDraft(current => ({ ...current, ...Object.fromEntries(ids.map(id => [id, status])) }));
@@ -89,7 +91,7 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
         statusOf={id => draft[id] ?? answers[id]?.status ?? null} onPaint={paint} />
       <Card>
         <View style={styles.noteRow}>
-          <Feather name="calendar" size={size.mapIcon + 2} color={color.text} accessible={false} />
+          <Icon name="calendar" size={size.mapIcon + 2} color={color.text} accessible={false} />
           <View style={styles.noteText}>
             {syncedFromCalendar && <Text style={type.subhead}>Busy times synced from your calendar</Text>}
             <Text style={styles.secondary}>Tap or drag to mark when you’re free</Text>

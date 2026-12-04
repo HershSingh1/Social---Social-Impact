@@ -7,7 +7,7 @@ import { ACTORS, CATALOG, GROUP_ID, NOW, START_ROUND } from '../../fixtures/gold
 import { RoundError } from '../../api';
 import { roundStep } from '../../steps';
 import { loadPlanDraft, newPlanDraft, planAction, savePlanDraft, startRoundArgs, type NewPlanDraft } from '../draft';
-import { sendRound } from '../send';
+import { requestFor, sendRound } from '../send';
 import { NewPlanScreen } from '../NewPlanScreen';
 
 type Result = { data: unknown; error: { message: string; details?: string } | null };
@@ -111,7 +111,10 @@ test('each mode sends the right request', () => {
   expect(planAction(draft(), [])).toMatchObject({ kind: 'invalid', field: 'ideas' });
   expect(planAction(draft({ mode: 'idea', timing: 'find_time' }))).toEqual({ kind: 'start_round', mode: 'find_time', experienceIds: [] });
   expect(planAction(draft({ mode: 'idea', timing: 'find_time', title: ' ' }))).toMatchObject({ kind: 'invalid', field: 'title' });
-  expect(planAction(draft({ mode: 'idea', timing: 'fixed' }))).toMatchObject({ kind: 'invalid', field: 'timing' });
+  // An own idea at a set time goes to the plan draft with its title (and description as the note) instead of a listing.
+  expect(planAction(draft({ mode: 'idea', timing: 'fixed', title: ' Picnic & frisbee ', description: 'Bring a blanket' })))
+    .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&idea=Picnic%20%26%20frisbee&note=Bring%20a%20blanket` });
+  expect(planAction(draft({ mode: 'idea', timing: 'fixed', title: ' ' }))).toMatchObject({ kind: 'invalid', field: 'title' });
   expect(planAction(draft({ mode: 'idea', timing: 'fixed', experienceIds: [CATALOG.compatibleShow.id] })))
     .toEqual({ kind: 'send_plan', href: `/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}` });
   expect(planAction(draft({ mode: 'saved', experienceIds: [CATALOG.flexiblePlace.id] })))
@@ -155,6 +158,7 @@ test('an own idea at a set time opens the send_plan draft, not start_round', asy
   fakeServer();
   const { onOpen } = await renderScreen({ experienceId: CATALOG.compatibleShow.id });
   await fireEvent.press(await screen.findByLabelText('I already have an idea'));
+  await fireEvent.press(screen.getByText('Continue'));
   await fireEvent.press(screen.getByText('Pick a time'));
   await fireEvent.press(screen.getByText('Send to 1 member'));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(`/plan/new?group=${GROUP_ID}&experience=${CATALOG.compatibleShow.id}`));
@@ -182,6 +186,7 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   });
   await renderScreen();
   await fireEvent.press(await screen.findByLabelText('Pick from saved ideas'));
+  await fireEvent.press(screen.getByText('Continue'));
   expect(await screen.findByText('Group bike ride')).toBeTruthy();
   expect(screen.queryByText('Private picnic')).toBeNull();
   await fireEvent.press(screen.getByText('Mine'));
@@ -191,4 +196,45 @@ test('saved ideas use the current group, and a private idea prefills a free-text
   expect(await screen.findByDisplayValue('Private picnic')).toBeTruthy();
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'group', group_id: GROUP_ID }));
   expect(mockRpc).toHaveBeenCalledWith('list_bucket_ideas', expect.objectContaining({ scope: 'mine', group_id: null }));
+});
+
+test('Find a time from calendars is a switch, and off sends use_calendars false', async () => {
+  fakeServer();
+  const { onStarted } = await renderScreen();
+  const toggle = await screen.findByLabelText('Find a time from calendars');
+  expect(toggle.props.value).toBe(true);
+  await fireEvent(toggle, 'valueChange', false);
+  expect(screen.getByLabelText('Find a time from calendars').props.value).toBe(false);
+  await fireEvent.press(screen.getByText('Send quiz to 1 member'));
+  await waitFor(() => expect(onStarted).toHaveBeenCalled());
+  const [, args] = mockRpc.mock.calls.find(([fn]) => fn === 'start_round')!;
+  expect(args).toMatchObject({ mode: 'quiz', use_calendars: false });
+});
+
+test('use_calendars is left out unless the round skips calendars', () => {
+  const action = { kind: 'start_round', mode: 'quiz', experienceIds: quizIds } as const;
+  expect(startRoundArgs(draft(), action, now)).not.toHaveProperty('use_calendars');
+  expect(startRoundArgs(draft({ useCalendars: true }), action, now)).not.toHaveProperty('use_calendars');
+  expect(startRoundArgs(draft({ useCalendars: false }), action, now)).toMatchObject({ use_calendars: false });
+  // I already have an idea never carries it, even if the switch was turned off before changing mode.
+  expect(startRoundArgs(draft({ mode: 'idea', useCalendars: false }), { ...action, mode: 'find_time' }, now)).not.toHaveProperty('use_calendars');
+});
+
+test('a saved request whose deadlines have passed is replaced with one made from now', async () => {
+  const sentArgs: StartRoundArgs[] = [];
+  mockRpc.mockImplementation(async (fn, args) => {
+    if (fn !== 'start_round') return { data: null, error: null };
+    sentArgs.push(args as StartRoundArgs);
+    // The server refuses the old deadlines and accepts new ones.
+    if (Date.parse((args as StartRoundArgs).collect_by) <= now.getTime()) return { data: null, error: { message: 'invalid_deadline' } };
+    return { data: { round_id: 'round-1', stage: 'collecting', version: 1, contract_version: 2 }, error: null };
+  });
+  const action = { kind: 'start_round', mode: 'quiz', experienceIds: quizIds } as const;
+  const old = new Date(now.getTime() - 3 * 86_400_000);
+  const first = requestFor(draft(), action, old);
+  const result = await sendRound(ana, first, action, now);
+  expect(result.round_id).toBe('round-1');
+  expect(sentArgs).toHaveLength(2);
+  expect(sentArgs[1].client_key).not.toBe(sentArgs[0].client_key);
+  expect(Date.parse(sentArgs[1].collect_by)).toBeGreaterThan(now.getTime());
 });

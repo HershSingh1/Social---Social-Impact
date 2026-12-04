@@ -4,9 +4,13 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Feather from '@expo/vector-icons/Feather';
 import { color, inset, minTap, opacity, radius, screenGradient, shadow, size, space, type } from './theme';
 import { useReducedMotion } from './motion';
+import { Icon, type IconName } from '@/ui/Icon';
+
+export { NavBar, NavIconButton } from './NavBar';
+export { Segmented } from './Segmented';
+export { Toast, useToast } from './Toast';
 
 export function Label({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.bodyText, style]} />;
@@ -56,7 +60,8 @@ export function Button({ label, accessibilityLabel = label, variant = 'primary',
       accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy}
       onPress={() => { void press(); }} style={styles.hitArea}>
       {({ pressed }) => <View style={[styles.control, sizeStyle, revised && styles.revised, styles[variant],
-        variant === 'primary' && !disabled && styles.buttonShadow, pressed && styles.pressed, disabled && styles.disabled]}>
+        variant === 'primary' && !disabled && styles.buttonShadow,
+        variant === 'secondary' && small && !disabled && styles.buttonSecondaryShadow, pressed && styles.pressed, disabled && styles.disabled]}>
         {busy && <ActivityIndicator color={foreground} accessible={false} />}
         <Label style={[small ? type.subhead : type.headline, styles.buttonText, { color: foreground }]}>
           {busy ? `${label}…` : label}
@@ -84,15 +89,16 @@ export function TextField({ label, error, style, revised = false, accessibilityL
 
 // 34 pt tall in Figma; the pressable around it is 44 pt.
 // `quick` is the yellow quick-filter chip on 4.1 Discover · revised (4208:5149); selected still fills dark.
+// `warm` is the chip on 6.2 Album's "How was it?" card (4208:5403): selected fills yellow with an orange 1.5 pt border and dark text.
 export function Chip({ label, selected = false, disabled = false, variant = 'default', onPress }: {
-  label: string; selected?: boolean; disabled?: boolean; variant?: 'default' | 'quick'; onPress: () => void;
+  label: string; selected?: boolean; disabled?: boolean; variant?: 'default' | 'quick' | 'warm'; onPress: () => void;
 }) {
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label}
     accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress}
     style={[styles.hitArea, styles.hug]}>
-    <View style={[styles.chip, selected ? styles.chipSelected : variant === 'quick' ? styles.chipQuick : styles.chipDefault,
+    <View style={[styles.chip, selected ? (variant === 'warm' ? styles.chipWarm : styles.chipSelected) : variant === 'quick' ? styles.chipQuick : styles.chipDefault,
       disabled && styles.disabled]}>
-      <Label style={[type.subhead, { color: selected ? color.onPrimary : color.text }]}>{selected ? `✓ ${label}` : label}</Label>
+      <Label style={[type.subhead, { color: selected && variant !== 'warm' ? color.onPrimary : color.text }]}>{selected ? `✓ ${label}` : label}</Label>
     </View>
   </Pressable>;
 }
@@ -116,13 +122,22 @@ function initials(name: string): string {
   return (first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '')) || '?';
 }
 
+// Initials avatars alternate between pink and amber (Lobby → Remind Sam 4192:3149). The pick comes from the name, so a
+// person keeps their color everywhere.
+function avatarFill(name: string): string {
+  let sum = 0;
+  for (const char of name) sum += char.codePointAt(0) ?? 0;
+  return sum % 2 === 0 ? color.avatarPink : color.avatarAmber;
+}
+
 export function Avatar({ name, uri, size: avatarSize = 'md' }: { name: string; uri?: string; size?: AvatarSize }) {
   const [failedUri, setFailedUri] = useState<string>();
   const px = size.avatar[avatarSize];
   return <View accessible accessibilityRole="image" accessibilityLabel={name}
-    style={[styles.avatar, { width: px, height: px, borderRadius: px / 2 }]}>
+    style={[styles.avatar, { width: px, height: px, borderRadius: px / 2, borderWidth: avatarSize === 'xs' ? 1.5 : 2,
+      backgroundColor: avatarFill(name) }]}>
     {uri && failedUri !== uri
-      ? <Image source={{ uri }} style={{ width: px, height: px }} onError={() => setFailedUri(uri)} accessible={false} />
+      ? <Image source={{ uri }} style={styles.photoFill} onError={() => setFailedUri(uri)} accessible={false} />
       // The initial sits inside a fixed circle, so it ignores the system text size.
       : <Text maxFontSizeMultiplier={1} style={[type.captionStrong, styles.initial,
         { fontSize: Math.round(px * (initials(name).length > 1 ? 0.32 : 0.4)), lineHeight: Math.round(px * 0.5) }]}>
@@ -173,11 +188,12 @@ const SHEET_OFFSCREEN = 600;
 // Overlay/Sheet (4186:1542, action menu 4192:2032). The scrim fades in while the sheet slides up, and both run in
 // reverse before the sheet is removed, so it never just vanishes. Tapping the dimmed area closes the sheet, like
 // Close, Android Back and the screen reader escape gesture. The backdrop is hidden from screen readers.
-// `closePlacement="bottom"` puts a full-width Cancel under the content, as on the Create menu; by default a Close
-// sits under the title. If content supplies its own dismiss button, pass `showClose={false}`.
-export function Sheet({ title, visible, onClose, children, leading, showClose = true, closePlacement = 'top' }: {
+// Figma sheets have no Close button: they close from the scrim, a swipe or their own Cancel. The grabber doubles as
+// an accessible Close for screen readers. `closePlacement="bottom"` adds a full-width Cancel under the content, as on
+// the Create menu. If content supplies its own dismiss button, pass `showClose={false}`.
+export function Sheet({ title, visible, onClose, children, leading, showClose = true, closePlacement = 'none' }: {
   title: string; visible: boolean; onClose: () => void; children: ReactNode; leading?: ReactNode; showClose?: boolean;
-  closePlacement?: 'top' | 'bottom';
+  closePlacement?: 'none' | 'bottom';
 }) {
   const [mounted, setMounted] = useState(visible);
   const [progress] = useState(() => new Animated.Value(0));
@@ -206,11 +222,12 @@ export function Sheet({ title, visible, onClose, children, leading, showClose = 
         <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal onAccessibilityEscape={onClose}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
-              <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+              {showClose
+                ? <Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} hitSlop={space.lg}
+                  style={styles.grabber} />
+                : <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
               {leading}
               <Label accessibilityRole="header" style={type.title2}>{title}</Label>
-              {showClose && closePlacement === 'top'
-                && <Button label="Close" accessibilityLabel={`Close ${title}`} variant="text" size="small" onPress={onClose} />}
               {children}
               {showClose && closePlacement === 'bottom'
                 && <Button label="Cancel" accessibilityLabel={`Cancel, close ${title}`} variant="text" onPress={onClose} />}
@@ -225,12 +242,11 @@ export function Sheet({ title, visible, onClose, children, leading, showClose = 
 // Shared states (Figma: Loading Discover 4175:1254, Empty Activity 4175:1518, Error Home kept content 4175:1742,
 // Error Group hub nothing loaded 4175:2022). Each looks different so people can tell a first load, an empty
 // result, a first-load failure and a failed refresh apart.
-type FeatherName = keyof typeof Feather.glyphMap;
 
-function StateIcon({ name, tile }: { name: FeatherName; tile: 'state' | 'notice' }) {
+function StateIcon({ name, tile }: { name: IconName; tile: 'state' | 'notice' }) {
   return <View style={tile === 'state' ? styles.stateTile : styles.noticeTile}
     accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Feather name={name} size={tile === 'state' ? size.tabIcon : size.mapIcon} color={color.text} />
+    <Icon name={name} size={tile === 'state' ? size.tabIcon : size.mapIcon} color={color.text} />
   </View>;
 }
 
@@ -262,7 +278,7 @@ type StateAction = { label: string; onPress: () => void | Promise<void> };
 // With an `icon` or `action`, the empty state is centered under an icon tile (Empty Activity). Without them it
 // keeps the original left-aligned layout.
 export function Empty({ title, description, icon, action }: {
-  title: string; description: string; icon?: FeatherName; action?: StateAction;
+  title: string; description: string; icon?: IconName; action?: StateAction;
 }) {
   if (!icon && !action) return <View style={styles.state}><Label style={type.title2}>{title}</Label><Label>{description}</Label></View>;
   return <View style={styles.centered}>
@@ -276,8 +292,8 @@ export function Empty({ title, description, icon, action }: {
 // Nothing loaded yet and the load failed. Passing `title` gives the centered full-retry state (Error Group hub,
 // "Couldn’t load plans"); without it this is the original message and Try again. Retrying never owns or clears
 // feature state.
-export function ErrorState({ message, onRetry, title, icon = 'help-circle', retryLabel = 'Try again' }: {
-  message: string; onRetry: () => void | Promise<void>; title?: string; icon?: FeatherName; retryLabel?: string;
+export function ErrorState({ message, onRetry, title, icon = 'circle-help', retryLabel = 'Try again' }: {
+  message: string; onRetry: () => void | Promise<void>; title?: string; icon?: IconName; retryLabel?: string;
 }) {
   if (!title) return <View style={styles.state}>
     <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{message}</Label>
@@ -297,7 +313,7 @@ export function RefreshNotice({ onRetry, title = 'Couldn’t refresh', message =
   onRetry: () => void | Promise<void>; title?: string; message?: string;
 }) {
   return <View style={styles.notice}>
-    <StateIcon name="help-circle" tile="notice" />
+    <StateIcon name="circle-help" tile="notice" />
     <View style={styles.noticeText} accessible accessibilityRole="alert" accessibilityLiveRegion="polite"
       accessibilityLabel={`${title}. ${message}`}>
       <Label style={type.subhead}>{title}</Label>
@@ -331,23 +347,26 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: color.bg, borderColor: color.lineStrong, borderWidth: 1 },
   text: { backgroundColor: 'transparent' },
   buttonShadow: { boxShadow: [...shadow.button] },
+  buttonSecondaryShadow: { boxShadow: [...shadow.buttonSecondary] },
   buttonText: { textAlign: 'center' },
   pressed: { opacity: opacity.pressed },
   disabled: { opacity: opacity.disabled },
   fieldWrap: { gap: inset.fieldGap },
   fieldLabel: { ...type.subhead, color: color.textSecondary },
   input: { ...type.body, color: color.text, minHeight: size.field, paddingHorizontal: inset.field, paddingVertical: space.sm, backgroundColor: color.bg,
-    borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.sm },
+    borderWidth: 1, borderColor: color.searchBorder, borderRadius: radius.sm, boxShadow: [...shadow.field] },
   chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chipDefault: { backgroundColor: color.bg, borderWidth: 1, borderColor: color.lineStrong },
   chipSelected: { backgroundColor: color.primary },
+  chipWarm: { backgroundColor: color.quickChip, borderWidth: 1.5, borderColor: color.quickChipBorder },
   chipQuick: { backgroundColor: color.quickChip, borderWidth: 1.5, borderColor: color.quickChipBorder,
     boxShadow: [{ offsetX: 0, offsetY: 3, blurRadius: 4, color: 'rgba(201,130,42,0.22)' }] },
   card: { paddingHorizontal: inset.cardX, paddingVertical: inset.cardY, gap: space.md, backgroundColor: color.bg,
     borderRadius: radius.lg, boxShadow: [...shadow.card] },
-  // Initials avatar (6.3 Profile 4223:6224, 6.1 Activity 4223:6160): accent/green-soft fill, accent/green-ink text.
-  avatar: { backgroundColor: color.greenSoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  initial: { color: color.greenInk },
+  // Initials avatar (4192:3149): pink or amber fill, 2 pt white border, ink #431d2d.
+  avatar: { borderColor: color.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  initial: { color: color.primary },
+  photoFill: { width: '100%', height: '100%' },
   stack: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   tag: { alignSelf: 'flex-start', minHeight: size.tag, paddingHorizontal: inset.tag, paddingVertical: space.xs, borderRadius: radius.xs,
     alignItems: 'center', justifyContent: 'center' },
@@ -358,7 +377,7 @@ const styles = StyleSheet.create({
   tag_accent: { backgroundColor: color.orangeSoft, borderWidth: 1, borderColor: color.tileBorder },
   tag_soft: { backgroundColor: color.greenSoft, borderWidth: 1, borderColor: color.softTagBorder },
   screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
-  footerBar: { paddingHorizontal: inset.screen, paddingVertical: space.lg, backgroundColor: color.bg,
+  footerBar: { paddingHorizontal: inset.screen, paddingTop: space.md, paddingBottom: space.xs, backgroundColor: color.bg,
     borderTopWidth: 1, borderTopColor: color.line },
   content: { paddingHorizontal: inset.screen, paddingVertical: space.lg, gap: space.lg, flexGrow: 1 },
   state: { padding: space.lg, gap: space.md },

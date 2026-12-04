@@ -1,73 +1,90 @@
-// Figma: 28:3178 1.5 Calendar & Permissions (file MkYNxuYFuktTR0yGExJnK7); revised 4208:4707 in 2kbelG2zUMSgjLrSy0YLUF,
-// where Continue leads to the optional join step. The rest of the revised frame is not ported yet (C1).
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+// Figma: 1.5 Calendar · revised 4208:4707 (file 2kbelG2zUMSgjLrSy0YLUF; older 28:3178 in MkYNxuYFuktTR0yGExJnK7). Two
+// calendar tiles side by side, a Permissions card with three toggles, and one Continue that leads to the optional join.
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
-import { Button, Card, Label, Tag } from '../../ui';
-import { color, radius, size, space, type } from '../../ui/theme';
+import { Button, Card, Label, Overline, Tag } from '../../ui';
+import { color, radius, shadow, space, type } from '../../ui/theme';
 import { requestCalendarAccess } from './onboarding';
 import { OnboardingFrame } from './OnboardingFrame';
+import { Icon, type IconName } from '@/ui/Icon';
 
-type IconName = 'calendar-blank-outline' | 'map-marker-outline' | 'bell-outline';
 type Props = { onBack: () => void; onFinish: () => Promise<void> };
+type Source = 'google' | 'apple';
 
-function IconTile({ name }: { name: IconName }) {
-  return <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <MaterialCommunityIcons name={name} size={size.tabIcon} color={color.orangeInk} />
+function IconTile({ name, warm = false }: { name: IconName; warm?: boolean }) {
+  return <View style={[styles.tile, warm && styles.tileWarm]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Icon name={name} size={20} color={color.text} />
   </View>;
 }
 
-// Nothing here asks the system for anything until a button is tapped (rule 6), and Finish works either way (F8).
-// Both calendar rows read the phone's calendars, so one tap on either Connect asks iOS once. What a connected
-// calendar is used for comes with P1-02. Location and Notifications are asked for where they are used.
-export function CalendarStep({ onBack, onFinish }: Props) {
-  const [connected, setConnected] = useState(false);
-  const [location, setLocation] = useState(false);
-  const [notifications, setNotifications] = useState(false);
-
-  async function connect() {
-    if (!(await requestCalendarAccess())) throw new Error('calendar_denied');
-    setConnected(true);
-  }
-  const calendar = (title: string, detail: string) => <View style={styles.row}>
-    <IconTile name="calendar-blank-outline" />
-    <View style={styles.text}><Label style={type.bodyStrong}>{title}</Label><Label style={styles.secondary}>{detail}</Label></View>
+function CalendarTile({ title, detail, connected, onConnect }: {
+  title: string; detail: string; connected: boolean; onConnect: () => Promise<void>;
+}) {
+  return <View style={[styles.calendar, connected && styles.calendarConnected]}>
+    <IconTile name="calendar" />
+    <Label style={type.headline}>{title}</Label>
+    <Label style={styles.secondary}>{detail}</Label>
     {connected ? <Tag label="Connected" variant="dark" />
-      : <Button label="Connect" accessibilityLabel={`Connect ${title}`} variant="secondary" size="small" onPress={connect}
-        errorMessage="Calendar access wasn’t allowed. You can still finish setup." />}
+      : <Button label="Connect" accessibilityLabel={`Connect ${title}`} variant="secondary" size="small" onPress={onConnect}
+        errorMessage="Calendar access wasn’t allowed. You can still continue." />}
   </View>;
-  const permission = (icon: IconName, title: string, detail: string, value: boolean, onChange: (next: boolean) => void) => <View style={styles.row}>
-    <IconTile name={icon} />
+}
+
+function PermissionRow({ icon, title, detail, value, onChange }: {
+  icon: IconName; title: string; detail: string; value: boolean; onChange: (next: boolean) => void;
+}) {
+  return <View style={styles.row}>
+    <IconTile name={icon} warm />
     <View style={styles.text}><Label style={type.bodyStrong}>{title}</Label><Label style={styles.secondary}>{detail}</Label></View>
     <Switch value={value} onValueChange={onChange} accessibilityLabel={title}
       trackColor={{ true: color.primary, false: color.lineStrong }} />
   </View>;
+}
+
+// Nothing here asks the system for anything until Connect is tapped (rule 6), and Continue works either way (F8).
+// Both calendars read the phone's calendars, so a tap on either asks iOS. What a connected calendar is used for
+// comes with P1-02. The three toggles only record a preference; Location, Notifications and Contacts are asked for
+// where they are used.
+export function CalendarStep({ onBack, onFinish }: Props) {
+  const [connected, setConnected] = useState<Record<Source, boolean>>({ google: false, apple: false });
+  const [location, setLocation] = useState(false);
+  const [notifications, setNotifications] = useState(false);
+  const [contacts, setContacts] = useState(false);
+
+  const connect = (source: Source) => async () => {
+    if (!(await requestCalendarAccess())) throw new Error('calendar_denied');
+    setConnected(current => ({ ...current, [source]: true }));
+  };
 
   return <OnboardingFrame step={3} title="Connect your calendar" onBack={onBack}
-    subtitle="We only read when you’re busy — never event details — so groups can find times that work."
-    footer={<View style={styles.footer}>
-      <Button label="Continue" onPress={onFinish} errorMessage="Couldn’t continue. Check your connection and try again." />
-      <Button label="Skip for now" variant="text" onPress={onFinish} />
-    </View>}>
+    footer={<Button label="Continue" onPress={onFinish} errorMessage="Couldn’t continue. Check your connection and try again." />}>
+    <View style={styles.tiles}>
+      <CalendarTile title="Google Calendar" detail="Identifies your available & busy time slots"
+        connected={connected.google} onConnect={connect('google')} />
+      <CalendarTile title="Apple Calendar" detail="Reads calendars on this device"
+        connected={connected.apple} onConnect={connect('apple')} />
+    </View>
     <Card>
-      {calendar('Google Calendar', 'Reads Google calendars on this device')}
-      <View style={styles.divider} />
-      {calendar('Apple Calendar', 'Reads calendars on this device')}
-    </Card>
-    <Card>
-      <Label style={styles.overline}>PERMISSIONS</Label>
-      {permission('map-marker-outline', 'Location', 'Show events and places near you', location, setLocation)}
-      {permission('bell-outline', 'Notifications', 'Invites, RSVP reminders, plan confirmations', notifications, setNotifications)}
+      <Overline>Permissions</Overline>
+      <PermissionRow icon="map-pin" title="Location" detail="Show events and places near you" value={location} onChange={setLocation} />
+      <PermissionRow icon="bell" title="Notifications" detail="Invites, RSVP reminders, plan confirmations" value={notifications} onChange={setNotifications} />
+      <PermissionRow icon="users" title="Contacts" detail="Find friends already on Figo" value={contacts} onChange={setContacts} />
     </Card>
   </OnboardingFrame>;
 }
 
+// Tiles are 171 wide with 16 pt padding and a 1.5 pt border that is dark when connected (4208:4707); they wrap to two
+// rows at large text sizes instead of squeezing.
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md },
-  text: { flex: 1, minWidth: 120, gap: space.xxs },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  calendar: { flexGrow: 1, flexBasis: 150, alignItems: 'flex-start', gap: 10, padding: space.lg, borderRadius: radius.lg,
+    borderWidth: 1.5, borderColor: 'transparent', backgroundColor: color.bg, boxShadow: [...shadow.card] },
+  calendarConnected: { borderColor: color.primary },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  text: { flex: 1, gap: space.xxs },
   secondary: { ...type.caption, color: color.textSecondary },
-  overline: { ...type.overline, color: color.textSecondary },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
-  tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, backgroundColor: color.orangeSoft, alignItems: 'center', justifyContent: 'center' },
-  footer: { gap: space.xs },
+  tile: { width: 40, height: 40, borderRadius: radius.sm, borderWidth: 1, borderColor: color.orange, backgroundColor: color.orangeSoft,
+    alignItems: 'center', justifyContent: 'center' },
+  // The Permissions rows use the softer tile of the Home rows (tileFill, tileBorder).
+  tileWarm: { borderColor: color.tileBorder, backgroundColor: color.tileFill },
 });

@@ -1,7 +1,6 @@
 // Figma: 4207:4571 3.6 Vote (activity card) · 4171:1489 Vote closed · Confirmed (frozen card)
 // One card for an open ballot and a closed result: `editable` shows the checkbox, a frozen card shows Picked on the
 // winner. Both keep the aggregate bar, the approvers' avatars (up to four, decision PL2) and an explicit Details action.
-import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatCount, joinMeta } from '@/lib/format';
@@ -9,6 +8,7 @@ import { AvatarStack, Card, Overline, Tag } from '@/ui';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
 import { priceText } from '../suggestions/SuggestionsScreen';
 import type { Voter, VoteActivity } from './api';
+import { Icon } from '@/ui/Icon';
 
 const MAX_FACES = 4;
 
@@ -30,7 +30,7 @@ export function VoteOptionCard({ activity, when, place, approvals, voters, eligi
       {meta ? <Text style={styles.caption} numberOfLines={1}>{meta}</Text> : null}
     </View>
     {editable
-      ? <View style={[styles.box, checked && styles.boxOn]}>{checked && <Feather name="check" size={size.mapIcon} color={color.onPrimary} />}</View>
+      ? <View style={[styles.box, checked && styles.boxOn]}>{checked && <Icon name="check" size={size.mapIcon} color={color.onPrimary} />}</View>
       : picked && <Tag label="Picked" variant="dark" />}
   </View>;
   const who = voters.length > 0 ? `, ${voters.map(v => v.name).join(', ')}` : '';
@@ -49,7 +49,7 @@ export function VoteOptionCard({ activity, when, place, approvals, voters, eligi
       </Text>
       <Pressable accessibilityRole="button" accessibilityLabel={`Details: ${activity.name}`} onPress={onDetails} style={styles.details}>
         <Text style={type.subhead}>Details</Text>
-        <Feather name="chevron-right" size={size.mapIcon - 2} color={color.text} />
+        <Icon name="chevron-right" size={size.mapIcon - 2} color={color.text} />
       </Pressable>
     </View>
   </Card>;
