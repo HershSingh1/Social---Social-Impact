@@ -1,4 +1,4 @@
-// Figma: 4046:4006 PRO-17 Group owner controls (file MkYNxuYFuktTR0yGExJnK7; see docs/figma-frames.md).
+// Figma: 4216:5349 Overlay/Sheet · Confirmation (file 2kbelG2zUMSgjLrSy0YLUF), opened from the group menu (GroupMenu).
 import { StyleSheet, View } from 'react-native';
 import { Button, Label, Sheet } from '../../ui';
 import { color, type } from '../../ui/theme';
@@ -9,7 +9,6 @@ export type Person = { userId: string; name: string };
 export type Action =
   | { kind: 'revoke'; code: string }
   | { kind: 'regenerate'; code: string | null }
-  | { kind: 'manage'; member: Person }
   | { kind: 'remove'; member: Person }
   | { kind: 'transfer'; member: Person }
   | { kind: 'allow-back'; member: Person }
@@ -18,7 +17,7 @@ export type Action =
 type Copy = { title: string; body: string; confirm?: string; cancel: string };
 
 /** Confirmation copy for each owner control and for leaving (P0-03). No `confirm` means nothing can be done yet. */
-export function confirmCopy(action: Exclude<Action, { kind: 'manage' }>): Copy {
+export function confirmCopy(action: Action): Copy {
   switch (action.kind) {
     case 'revoke': return { title: `Revoke ${formatCode(action.code)}?`, cancel: 'Keep code', confirm: 'Revoke code',
       body: 'The code and its link stop working right away. Current members stay. Make a new code when you want more people to join.' };
@@ -32,7 +31,7 @@ export function confirmCopy(action: Exclude<Action, { kind: 'manage' }>): Copy {
       body: `${action.member.name} can join again with the group’s current code. They aren’t added back until they do.` };
     case 'leave':
       if (action.isOwner && action.others > 0) return { title: `Leave ${action.groupName}?`, cancel: 'OK',
-        body: 'You’re the owner. Make someone else the owner first: tap Manage next to a member.' };
+        body: 'You’re the owner. Make someone else the owner first: open the ⋯ menu and choose Transfer ownership.' };
       if (action.isOwner) return { title: `Leave ${action.groupName}?`, cancel: 'Cancel', confirm: 'Leave and archive',
         body: 'You’re the only member, so the group will be archived and its code will stop working.' };
       return { title: `Leave ${action.groupName}?`, cancel: 'Cancel', confirm: 'Leave group',
@@ -43,23 +42,13 @@ export function confirmCopy(action: Exclude<Action, { kind: 'manage' }>): Copy {
 type Props = {
   action: Action | null;
   onClose: () => void;
-  onChoose: (next: Action) => void;
   onConfirm: (action: Action) => Promise<void>;
 };
 
-// One sheet for every owner control and for leaving. A failed action keeps the sheet open with the reason
+// One confirmation sheet for every owner control and for leaving. A failed action keeps the sheet open with the reason
 // under the button; Button blocks double taps and shows progress.
-export function ManageSheet({ action, onClose, onChoose, onConfirm }: Props) {
+export function ManageSheet({ action, onClose, onConfirm }: Props) {
   if (!action) return null;
-  if (action.kind === 'manage') {
-    const { member } = action;
-    return <Sheet title={member.name} visible onClose={onClose}>
-      <Button label="Make owner" accessibilityLabel={`Make ${member.name} the owner`} variant="secondary"
-        onPress={() => onChoose({ kind: 'transfer', member })} />
-      <Button label="Remove from group" accessibilityLabel={`Remove ${member.name} from the group`} variant="secondary"
-        onPress={() => onChoose({ kind: 'remove', member })} />
-    </Sheet>;
-  }
   const copy = confirmCopy(action);
   return <Sheet title={copy.title} visible onClose={onClose}>
     <Label style={styles.body}>{copy.body}</Label>
@@ -70,4 +59,4 @@ export function ManageSheet({ action, onClose, onChoose, onConfirm }: Props) {
   </Sheet>;
 }
 
-const styles = StyleSheet.create({ body: { ...type.body, color: color.textSecondary } });
+const styles = StyleSheet.create({ body: { ...type.callout, color: color.textSecondary } });

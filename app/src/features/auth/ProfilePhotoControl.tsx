@@ -52,7 +52,7 @@ export function ProfilePhotoControl({ name, uri, canRemove = Boolean(uri), onCho
       style={styles.control}>
       <Avatar name={name || '?'} uri={uri} size="xl" />
       <View style={styles.badge} accessible={false}>
-        <Icon name="camera" size={16} color={color.onPrimary} />
+        <Icon name="camera" size={15} color={color.onPrimary} />
       </View>
     </Pressable>
     <Sheet title="Profile photo" visible={visible} onClose={() => { if (!busy) setVisible(false); }}>
@@ -67,7 +67,7 @@ export function ProfilePhotoControl({ name, uri, canRemove = Boolean(uri), onCho
 }
 
 const styles = StyleSheet.create({
-  control: { minWidth: minTap, minHeight: minTap, alignSelf: 'center' },
+  control: { minWidth: minTap, minHeight: minTap, alignSelf: 'flex-start' },
   badge: { position: 'absolute', right: -2, bottom: -2, width: 30, height: 30, borderRadius: radius.pill,
     alignItems: 'center', justifyContent: 'center', backgroundColor: color.primary, borderColor: color.bg, borderWidth: 2 },
   failure: { gap: space.sm },

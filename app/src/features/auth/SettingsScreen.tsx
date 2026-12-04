@@ -1,12 +1,13 @@
-// Figma: Settings 4170:1141 and Confirm · Delete account 4170:1299 (file 2kbelG2zUMSgjLrSy0YLUF). Location sharing is in the frame
+// Figma: Settings 4170:1141 (NavBar, 12 pt between blocks) and Confirm · Delete account 4170:1299 (file 2kbelG2zUMSgjLrSy0YLUF). Location sharing is in the frame
 // but its screen is not built yet (D3), so it is left out. Profile photo, budget, quiz and preferences keep their rows.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { avatarUrl } from '../../lib/avatar';
-import { Avatar, Button, Card, ErrorState, Label, Loading, Overline, Screen, Sheet } from '../../ui';
+import { Avatar, Button, Card, ErrorState, Label, Loading, NavBar, NavIconButton, Overline, Sheet } from '../../ui';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
+import { NavScreen } from './NavScreen';
 import { deleteAccountAndClear, signOutAndClear } from '../profile/privateState';
 import { loadOwnProfile, ownProfileKey, saveAvatarPath, type OwnProfile } from './api';
 import { useOptionalAuth } from './authContext';
@@ -59,15 +60,9 @@ export function SettingsScreen() {
     finally { setSigningOut(false); }
   }
 
-  return <Screen tinted>
-    <View style={styles.bar}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.back}>
-        <Icon name="chevron-left" size={size.tabIcon + 2} color={color.text} />
-      </Pressable>
-      <Label accessibilityRole="header" style={type.headline}>Settings</Label>
-      <View style={styles.back} />
-    </View>
-
+  const nav = <NavBar title="Settings"
+    left={<NavIconButton label="Back" onPress={() => router.back()} icon={<Icon name="chevron-left" size={24} color={color.text} />} />} />;
+  return <NavScreen nav={nav} gap={space.md}>
     <Card>
       <View style={styles.account}>
         {profile.data && <Avatar name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)} size="md" />}
@@ -125,12 +120,10 @@ export function SettingsScreen() {
         onPress={() => deleteAccountAndClear(client)} />
       <Button label="Cancel" variant="text" onPress={() => setConfirming(false)} />
     </Sheet>
-  </Screen>;
+  </NavScreen>;
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  back: { width: minTap, height: minTap, alignItems: 'center', justifyContent: 'center' },
   account: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   accountText: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },
