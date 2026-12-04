@@ -90,15 +90,16 @@ export function TextField({ label, error, style, revised = false, accessibilityL
 
 // 34 pt tall in Figma; the pressable around it is 44 pt.
 // `quick` is the yellow quick-filter chip on 4.1 Discover · revised (4208:5149); selected still fills dark.
+// `warm` is the chip on 6.2 Album's "How was it?" card (4208:5403): selected fills yellow with an orange 1.5 pt border and dark text.
 export function Chip({ label, selected = false, disabled = false, variant = 'default', onPress }: {
-  label: string; selected?: boolean; disabled?: boolean; variant?: 'default' | 'quick'; onPress: () => void;
+  label: string; selected?: boolean; disabled?: boolean; variant?: 'default' | 'quick' | 'warm'; onPress: () => void;
 }) {
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label}
     accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress}
     style={[styles.hitArea, styles.hug]}>
-    <View style={[styles.chip, selected ? styles.chipSelected : variant === 'quick' ? styles.chipQuick : styles.chipDefault,
+    <View style={[styles.chip, selected ? (variant === 'warm' ? styles.chipWarm : styles.chipSelected) : variant === 'quick' ? styles.chipQuick : styles.chipDefault,
       disabled && styles.disabled]}>
-      <Label style={[type.subhead, { color: selected ? color.onPrimary : color.text }]}>{selected ? `✓ ${label}` : label}</Label>
+      <Label style={[type.subhead, { color: selected && variant !== 'warm' ? color.onPrimary : color.text }]}>{selected ? `✓ ${label}` : label}</Label>
     </View>
   </Pressable>;
 }
@@ -358,6 +359,7 @@ const styles = StyleSheet.create({
   chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chipDefault: { backgroundColor: color.bg, borderWidth: 1, borderColor: color.lineStrong },
   chipSelected: { backgroundColor: color.primary },
+  chipWarm: { backgroundColor: color.quickChip, borderWidth: 1.5, borderColor: color.quickChipBorder },
   chipQuick: { backgroundColor: color.quickChip, borderWidth: 1.5, borderColor: color.quickChipBorder,
     boxShadow: [{ offsetX: 0, offsetY: 3, blurRadius: 4, color: 'rgba(201,130,42,0.22)' }] },
   card: { paddingHorizontal: inset.cardX, paddingVertical: inset.cardY, gap: space.md, backgroundColor: color.bg,

@@ -113,7 +113,7 @@ test('Loading, then Ready with To do before Done, an end date in words and a Pla
   expect(screen.getByText('Done')).toBeTruthy();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Plan Pumpkin patch' })));
   expect(mockPush).toHaveBeenCalledWith('/round/new?group=g1&idea=Pumpkin%20patch');
-  expect(screen.queryByRole('button', { name: 'Mark Kayak done' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Mark Kayak done' })).toBeNull();
 });
 
 test('Mine says it is private; an empty list offers the first idea', async () => {
@@ -143,11 +143,11 @@ test('Mark done sends the key once per version and reloads the list', async () =
   await render(wrap(client(), <BucketIdeas userId="u1" scope={group} listName="Saturday crew" />));
   await screen.findByText('Pumpkin patch');
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'down' } });
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Mark Pumpkin patch done' })));
+  await act(async () => fireEvent.press(screen.getByRole('checkbox', { name: 'Mark Pumpkin patch done' })));
   expect(await screen.findByText('Couldn’t save that. Try again.')).toBeTruthy();
   mockRpc.mockResolvedValueOnce({ data: row('a', { done_at: 'now' }), error: null });
   mockRpc.mockResolvedValueOnce(page([row('a', { title: 'Pumpkin patch', done_at: '2026-12-02T00:00:00Z', version: 3 })]));
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Mark Pumpkin patch done' })));
+  await act(async () => fireEvent.press(screen.getByRole('checkbox', { name: 'Mark Pumpkin patch done' })));
   const sets = rpcCalls('set_bucket_idea');
   expect(sets).toHaveLength(2);
   expect(sets[0][1]).toMatchObject({ idea_id: 'a', expected_version: 2, done: true });
@@ -181,4 +181,15 @@ test('Add: a field error stays under the field with the text kept; a retry resen
   expect(sets[0][1]).toMatchObject({ group_id: 'g1', title: 'Learn to surf', cost_cents: 2500 });
   const titles = screen.getAllByText(/Learn to surf|Old idea/).map(n => n.props.children);
   expect(titles.indexOf('Learn to surf')).toBeLessThan(titles.indexOf('Old idea'));
+});
+
+test('Hub variant (4192:3259): add pill names the group, one card of rows with Plan and no checkbox', async () => {
+  mockRpc.mockResolvedValueOnce(page([row('a', { title: 'Hot air balloon ride', cost_cents: 5000 })]));
+  await render(wrap(client(), <BucketIdeas userId="u1" scope={group} listName="Friday Crew" variant="hub" />));
+  expect(await screen.findByText('Hot air balloon ride')).toBeTruthy();
+  expect(screen.getByText('Add an idea for Friday Crew')).toBeTruthy();
+  expect(screen.getByText('Group bucket list')).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: 'Mark Hot air balloon ride done' })).toBeNull();
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Plan Hot air balloon ride' })));
+  expect(mockPush).toHaveBeenCalledWith('/round/new?group=g1&idea=Hot%20air%20balloon%20ride');
 });
