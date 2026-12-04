@@ -91,6 +91,11 @@ export function plansHubRealtimeTargets(userId: string, planIds: string[], pickI
   return targets;
 }
 
+// supabase.channel(name) hands back the existing channel for that name, and removeChannel finishes after the effect
+// has already re-run. A fixed name therefore returned the old, already-subscribed channel and `.on()` threw
+// "cannot add postgres_changes callbacks after subscribe()" whenever the plan or pick ids changed. One name per run.
+let hubChannelRuns = 0;
+
 export function usePlansHubRealtime(userId: string | undefined, data: HubData | undefined) {
   const queryClient = useQueryClient();
   const planIds = (data?.plans ?? []).map(plan => plan.id).sort().join(',');
@@ -98,7 +103,7 @@ export function usePlansHubRealtime(userId: string | undefined, data: HubData | 
   useEffect(() => {
     if (!userId) return;
     const refresh = () => { void queryClient.invalidateQueries({ queryKey: plansHubQueryKey }); };
-    const channel = supabase.channel('plans-hub-live');
+    const channel = supabase.channel(`plans-hub-live-${++hubChannelRuns}`);
     for (const target of plansHubRealtimeTargets(userId, planIds ? planIds.split(',') : [], pickIds ? pickIds.split(',') : [])) {
       channel.on('postgres_changes', { event: '*', schema: 'public', ...target }, refresh);
     }

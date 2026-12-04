@@ -17,6 +17,8 @@ import {
 } from './draft';
 
 type Props = { source: DraftSource; organizerId: string; proposedStart?: string; repeatRule?: PlanDraft['repeatRule'];
+  /** The description typed on 3.1 New plan for an own idea, as the starting note. */
+  initialNote?: string;
   onSent: (planId: string) => void };
 
 const DEFAULT_DURATION_MIN = 120;
@@ -29,8 +31,8 @@ function Review({ draft, context }: { draft: PlanDraft; context: PlanContext }) 
     ['When', `${formatWhen(draft.start)} to ${formatClock(draft.end)}, ${zoneLabel(new Date(draft.start))}`],
     ['Where', draft.meetingPoint.trim()],
     ['Who', who.length ? `You, ${who.join(', ')}` : 'You. No other invitees yet.'],
-    ['Cost', context.experience.priceLabel],
-    ['Booking', bookingText(context.experience.bookingRequired)],
+    // An own idea has no listing, so there is no price or booking to show.
+    ...(draft.idea ? [] : [['Cost', context.experience.priceLabel], ['Booking', bookingText(context.experience.bookingRequired)]] as [string, string][]),
   ];
   return <Card>
     {rows.map(([label, value]) => <View key={label} style={styles.reviewRow} accessible>
@@ -56,8 +58,9 @@ function Acknowledge({ label, checked, error, onToggle }: { label: string; check
 
 // Plan draft and review (P0-11) and Send (P0-12). Figma: 4145:17963 P0-10 to P0-12 · Plan draft, Plan draft · errors and
 // Review your plan (drawn Nov 18, D17). Built from the UI kit before the frame existed; follow the frame on the next change.
-export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule, onSent }: Props) {
-  const context = useQuery({ queryKey: ['plan-context', source.groupId, source.experienceId], queryFn: () => fetchPlanContext(source.groupId, source.experienceId, organizerId) });
+export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule, initialNote, onSent }: Props) {
+  const context = useQuery({ queryKey: ['plan-context', source.groupId, source.experienceId, source.idea],
+    queryFn: () => fetchPlanContext(source, organizerId) });
   const [draft, setDraft] = useState<PlanDraft>();
   const [errors, setErrors] = useState<DraftErrors>({});
   const [step, setStep] = useState<'edit' | 'review'>('edit');
@@ -73,9 +76,9 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule
         start: proposedStart && new Date(proposedStart).getTime() > Date.now() ? new Date(proposedStart) : tomorrowAtTen(),
         durationMin: ctx.experience.durationMin ?? DEFAULT_DURATION_MIN,
         meetingPoint: ctx.experience.meetingPoint ?? '', recipients: ctx.members.map(m => m.userId),
-      }), ...(repeatRule ? { repeatRule } : {}) });
+      }), ...(initialNote ? { note: initialNote } : {}), ...(repeatRule ? { repeatRule } : {}) });
     });
-  }, [context.data, draft, proposedStart, repeatRule, source]);
+  }, [context.data, draft, initialNote, proposedStart, repeatRule, source]);
 
   if (context.isPending || (context.data && !draft)) return <Screen><Loading label="Opening your plan…" /></Screen>;
   if (!context.data || !draft) return <Screen><ErrorState message="Couldn’t load this activity and group." onRetry={() => { void context.refetch(); }} /></Screen>;
@@ -154,6 +157,7 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule
         : <Label style={styles.caption}>{ctx.experience.hoursText ?? 'Session times being checked'}</Label>}
       <Label style={styles.caption}>Pick any time for your plan.</Label>
     </View>
+      : source.idea ? null
       : <Label style={styles.caption}>{ctx.experience.hoursText ? `Listed hours: ${ctx.experience.hoursText}` : 'Hours unverified'}</Label>}
     <TextField label="Meeting point" value={draft.meetingPoint} error={errors.meetingPoint} onChangeText={v => update({ meetingPoint: v })} />
     <TextField label="Note (optional)" value={draft.note} error={errors.note} onChangeText={v => update({ note: v })} multiline />
