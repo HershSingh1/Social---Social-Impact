@@ -18,7 +18,10 @@ function mockBuilder(table: string) {
 }
 jest.mock('../../../../lib/supabase', () => ({ supabase: {
   from: (table: string) => mockBuilder(table),
-  rpc: (fn: string, args: Record<string, unknown>) => mockRpc(fn, args),
+  // Names for the "who has finished" avatar stack are a side read; the tests count only the quiz writes.
+  rpc: (fn: string, args: Record<string, unknown>) => fn === 'get_profile_cards'
+    ? Promise.resolve({ data: ((args.user_ids ?? []) as string[]).map(user_id => ({ user_id, display_name: 'Ben Cho', avatar_path: null })), error: null })
+    : mockRpc(fn, args),
 } }));
 
 const { ana, ben } = ACTORS;
@@ -107,4 +110,9 @@ test('a finished quiz opens on the done view', async () => {
   expect(await screen.findByText('Quiz done')).toBeTruthy();
   expect(screen.getByText('2 of 2 friends have finished')).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalled();
+});
+test('the avatar stack names who has finished', async () => {
+  seed([], 0);
+  await open();
+  expect(await screen.findByLabelText('Ben Cho')).toBeTruthy();
 });

@@ -55,7 +55,7 @@ export type RoundErrorCode =
   | 'invalid_day_hours' | 'invalid_deadline' | 'invalid_repeat_rule'
   | 'round_not_found' | 'not_collecting' | 'collection_closed' | 'stale_answer'
   | 'invalid_answers' | 'activity_not_in_round' | 'quiz_incomplete'
-  | 'invalid_changes' | 'too_many_changes' | 'slot_not_in_round' | 'invalid_source' | 'calendar_share_off'
+  | 'invalid_changes' | 'too_many_changes' | 'slot_not_in_round' | 'invalid_source' | 'calendar_share_off' | 'calendar_off_for_round'
   | 'invalid_window' | 'not_organizer' | 'selection_closed' | 'stale_round'
   | 'window_not_found' | 'invalid_filters' | 'invalid_cursor' | 'invalid_limit' | 'shortlist_closed' | 'invalid_shortlist'
   | 'not_compatible' | 'shortlist_full' | 'invalid_shortlist_size' | 'shortlist_incompatible' | 'vote_deadline_passed'
@@ -101,6 +101,8 @@ export type StartRoundArgs = {
   /** Hours of each local day that get cells, [start, end). Default 10 and 22, the 10 AM to 10 PM grid. */
   day_start_hour?: number;
   day_end_hour?: number;
+  /** Sent only as false: nobody's calendar is used for this round (decision PL5). Left out means true. */
+  use_calendars?: boolean;
 };
 export type StartRoundResult = { round_id: Id; stage: Stage; version: number; contract_version: number };
 
@@ -137,6 +139,8 @@ export type PlanningRoundRow = {
   vote_client_key?: Id | null; vote_opened_at?: Instant | null; vote_rules_version?: number | null;
   totals_version?: number; closed_at?: Instant | null; close_result?: CloseRoundVoteResult | null;
   replaced_by?: Id | null; cancelled_at?: Instant | null;
+  /** false when the round skips calendars (decision PL5). */
+  use_calendars?: boolean;
 };
 /** rpc('select_round_window'). Organizer only, while collecting or shortlisting. The window must be duration_min long
  * and made of the round's own cells (invalid_window). expected_version is the round `version`; a mismatch fails with

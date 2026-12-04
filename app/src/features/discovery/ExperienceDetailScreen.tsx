@@ -1,4 +1,5 @@
-// Figma: 4169:333 4.4 Event detail, 4196:4495 saved, 4197:3475 directions, 4196:4602 add to calendar (not built: C1)
+// Figma: 4322:7841 4.4 Event detail · parity (base 4169:333), 4196:4495 saved, 4197:3475 directions, 4196:4602 add to calendar
+// (not built: C1). Older note: 4169:333 4.4 Event detail, 4196:4495 saved, 4197:3475 directions, 4196:4602 add to calendar (not built: C1)
 // (file 2kbelG2zUMSgjLrSy0YLUF). Plan this opens 4223:6063 Send to group (PlanThisSheet). Reviews: 4171:1747, 4229:7065.
 // Share (4225:7202) opens the system share sheet with a link to this listing.
 import { useQuery } from '@tanstack/react-query';
@@ -33,6 +34,7 @@ import { Icon, type IconName } from '@/ui/Icon';
 const HERO_HEIGHT = 210; // photo under the status bar in 4169:333 (4169:336)
 const HERO_BUTTON_TOP = 12; // back, share and bookmark sit 12 pt into the photo
 const HERO_BUTTON_GAP = 8; // between share and bookmark
+const HERO_ICON = 20; // glyph in the 40 pt round buttons (4322:7841)
 
 const selection = 'id,name,category,description,area,image_url,address,provider_name,price_kind,price_min,price_max,timing_kind,sessions,hours_text,duration_min,meeting_point,booking_required,booking_url,source,checked_on,status,origin,added_by,host_id';
 
@@ -68,6 +70,14 @@ function InfoRow({ icon, title, detail, action }: { icon: IconName; title: strin
     : <View style={styles.infoRow}>{content}</View>;
 }
 
+// The Premium tag in the tag row (4322:7841 Tag/Premium): sparkles and the word on an orange-soft pill.
+function PremiumTag() {
+  return <View style={styles.premium} accessible accessibilityLabel="Premium">
+    <Icon name="sparkles" size={12} color={color.orangeInk} />
+    <Label style={styles.premiumText}>Premium</Label>
+  </View>;
+}
+
 /** Apple Maps directions to the venue, or null when we have no address to send (4197:3475). */
 export function directionsUrl(experience: Pick<Experience, 'address' | 'meeting_point'>): string | null {
   const place = experience.address?.trim() || experience.meeting_point?.trim();
@@ -86,7 +96,7 @@ const HIT_TOP = HERO_BUTTON_TOP - (minTap - size.mapButton) / 2;
 
 function BackButton({ top = 56 }: { top?: number }) {
   return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={[styles.backHit, { top }]}>
-    <View style={styles.circle}><Icon name="chevron-left" size={size.tabIcon} color={color.text} /></View>
+    <View style={styles.circle}><Icon name="chevron-left" size={HERO_ICON} color={color.text} /></View>
   </Pressable>;
 }
 
@@ -96,7 +106,7 @@ function ShareButton({ name, id }: { name: string; id: string }) {
   }
   return <Pressable accessibilityRole="button" accessibilityLabel={`Share ${name}`} onPress={() => { void share(); }}
     style={[styles.rightHit, { top: HIT_TOP, right: space.lg + size.mapButton + HERO_BUTTON_GAP }]}>
-    <View style={styles.circle}><Icon name="share" size={size.menuIcon} color={color.text} /></View>
+    <View style={styles.circle}><Icon name="share" size={HERO_ICON} color={color.text} /></View>
   </Pressable>;
 }
 
@@ -105,7 +115,7 @@ function SaveButton({ saved, onPress }: { saved: boolean; onPress: () => void })
   return <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Saved. Change where this is saved' : 'Save this activity'}
     onPress={onPress} style={[styles.rightHit, { top: HIT_TOP, right: space.lg }]}>
     <View style={[styles.circle, saved && styles.savedCircle]}>
-      <Icon name="bookmark" size={size.menuIcon} color={saved ? color.onPrimary : color.text} />
+      <Icon name="bookmark" size={HERO_ICON} color={saved ? color.onPrimary : color.text} />
     </View>
   </Pressable>;
 }
@@ -154,9 +164,9 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
         <View style={styles.tags}>
           <Tag label={experience.category} variant="soft" />
           <Tag label={price.tag} variant={price.tag === 'Price unknown' ? 'outline' : 'accent'} />
+          {experience.origin === 'local_spot' && <PremiumTag />}
         </View>
         <LocalSpotTags item={experience} />
-        {experience.origin === 'local_spot' && <Tag label="Premium" variant="outline" />}
         <Label accessibilityRole="header" style={type.title1}>{experience.name}</Label>
         <View>
           <InfoRow icon="calendar" title={timing.label} detail={timing.detail} />
@@ -179,14 +189,16 @@ export function ExperienceDetail({ experience, userId }: { experience: Experienc
         <BookingNotice required={experience.booking_required} providerName={experience.provider_name}
           url={experience.booking_url || url} />
         {userId && experience.origin === 'local_spot' && experience.added_by === userId && <LocalSpotOwner experienceId={experience.id} />}
-        <Card variant="default">
+        {/* Source card (4322:7841): 4 pt between lines, then two small secondary buttons side by side. */}
+        <Card style={styles.source}>
           <Label style={type.headline}>Source</Label>
-          <Label>{experience.provider_name || 'Source listing'}</Label>
+          <Label style={type.callout}>{experience.provider_name || 'Source listing'}</Label>
           <Label style={type.caption}>{formatCheckedOn(experience.checked_on)}</Label>
-          {url && <View style={styles.inlineButton}><Button label="View source" variant="text" size="compact"
-            onPress={async () => { await Linking.openURL(url); }} /></View>}
-          {userId && <View style={styles.inlineButton}><Button label="Report outdated info" variant="text" size="compact"
-            onPress={() => setReportOpen(true)} /></View>}
+          {(url || userId) && <View style={styles.sourceActions}>
+            {url && <Button label="View source" variant="secondary" size="small"
+              onPress={async () => { await Linking.openURL(url); }} />}
+            {userId && <Button label="Report outdated info" variant="secondary" size="small" onPress={() => setReportOpen(true)} />}
+          </View>}
         </Card>
       </View>
     </ScrollView>
@@ -237,8 +249,12 @@ const styles = StyleSheet.create({
   iconTile: { width: 36, height: 36, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder, backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   savedCircle: { backgroundColor: color.primary }, infoText: { flex: 1, gap: space.xxs },
   about: { gap: space.xs }, aboutText: { ...type.callout, color: color.textSecondary },
-  inlineButton: { alignSelf: 'flex-start' },
-  footer: { flexDirection: 'row', gap: space.sm, paddingHorizontal: inset.screen, paddingTop: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.bg },
+  source: { gap: space.xs },
+  sourceActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingTop: space.xs },
+  premium: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, paddingVertical: space.xs,
+    borderRadius: radius.pill, borderWidth: 1, borderColor: color.orange, backgroundColor: color.orangeSoft },
+  premiumText: { ...type.captionStrong, color: color.orangeInk },
+  footer: { flexDirection: 'row', gap: 10, paddingHorizontal: inset.screen, paddingTop: space.md, paddingBottom: space.xs, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.bg },
   action: { flex: 1 },
   removed: { flex: 1, paddingHorizontal: inset.screen, paddingTop: 120, gap: space.lg, backgroundColor: color.surface },
 });

@@ -93,7 +93,7 @@ select ok(not exists (select 1 from unnest(array['planning_rounds', 'round_activ
   where has_table_privilege('authenticated', 'public.' || t, p) or has_table_privilege('anon', 'public.' || t, 'SELECT')),
   'Signed-in users only read; anon reads nothing');
 select ok(not has_table_privilege('authenticated', 'private.app_flags', 'SELECT'), 'Feature flags are private');
-select ok(not has_function_privilege('anon', 'public.start_round(uuid,uuid,text,text,text,uuid[],date,date,integer,text,timestamptz,timestamptz,text,integer,integer)', 'EXECUTE')
+select ok(not has_function_privilege('anon', 'public.start_round(uuid,uuid,text,text,text,uuid[],date,date,integer,text,timestamptz,timestamptz,text,integer,integer,boolean)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.put_round_quiz(uuid,jsonb,boolean,integer)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.put_round_availability(uuid,jsonb,integer,uuid)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.get_round_overlap(uuid,timestamptz,timestamptz)', 'EXECUTE')

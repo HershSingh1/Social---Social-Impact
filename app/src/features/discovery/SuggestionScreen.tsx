@@ -18,7 +18,14 @@ const LOCAL_INTRO = 'Share a lesser-known place in Austin. A reviewer checks it 
 const experienceColumns = 'name,description,category,address,meeting_point,timing_kind,sessions,hours_text,duration_min,price_kind,price_min,price_max,source,image_url,origin,added_by';
 
 export default function SuggestionScreen() {
-  const { session } = useAuth(); const userId = session!.user.id; const client = useQueryClient();
+  const { session } = useAuth();
+  // Signing out re-renders this screen once with no session before the auth gate moves off it.
+  if (!session) return null;
+  return <SuggestionForm userId={session.user.id} />;
+}
+
+function SuggestionForm({ userId }: { userId: string }) {
+  const client = useQueryClient();
   const { edit: editParam, kind: kindParam, from } = useLocalSearchParams<{ edit?: string; kind?: string; from?: string }>();
   const community = from === 'community';
   const editId = Array.isArray(editParam) ? editParam[0] : editParam;
