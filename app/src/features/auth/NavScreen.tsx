@@ -4,7 +4,7 @@
 // `Screen` in the shared UI has no header slot yet; this can move there once it does.
 import type { ReactElement, ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { color, inset, screenGradient, space } from '../../ui/theme';
 
 type Props = {
@@ -12,11 +12,13 @@ type Props = {
   footer?: ReactNode;
   gap?: number;
   refreshControl?: ReactElement<RefreshControlProps>;
+  /** Safe-area edges to pad. A screen above a pinned tab bar leaves `bottom` out, because the bar owns that inset. */
+  edges?: readonly Edge[];
   children: ReactNode;
 };
 
-export function NavScreen({ nav, footer, gap = space.lg, refreshControl, children }: Props) {
-  return <SafeAreaView style={styles.screen}>
+export function NavScreen({ nav, footer, gap = space.lg, refreshControl, edges, children }: Props) {
+  return <SafeAreaView style={styles.screen} edges={edges}>
     {nav}
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[styles.content, { gap }]} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>

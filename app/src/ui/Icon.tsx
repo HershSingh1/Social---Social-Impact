@@ -3,7 +3,7 @@
 import {
   Award, Bell, Bookmark, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleX, Clock,
   Compass, DollarSign, Ellipsis, House, Heart, Image, List, ListChecks, Lock, Mail, Map as MapIcon, MapPin, Navigation, PenLine, Pencil, Plus, Repeat, Search,
-  Settings, Share, Shuffle, SlidersHorizontal, Sparkles, Sun, Tag, Upload, User, Users, X, type LucideIcon, type LucideProps,
+  Settings, Share, Shuffle, SlidersHorizontal, Sparkles, Star, Sun, Tag, Ticket, Upload, User, Users, X, type LucideIcon, type LucideProps,
 } from 'lucide-react-native';
 import { color as tokens } from './theme';
 
@@ -12,8 +12,8 @@ const icons = {
   'chevron-left': ChevronLeft, 'chevron-right': ChevronRight, 'chevron-up': ChevronUp, 'circle-help': CircleHelp, 'circle-x': CircleX, clock: Clock,
   compass: Compass, 'dollar-sign': DollarSign, ellipsis: Ellipsis, house: House, heart: Heart, image: Image, list: List, 'list-checks': ListChecks,
   lock: Lock, mail: Mail, map: MapIcon, 'map-pin': MapPin, navigation: Navigation, 'pen-line': PenLine, pencil: Pencil, plus: Plus, repeat: Repeat, search: Search,
-  settings: Settings, share: Share, shuffle: Shuffle, 'sliders-horizontal': SlidersHorizontal, sparkles: Sparkles, sun: Sun, tag: Tag,
-  upload: Upload, user: User, users: Users, x: X,
+  settings: Settings, share: Share, shuffle: Shuffle, 'sliders-horizontal': SlidersHorizontal, sparkles: Sparkles, star: Star, sun: Sun, tag: Tag,
+  ticket: Ticket, upload: Upload, user: User, users: Users, x: X,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;
