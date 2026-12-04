@@ -10,7 +10,7 @@ import { localToInstants, toInstant } from '../overlap';
 import type { GridCell } from './grid';
 
 export type RoundMeta = Pick<PlanningRoundRow, 'id' | 'title' | 'start_date' | 'end_date' | 'time_zone' | 'duration_min'
-  | 'stage' | 'version' | 'selected_start_at' | 'selected_end_at'>;
+  | 'stage' | 'version' | 'selected_start_at' | 'selected_end_at' | 'use_calendars'>;
 export type OwnAnswer = { status: AvailabilityStatus; source: AvailabilitySource };
 export type OwnAnswers = { answers: Record<Id, OwnAnswer>; answerVersion: number };
 export type SelectWindowResult = { window_id: Id; round_version: number };
@@ -56,7 +56,7 @@ const instant = (value: string): Instant => toInstant(Date.parse(value));
 
 export async function fetchRoundMeta(roundId: Id): Promise<RoundMeta> {
   const { data, error } = await supabase.from('planning_rounds')
-    .select('id,title,start_date,end_date,time_zone,duration_min,stage,version,selected_start_at,selected_end_at')
+    .select('id,title,start_date,end_date,time_zone,duration_min,stage,version,selected_start_at,selected_end_at,use_calendars')
     .eq('id', roundId).single();
   if (error) throw toCommandError(error);
   return data as RoundMeta;
