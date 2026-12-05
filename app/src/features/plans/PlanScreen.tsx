@@ -1,242 +1,243 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+// Figma: 4223:5688 3.7 Plan Details & RSVP (Drafts · Claude): photo with Back and Share, the vote badge, icon rows for
+// when, where and tickets, About, "Are you going?", the who's-going row and reviews. A plan sent from a pick or the
+// catalog answers Going or Can't go only (respond); Maybe is for plans a round made (D22, RoundPlanScreen).
+// The organizer's tools aren't on 3.7, so they sit under "Manage plan" below the who's-going row.
 import { useQueryClient } from '@tanstack/react-query';
-import { AsyncView, Button, EmptyState, Notice, Screen, SkeletonList, Tag, Text, MIN_TAP, radius, space, useColors } from '@/shared/ui';
-import { href } from '@/shared/lib/nav';
-import { errorCode, messageForError } from '@/shared/lib/errors';
-import { formatDay, formatTimeRange } from '@/shared/lib/time';
-import { useNow } from '@/shared/hooks/useNow';
-import { useAuth } from '@/features/auth/AuthProvider';
-import { BookingNotice } from '@/features/discovery/BookingNotice';
-import { priceLabel } from '@/features/discovery/format';
-import { respond, type EditResult, type PlanDetail } from './api';
+import * as Linking from 'expo-linking';
+import { router, type Href } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Avatar, Button, Card, Empty, ErrorState, Label, Loading, Overline, Sheet, Tag } from '../../ui';
+import { color, inset, minTap, radius, screenGradient, space, type } from '../../ui/theme';
+import { logEvent } from '../../lib/analytics';
+import { joinMeta } from '../../lib/format';
+import { formatClock, formatWhen, zoneLabel } from '../../lib/time';
+import { bookingText, countRsvps, planKey, PlanUnavailable, priceText, respond, RespondRefused, statusLabel, type RsvpStatus } from './plan';
+import { CancelPlanSheet } from './CancelPlanSheet';
+import { cancelledLine } from './cancel';
+import { AddToCalendarButton, CalendarUpdateNotice } from '../calendar/PlanCalendar';
+import { BookingNotice } from '../discovery/BookingNotice';
+import { discardDraft } from './draft';
 import { EditPlanSheet } from './EditPlanSheet';
-import { usePlanDetail } from './hooks';
-import { countRsvps, STATUS_LABEL, STATUS_TONE } from './rsvp';
+import { NudgePanel } from '../notifications/NudgePanel';
+import { InviteesPanel } from './InviteesPanel';
+import { OutingPrompts } from '../outings/OutingPrompts';
+import { AlbumSection } from '../album/AlbumSection';
+import { PublicReviews } from '../reviews';
+import { safeTicketUrl } from '../rounds/plan/api';
+import { RepeatControl } from './RepeatControl';
+import { DisclosureRow, HeroButton, InfoRow, PlanHero, planStyles, RosterRow, Segmented, sharePlan } from './PlanParts';
+import { sessionNoLongerListed, usePlanListing } from './listing';
+import { ReconfirmBanner } from './ReconfirmBanner';
+import { priceChangeLine, usePlanUpdated } from './updated';
+import { usePlan } from './usePlan';
 
-export function PlanScreen({ planId }: { planId: string }) {
-  const query = usePlanDetail(planId);
-  return (
-    <Screen edges={[]} refreshing={query.isRefetching} onRefresh={() => query.refetch()}>
-      <AsyncView
-        query={query}
-        errorMessage="Couldn't load this plan."
-        skeleton={<SkeletonList rows={4} rowHeight={88} />}
-        isEmpty={(d) => d === null}
-        empty={
-          <EmptyState
-            title="This plan isn't available to you"
-            body="Plans are only visible to the people who were invited. Joining the group later doesn't add you to a plan."
-          />
-        }
-      >
-        {(d) => <PlanBody d={d as PlanDetail} />}
-      </AsyncView>
-    </Screen>
-  );
+type Props = { planId: string; viewerId: string; justSent?: boolean };
+type Answer = 'going' | 'cant_go';
+
+const saveFailed = (error: unknown) => error instanceof RespondRefused ? error.message
+  : 'Couldn’t save your answer. Your previous answer still stands. Tap again to retry.';
+
+const ROSTER: { label: string; status: RsvpStatus }[] = [
+  { label: 'Going', status: 'going' }, { label: 'Can’t go', status: 'cant_go' },
+  { label: 'No reply', status: 'awaiting' }, { label: 'Needs reconfirmation', status: 'needs_reconfirm' },
+];
+
+/** A shared link opened cold has nothing to go back to, so Back lands on Plans. */
+function goBack(toHome = false) {
+  // Just sent: Back goes to Home, not to the activity the plan was started from.
+  if (toHome) router.replace('/' as Href);
+  else if (router.canGoBack()) router.back();
+  else router.replace('/plan' as Href);
 }
 
-function PlanBody({ d }: { d: PlanDetail }) {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const c = useColors();
-  const { userId } = useAuth();
-  const { sent } = useLocalSearchParams<{ sent?: string }>();
-  const now = useNow(30_000);
-  const { plan, current, previous } = d;
+function Shell({ children }: { children: ReactNode }) {
+  return <SafeAreaView style={styles.screen}>
+    <HeroButton icon="chevron-left" label="Back" onPress={() => goBack()} />
+    <View style={styles.state}>{children}</View>
+  </SafeAreaView>;
+}
 
-  const [pending, setPending] = useState<'going' | 'cant_go' | null>(null);
-  const [rsvpError, setRsvpError] = useState<{ message: string; retry: () => void } | null>(null);
+export function PlanScreen({ planId, viewerId, justSent }: Props) {
+  const query = usePlan(planId);
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [pending, setPending] = useState<Answer | null>(null);
+  const [answerError, setAnswerError] = useState<string | null>(null);
+  const retry = () => { void query.refetch(); };
+  const refresh = () => queryClient.invalidateQueries({ queryKey: planKey(planId) });
+  const updated = usePlanUpdated(query.data, viewerId);
+  const listing = usePlanListing(query.data?.experienceId).data;
+  // An invitee opening the plan counts as viewing the invite; the organizer opening their own plan does not.
+  const organizerId = query.data?.organizerId;
+  useEffect(() => {
+    if (organizerId && organizerId !== viewerId) logEvent('invite_viewed', { plan_id: planId });
+  }, [planId, organizerId, viewerId]);
 
-  const isOrganizer = plan.organizer_id === userId;
-  const mine = d.rsvps.find((r) => r.user_id === userId);
-  const counts = countRsvps(d.rsvps);
+  if (query.isPending) return <Shell><Loading label="Loading the plan…" /></Shell>;
+  if (query.error instanceof PlanUnavailable) {
+    return <Shell><Empty title="This plan isn’t available to you" description="Only people invited to a plan can see it." /></Shell>;
+  }
+  if (!query.data) return <Shell><ErrorState message="Couldn’t load this plan." onRetry={retry} /></Shell>;
+
+  const plan = query.data;
+  const rev = plan.current;
+  const me = plan.invitees.find(i => i.userId === viewerId);
+  const counts = countRsvps(plan.invitees);
+  // Judged at the last read (at most 30 s old); the server locks answers at the start time either way.
+  const started = new Date(rev.startAt).getTime() <= query.dataUpdatedAt;
+  const ended = new Date(rev.endAt).getTime() <= query.dataUpdatedAt;
+  const isOrganizer = plan.organizerId === viewerId;
+  const organizerName = plan.invitees.find(i => i.userId === plan.organizerId)?.name;
+  const sent = plan.state === 'sent';
   const cancelled = plan.state === 'cancelled';
-  const started = new Date(current.start_at).getTime() <= now.getTime();
-  const locked = cancelled || started;
-  const needsReconfirm = !isOrganizer && mine?.status === 'needs_reconfirm' && !locked;
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['plan'] }), qc.invalidateQueries({ queryKey: ['plans'] })]);
+  // Adding to a calendar is for anyone invited who hasn't declined; it never changes the answer (P1-03).
+  const calendarOk = me !== undefined && me.status !== 'cant_go';
+  const ticketUrl = safeTicketUrl(listing?.bookingUrl);
+  const address = listing?.address ?? null;
+  const about = listing?.description?.trim();
+  const tags = [plan.pickId && !cancelled && 'Confirmed by group vote', updated && sent && 'Updated', ended && sent && 'Ended',
+    cancelled && 'Cancelled'].filter((t): t is string => typeof t === 'string');
+  const summary = joinMeta([`${counts.going} going`, counts.awaiting > 0 && `${counts.awaiting} no reply`,
+    counts.cant_go > 0 && `${counts.cant_go} can’t go`, counts.needs_reconfirm > 0 && `${counts.needs_reconfirm} need to reconfirm`]);
+  const countsLabel = `${counts.going} going, ${counts.awaiting} awaiting reply, ${counts.cant_go} can’t go, ${counts.needs_reconfirm} need to reconfirm`;
 
-  async function answer(status: 'going' | 'cant_go') {
-    if (pending) return;
-    setPending(status);
-    setRsvpError(null);
-    try {
-      // not optimistic: the answer shows as saved only after the server confirms it
-      await respond(plan.id, plan.current_revision, status);
-      await refresh();
-    } catch (e) {
-      setRsvpError({ message: messageForError(e), retry: () => void answer(status) });
-      const code = errorCode(e);
-      if (code === 'stale_revision' || code === 'plan_cancelled' || code === 'answers_locked') await refresh(); // reload and ask again
-    } finally {
-      setPending(null);
-    }
+  // Throws, so the reconfirm banner can say what went wrong under its own buttons.
+  async function save(status: Answer) {
+    try { await respond(plan.id, rev.revision, status); }
+    finally { await refresh(); }
   }
 
-  const priceText = priceLabel(current.price_snapshot);
-  const changedTime = previous && (previous.start_at !== current.start_at || previous.end_at !== current.end_at);
-  const changedMeet = previous && previous.meeting_point !== current.meeting_point;
-  const whenNow = `${formatDay(current.start_at)}, ${formatTimeRange(current.start_at, current.end_at)}`;
+  // Not optimistic: the control keeps the saved answer until the server takes the new one.
+  async function answer(status: Answer) {
+    if (pending || me?.status === status) return;
+    setPending(status);
+    setAnswerError(null);
+    try { await save(status); }
+    catch (error) { setAnswerError(saveFailed(error)); }
+    finally { setPending(null); }
+  }
 
-  return (
-    <View style={{ gap: space.lg }}>
-      {sent === '1' ? <Notice tone="success" title="Invitations sent">{`${counts.going} Going, ${counts.awaiting} Awaiting reply.`}</Notice> : null}
-      {saved ? <Notice tone="success">{saved}</Notice> : null}
+  return <SafeAreaView style={styles.screen} edges={['bottom']}>
+    <ScrollView contentContainerStyle={styles.content}>
+      <PlanHero name={plan.name} imageUrl={listing?.imageUrl} onBack={() => goBack(justSent)} onShare={() => { void sharePlan(plan, isOrganizer); }} />
+      <View style={planStyles.body}>
+        {justSent && <Label accessibilityRole="alert" style={styles.banner}>Invitations sent</Label>}
+        {query.isError && <ErrorState message="Couldn’t refresh this plan. Showing what we loaded last." onRetry={retry} />}
+        {tags.length > 0 && <View style={styles.tags}>{tags.map(t => <Tag key={t} label={t} variant="dark" />)}</View>}
+        <Text accessibilityRole="header" style={type.title1}>{plan.name}</Text>
+        {cancelled && <Label accessibilityRole="alert" style={type.bodyStrong}>{cancelledLine(organizerName, plan.cancelReason)}</Label>}
+        {sent && (isOrganizer || me?.status === 'going') && <OutingPrompts planId={plan.id} planName={plan.name}
+          userId={viewerId} endAt={rev.endAt} now={query.dataUpdatedAt} isOrganizer={isOrganizer} isGoing={me?.status === 'going'} />}
 
-      <View style={{ gap: space.xs }}>
-        <Tag label={d.groupName} tone="info" />
-        <Text variant="title" accessibilityRole="header">{d.experience.name}</Text>
-        <Text muted>Organized by {d.organizerName}</Text>
+        <InfoRow icon="calendar" title={`${formatWhen(rev.startAt)}–${formatClock(rev.endAt)}`} detail={zoneLabel(new Date(rev.startAt))} />
+        <InfoRow icon="map-pin" title={rev.meetingPoint} detail={joinMeta([address, listing?.area])}
+          action={address ? { label: 'Directions', onPress: () => { void Linking.openURL(`https://maps.apple.com/?q=${encodeURIComponent(address)}`); } } : undefined} />
+        {/* An own idea has no listing, so no price or tickets to show. */}
+        {!plan.ownIdea && <InfoRow icon="tag" title={joinMeta([ticketUrl ? 'Get tickets' : 'Tickets', priceText(rev.price)])}
+          detail={joinMeta([priceChangeLine(rev.price), bookingText(rev.bookingRequired)])}
+          onPress={ticketUrl ? () => { void Linking.openURL(ticketUrl); } : undefined} />}
+        {rev.note ? <InfoRow icon="pen-line" title="Note from the organizer" detail={rev.note} /> : null}
+        {rev.bookingRequired === true && <BookingNotice required providerName={listing?.providerName} url={listing?.bookingUrl} />}
+        {about ? <>
+          <Text accessibilityRole="header" style={type.title2}>About</Text>
+          <Text style={planStyles.callout}>{about}</Text>
+        </> : null}
+
+        {sent && isOrganizer && !started && sessionNoLongerListed(listing, rev.startAt) && <Card>
+          <Label accessibilityRole="alert" style={type.headline}>Warning: this time isn’t a listed session</Label>
+          <Label>The start time of this plan no longer matches any session the listing shows. The plan still stands, but check with the provider.</Label>
+          <Button label="Change session" variant="secondary" onPress={() => setEditing(true)} />
+          <Button label="Cancel plan" variant="secondary" onPress={() => setCancelling(true)} />
+        </Card>}
+        {sent && me?.status === 'needs_reconfirm' && !started && (() => {
+          const was = plan.revisions.find(r => r.revision === me.answeredRevision);
+          return was ? <ReconfirmBanner was={was} now={rev} onAnswer={save} errorMessage={saveFailed} /> : null;
+        })()}
+        {calendarOk && (sent || cancelled) && <CalendarUpdateNotice plan={plan} userId={viewerId} />}
+
+        {sent && me && <View style={styles.section}>
+          <Overline accessibilityRole="header">Are you going?</Overline>
+          {started ? <Label>This plan has started, so answers are closed.</Label> : <>
+            <Segmented selected={me.status as Answer} busy={pending} onSelect={value => { void answer(value); }} options={[
+              { value: 'going', label: 'Yes' },
+              isOrganizer ? { value: 'cant_go', label: 'No', disabled: true, hint: 'The organizer stays Going' } : { value: 'cant_go', label: 'No' },
+            ]} />
+            {isOrganizer && <Label style={planStyles.caption}>You’re organizing, so you’re going.</Label>}
+          </>}
+          {answerError && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{answerError}</Label>}
+        </View>}
+        {cancelled && me && !isOrganizer && <View style={styles.section}>
+          <Overline accessibilityRole="header">Are you going?</Overline>
+          <Label>Answers are closed because this plan was cancelled. Your answer: {statusLabel[me.status]}</Label>
+          <Segmented disabled selected={me.status as Answer} onSelect={() => {}}
+            options={[{ value: 'going', label: 'Yes' }, { value: 'cant_go', label: 'No' }]} />
+        </View>}
+        {calendarOk && sent && !ended && <AddToCalendarButton plan={plan} userId={viewerId} />}
+
+        {sent && ended && plan.groupId && <>
+          <Button label="Plan again" onPress={() => router.push(`/plan/again?plan=${plan.id}` as never)} />
+          <Label style={planStyles.caption}>Plan again starts a new draft with the same activity and the same people. Answers, votes and bookings don’t carry over.</Label>
+        </>}
+        {cancelled && isOrganizer && plan.groupId && plan.experienceId && (
+          <Button label="Start a new plan from it" variant="secondary" onPress={async () => {
+            // A fresh draft: nothing from this plan, not even an old saved draft for the same activity, carries over.
+            await discardDraft({ groupId: plan.groupId!, experienceId: plan.experienceId! });
+            router.push(`/plan/new?group=${plan.groupId}&experience=${plan.experienceId}`);
+          }} />
+        )}
+
+        <RosterRow summary={summary} label={`Who’s going: ${countsLabel}`} onPress={() => setRosterOpen(true)}
+          people={plan.invitees.map(i => ({ id: i.userId, name: i.name, uri: i.avatar }))} />
+
+        {sent && isOrganizer && <DisclosureRow icon="sliders-horizontal" title="Manage plan" open={managing} onToggle={() => setManaging(m => !m)}>
+          {!started && <Button label="Edit plan" variant="secondary" onPress={() => setEditing(true)} />}
+          <RepeatControl planId={plan.id} rule={plan.repeatRule ?? null} onSaved={() => { void refresh(); }} />
+          <InviteesPanel plan={plan} readAt={query.dataUpdatedAt} />
+          {!started && <NudgePanel planId={plan.id} organizerName={organizerName ?? 'The organizer'}
+            awaiting={plan.invitees.filter(i => i.status === 'awaiting' && !i.isOrganizer).map(i => ({ userId: i.userId, name: i.name, avatar: i.avatar }))} />}
+          {!ended && <Button label="Cancel plan" variant="secondary" onPress={() => setCancelling(true)} />}
+        </DisclosureRow>}
+
+        {plan.experienceId && <PublicReviews experienceId={plan.experienceId} />}
+        {sent && ended && me && <AlbumSection planId={plan.id} userId={viewerId} groupName={null} hasGroup={Boolean(plan.groupId)}
+          invitees={plan.invitees.map(i => ({ userId: i.userId, name: i.name }))} />}
       </View>
+    </ScrollView>
 
-      {cancelled ? (
-        <Notice tone="error" title={`${d.organizerName} cancelled this plan.`}>
-          {plan.cancel_reason ? `${plan.cancel_reason}. Responses are closed.` : 'Responses are closed.'}
-        </Notice>
-      ) : null}
-
-      {needsReconfirm ? (
-        <View style={[styles.reconfirm, { backgroundColor: c.warnSoft, borderColor: c.warn }]} accessibilityRole="alert">
-          <Text variant="bodyStrong" color={c.warn}>The plan changed. Are you still going?</Text>
-          {previous && changedTime ? (
-            <Text>Time: <Text style={{ textDecorationLine: 'line-through' }} muted>{`${formatDay(previous.start_at)}, ${formatTimeRange(previous.start_at, previous.end_at)}`}</Text>{'  →  '}<Text variant="bodyStrong">{whenNow}</Text></Text>
-          ) : null}
-          {previous && changedMeet ? (
-            <Text>Meet: <Text style={{ textDecorationLine: 'line-through' }} muted>{previous.meeting_point}</Text>{'  →  '}<Text variant="bodyStrong">{current.meeting_point}</Text></Text>
-          ) : null}
-          <AnswerButtons pending={pending} current="needs_reconfirm" onAnswer={answer} goingLabel="Still going" disabled={false} />
-        </View>
-      ) : null}
-
-      <View style={{ gap: space.sm }}>
-        <Fact label="When, Austin time" value={whenNow} note={changedTime && previous ? `Changed from ${formatDay(previous.start_at)}, ${formatTimeRange(previous.start_at, previous.end_at)}` : undefined} />
-        <Fact label="Meeting point" value={current.meeting_point} note={`${d.experience.area}`} />
-        {current.note ? <Fact label="Note" value={current.note} /> : null}
-        <Fact label="Cost" value={priceText} />
-      </View>
-      <BookingNotice required={current.booking_required} url={d.experience.booking_url} />
-
-      {!isOrganizer && !needsReconfirm ? (
-        <View style={{ gap: space.sm }}>
-          <View style={styles.rowBetween}>
-            <Text variant="bodyStrong" accessibilityRole="header">Your response</Text>
-            {mine ? <Tag label={STATUS_LABEL[mine.status]} tone={STATUS_TONE[mine.status]} /> : null}
-          </View>
-          <AnswerButtons pending={pending} current={mine?.status ?? 'awaiting'} onAnswer={answer} goingLabel="Going" disabled={locked} />
-          <Text variant="small" muted>
-            {cancelled ? 'Responses closed because the plan was cancelled.' : started ? 'This plan has started, so answers are locked.' : 'You can change this until the plan starts.'}
-          </Text>
-        </View>
-      ) : null}
-      {rsvpError ? <Notice tone="error">{rsvpError.message}</Notice> : null}
-      {rsvpError && errorCode({ message: rsvpError.message }) !== 'stale_revision' && !/just changed|started|cancelled/.test(rsvpError.message) ? (
-        <Button label="Retry" variant="secondary" onPress={rsvpError.retry} />
-      ) : null}
-
-      <View style={{ gap: space.sm }}>
-        <View style={styles.rowBetween}>
-          <Text variant="bodyStrong" accessibilityRole="header">Responses</Text>
-          <Text variant="small" muted>{d.rsvps.length} invited</Text>
-        </View>
-        <View style={styles.counts} accessibilityLabel={`${counts.going} going, ${counts.awaiting} awaiting reply, ${counts.cant_go} can't go, ${counts.needs_reconfirm} need to reconfirm`}>
-          <Count n={counts.going} label="Going" />
-          <Count n={counts.awaiting} label="Awaiting" />
-          <Count n={counts.cant_go} label="Can't go" />
-          <Count n={counts.needs_reconfirm} label="Reconfirm" />
-        </View>
-        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-          {d.rsvps.map((r, i) => (
-            <View
-              key={r.user_id}
-              accessible
-              accessibilityLabel={`${r.name}${r.user_id === userId ? ', you' : ''}${r.isGuest ? ', guest' : ''}, ${r.user_id === plan.organizer_id ? 'Going, organizer' : STATUS_LABEL[r.status]}`}
-              style={[styles.person, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
-            >
-              <Text style={{ flex: 1 }}>{r.name}{r.user_id === userId ? ' (you)' : ''}</Text>
-              {r.isGuest ? <Tag label="guest" /> : null}
-              <Tag label={r.user_id === plan.organizer_id ? 'Going, organizer' : STATUS_LABEL[r.status]} tone={STATUS_TONE[r.status]} />
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {isOrganizer && !cancelled && !started ? <Button label="Edit plan" variant="secondary" onPress={() => { setSaved(null); setEditing(true); }} /> : null}
-      {isOrganizer ? <EditPlanSheet
-        key={`${plan.id}-${plan.current_revision}-${editing}`}
-        d={d}
-        visible={editing}
-        onClose={() => setEditing(false)}
-        onSaved={async (r: EditResult) => {
-          setSaved(!r.changed ? 'Nothing changed.' : r.material ? (r.needs_reconfirm > 0 ? `Saved. ${r.needs_reconfirm} invitee${r.needs_reconfirm === 1 ? '' : 's'} asked to reconfirm.` : 'Saved. Invitees will see what changed.') : 'Saved.');
-          await refresh();
-        }}
-      /> : null}
-      <Button label="Back to Plans" variant="ghost" onPress={() => router.navigate(href('/plans'))} />
-    </View>
-  );
-}
-
-function AnswerButtons({ pending, current, onAnswer, goingLabel, disabled }: {
-  pending: 'going' | 'cant_go' | null; current: string; onAnswer: (s: 'going' | 'cant_go') => void; goingLabel: string; disabled: boolean;
-}) {
-  const c = useColors();
-  const opts: { value: 'going' | 'cant_go'; label: string }[] = [{ value: 'going', label: goingLabel }, { value: 'cant_go', label: "Can't go" }];
-  return (
-    <View style={styles.answers} accessibilityRole="radiogroup" accessibilityLabel="Your response">
-      {opts.map((o) => {
-        const on = current === o.value;
-        const busy = pending === o.value;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => onAnswer(o.value)}
-            disabled={disabled || !!pending}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on, disabled: disabled || !!pending, busy }}
-            accessibilityLabel={busy ? `${o.label}, saving` : on ? `${o.label}, your answer` : o.label}
-            style={[styles.answer, { backgroundColor: on ? c.primary : c.card, borderColor: on ? c.primary : c.border, opacity: disabled ? 0.5 : 1 }]}
-          >
-            {busy ? <ActivityIndicator color={on ? c.onPrimary : c.text} /> : <Text variant="bodyStrong" color={on ? c.onPrimary : c.text}>{on ? `✓ ${o.label}` : o.label}</Text>}
-          </Pressable>
-        );
+    {editing && sent && isOrganizer && !started && <EditPlanSheet plan={plan} visible onClose={() => setEditing(false)}
+      onSaved={() => { setEditing(false); void refresh(); }} />}
+    {cancelling && sent && isOrganizer && !ended && <CancelPlanSheet planId={plan.id} organizerName={organizerName ?? 'You'}
+      invited={plan.invitees.length} visible onClose={() => setCancelling(false)}
+      onCancelled={() => { setCancelling(false); void refresh(); }} />}
+    <Sheet title="Who’s going" visible={rosterOpen} onClose={() => setRosterOpen(false)}>
+      {ROSTER.map(g => {
+        const people = plan.invitees.filter(i => i.status === g.status);
+        if (people.length === 0) return null;
+        return <View key={g.status} style={styles.section}>
+          <Overline accessibilityRole="header">{`${g.label} · ${people.length}`}</Overline>
+          {people.map(p => <View key={p.userId} style={styles.person} accessible
+            accessibilityLabel={`${p.name}${p.isOrganizer ? ', organizer' : ''}: ${statusLabel[p.status]}`}>
+            <Avatar name={p.name} uri={p.avatar} size="sm" />
+            <Text style={type.body}>{`${p.name}${p.userId === viewerId ? ' (you)' : ''}${p.isOrganizer ? ' · organizer' : ''}`}</Text>
+          </View>)}
+        </View>;
       })}
-    </View>
-  );
-}
-
-function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
-  const c = useColors();
-  return (
-    <View accessible style={[styles.fact, { borderColor: c.border }]}>
-      <Text variant="small" muted style={{ fontWeight: '600' }}>{label}</Text>
-      <Text>{value}</Text>
-      {note ? <Text variant="small" muted>{note}</Text> : null}
-    </View>
-  );
-}
-
-function Count({ n, label }: { n: number; label: string }) {
-  const c = useColors();
-  return (
-    <View style={[styles.count, { backgroundColor: c.surface }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Text variant="heading">{n}</Text>
-      <Text variant="caption" muted>{label}</Text>
-    </View>
-  );
+    </Sheet>
+  </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  reconfirm: { borderWidth: 2, borderRadius: radius.lg, padding: space.lg, gap: space.sm },
-  fact: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: space.sm, gap: 2 },
-  answers: { flexDirection: 'row', gap: space.sm },
-  answer: { flex: 1, minHeight: MIN_TAP + 4, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  counts: { flexDirection: 'row', gap: space.sm },
-  count: { flex: 1, alignItems: 'center', paddingVertical: space.sm, borderRadius: radius.md },
-  card: { borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space.md },
-  person: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 52 },
+  screen: { flex: 1, backgroundColor: color.bg, experimental_backgroundImage: screenGradient },
+  content: { paddingBottom: space.xxl },
+  state: { flex: 1, paddingTop: space.xxl + minTap, paddingHorizontal: inset.screen },
+  banner: { ...type.bodyStrong, color: color.text, backgroundColor: color.greenSoft, padding: space.md, borderRadius: radius.md },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  section: { gap: space.sm },
+  notice: { ...type.callout, color: color.orangeInk, backgroundColor: color.orangeSoft, padding: space.md, borderRadius: radius.md },
+  person: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
 });

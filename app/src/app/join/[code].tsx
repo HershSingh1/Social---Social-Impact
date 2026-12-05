@@ -1,8 +1,10 @@
-import { useLocalSearchParams } from 'expo-router';
-import { JoinFlow } from '@/features/groups/JoinFlow';
+import { router, useLocalSearchParams } from 'expo-router';
+import { JoinScreen } from '@/features/groups';
+import { offerNotifications } from '@/features/notifications';
 
-// sidequest://join/SQ7K2M lands here and goes straight to the preview.
-export default function JoinWithCodeRoute() {
+// sidequest://join/CODE opens the preview. Signed out, the auth gate keeps the link and opens it after sign-in.
+export default function JoinCodeRoute() {
   const { code } = useLocalSearchParams<{ code: string }>();
-  return <JoinFlow initialCode={code} />;
+  return <JoinScreen initialCode={code} onBack={() => router.replace('/')}
+    onJoined={id => { router.replace(`/groups/${id}`); offerNotifications(); }} />;
 }

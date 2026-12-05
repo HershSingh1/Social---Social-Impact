@@ -1,241 +1,103 @@
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
+// Figma: 4145:17286 P0-08 · Start a group pick (file MkYNxuYFuktTR0yGExJnK7; see docs/figma-frames.md).
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link, router, useLocalSearchParams } from 'expo-router';
+import { randomUUID } from 'expo-crypto';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Button, Card, Chip, Empty, ErrorState, Label, Loading, Screen, Tag } from '@/ui';
+import { color, minTap, space, type } from '@/ui/theme';
+import { clearDraft, createPick, fetchExperience, fetchGroups, loadDraft, saveDraft } from './api';
+import { TimeField } from '../plans/TimeField';
 import {
-  Button, EmptyState, Notice, OptionSheet, Screen, SkeletonList, Tag, Text, WhenPicker, MIN_TAP, radius, space, useColors,
-} from '@/shared/ui';
-import { href, signInHref } from '@/shared/lib/nav';
-import { errorCode, messageForCode, messageForError } from '@/shared/lib/errors';
-import { formatWhen } from '@/shared/lib/time';
-import { useAuth } from '@/features/auth/AuthProvider';
-import { useMyGroups } from '@/features/groups/hooks';
-import { categoryLabel } from '@/features/discovery/categories';
-import { priceShort } from '@/features/discovery/format';
-import { createPick } from './api';
-import { deadlineError, resolveDeadline, type DeadlineChoice } from './builderState';
-import { useOpenPickForGroup } from './hooks';
-import { usePickBuilder } from './PickBuilder';
-import { MAX_OPTIONS, MIN_OPTIONS } from './ranking';
+  addDraftOption, deadlineFor, deadlineLabel, defaultCustomDeadline, defaultProposedStart, EMPTY_DRAFT, removeDraftOption,
+  validateDraft, withoutBadTimes, type PickDraft,
+} from './model';
 
-const HOURS = [6, 12, 24, 48] as const;
-
-/** P0-08 steps 2 to 6: choose the group, review 2-5 options, optional star, deadline, Open voting. */
 export function PickBuilderScreen() {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const c = useColors();
-  const { isAccount } = useAuth();
-  const { state, dispatch } = usePickBuilder();
-  const groups = useMyGroups();
-  const openPick = useOpenPickForGroup(state.groupId);
-  const [groupSheet, setGroupSheet] = useState(false);
-  const [failure, setFailure] = useState<{ message: string; pickId?: string } | null>(null);
+  const { experienceId, groupId } = useLocalSearchParams<{ experienceId?: string; groupId?: string }>();
+  const groups = useQuery({ queryKey: ['my-groups'], queryFn: fetchGroups });
+  const [draft, setDraft] = useState<PickDraft>(EMPTY_DRAFT);
+  const [hydrated, setHydrated] = useState(false);
+  const [error, setError] = useState<string>();
+  const [openPickId, setOpenPickId] = useState<string>();
+  const [clientKey] = useState(randomUUID);
 
-  const list = groups.data ?? [];
-  const group = list.find((g) => g.id === state.groupId) ?? null;
-
-  // someone in exactly one group never has to choose
+  useEffect(() => { void loadDraft().then(value => { setDraft(withoutBadTimes(value)); setHydrated(true); }); }, []);
   useEffect(() => {
-    if (!state.groupId && list.length === 1) dispatch({ type: 'setGroup', groupId: list[0].id });
-  }, [state.groupId, list, dispatch]);
+    if (!hydrated || !experienceId) return;
+    // Opened from a group's bucket list: that group is already chosen.
+    void fetchExperience(experienceId).then(option => setDraft(current => ({ ...addDraftOption(current, option), ...(groupId ? { groupId } : {}) })))
+      .catch(() => setError('Couldn’t add that activity. Try again.'));
+  }, [experienceId, groupId, hydrated]);
+  useEffect(() => { if (hydrated) void saveDraft(draft); }, [draft, hydrated]);
+  const effectiveDraft = useMemo(() => draft.groupId || groups.data?.length !== 1
+    ? draft : { ...draft, groupId: groups.data[0].id }, [draft, groups.data]);
+  const validation = useMemo(() => validateDraft(effectiveDraft), [effectiveDraft]);
+  const deadline = deadlineFor(draft);
+  const setProposedStart = (experienceId: string, proposedStart?: string) => setDraft(current => ({ ...current,
+    options: current.options.map(item => item.experienceId === experienceId ? { ...item, proposedStart } : item) }));
+  const mutation = useMutation({ mutationFn: async () => {
+    const deadline = deadlineFor(effectiveDraft); if (!deadline) throw new Error('Enter a valid deadline.');
+    return createPick(effectiveDraft, clientKey, deadline);
+  }, onSuccess: async id => { await clearDraft(); router.replace(`/pick/${id}`); },
+  onError: (reason: Error & { details?: string }) => {
+    if (reason.message.includes('open_pick_exists')) { setOpenPickId(reason.details); setError('This group already has an open pick.'); }
+    else setError(reason.message.includes('voting_closed') ? 'Voting closed' : 'Couldn’t open voting. Try again.');
+  }});
 
-  const dlError = deadlineError(state.deadline);
-  const blocked = !!openPick.data;
-  const canOpen = isAccount && !!group && state.items.length >= MIN_OPTIONS && state.items.length <= MAX_OPTIONS && !dlError && !blocked;
-  const closes = resolveDeadline(state.deadline);
-
-  async function openVoting() {
-    if (!group) return;
-    setFailure(null);
-    try {
-      const id = await createPick({
-        groupId: group.id,
-        options: state.items.map((i) => ({ experience_id: i.experience.id, proposed_start: i.proposedStart })),
-        deadline: resolveDeadline(state.deadline),
-        starred: state.starred === null ? null : state.starred + 1, // the server counts positions from 1
-      });
-      dispatch({ type: 'reset' });
-      await qc.invalidateQueries({ queryKey: ['openPick'] });
-      await qc.invalidateQueries({ queryKey: ['picks'] });
-      router.replace(href(`/pick/${id}`));
-    } catch (e) {
-      const details = (e as { details?: string } | null)?.details;
-      setFailure({ message: messageForError(e), pickId: errorCode(e) === 'open_pick_exists' ? details : undefined });
-    }
-  }
-
-  if (!isAccount) {
-    return (
-      <Screen edges={[]}>
-        <EmptyState
-          title="Sign in to start a group pick"
-          body="Anyone in the group can vote, guests included. Starting a pick needs an account."
-          actionLabel="Sign in"
-          onAction={() => router.push(signInHref('/pick/new'))}
-        />
-      </Screen>
-    );
-  }
-
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen edges={[]}>
-        {groups.data === undefined && groups.isPending ? <SkeletonList rows={3} /> : null}
-        {groups.data !== undefined && list.length === 0 ? (
-          <EmptyState
-            title="Create or join a group first"
-            body="A pick belongs to a group of friends who vote on it."
-            actionLabel="Go to Friends"
-            onAction={() => router.replace(href('/friends'))}
-          />
-        ) : null}
-
-        {list.length > 0 ? (
-          <>
-            <View style={{ gap: space.xs }}>
-              <Text variant="title" accessibilityRole="header">New group pick</Text>
-              <Text muted>Pick 2 to 5 options. Everyone in the group votes Yes, Maybe or No on each.</Text>
-            </View>
-
-            <View style={styles.rowBetween}>
-              {group ? <Tag label={`${group.name}, ${group.memberCount} people`} tone="info" /> : <Text muted>Choose a group</Text>}
-              {list.length > 1 ? (
-                <Button label={group ? 'Change group' : 'Choose group'} variant="secondary" onPress={() => setGroupSheet(true)} />
-              ) : null}
-            </View>
-
-            {blocked ? (
-              <Notice tone="error" title={`${group?.name ?? 'This group'} already has an open pick`}>
-                Only one pick can be open at a time. Vote in it, or ask its organizer to close it.
-              </Notice>
-            ) : null}
-            {blocked ? <Button label="View the open pick" variant="secondary" onPress={() => router.push(href(`/pick/${openPick.data!.id}`))} /> : null}
-
-            <View style={{ gap: space.sm }}>
-              <View style={styles.rowBetween}>
-                <Text variant="bodyStrong" accessibilityRole="header">Options</Text>
-                <Text variant="small" muted>{state.items.length} of {MAX_OPTIONS}</Text>
-              </View>
-              {state.items.length === 0 ? (
-                <Notice>No options yet. Browse the map, open an experience and tap "Add to group pick".</Notice>
-              ) : (
-                state.items.map((item, i) => {
-                  const starred = state.starred === i;
-                  return (
-                    <View key={`${item.experience.id}-${i}`} style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-                      <View style={styles.rowBetween}>
-                        <View style={{ flex: 1 }}>
-                          <Text variant="bodyStrong">{item.experience.name}</Text>
-                          <Text variant="small" muted>{categoryLabel(item.experience.category)}, {item.experience.area}  ·  {priceShort(item.experience)}</Text>
-                          <Text variant="small" muted>{i === 0 ? 'Added first' : `Added #${i + 1}`}{starred ? ', tie-breaker star' : ''}</Text>
-                        </View>
-                        <Pressable
-                          onPress={() => dispatch({ type: 'setStar', index: i })}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Tie-breaker star for ${item.experience.name}`}
-                          accessibilityState={{ selected: starred }}
-                          style={[styles.iconBtn, { borderColor: starred ? c.primary : c.border, backgroundColor: starred ? c.primarySoft : 'transparent' }]}
-                        >
-                          <Text variant="small" color={starred ? c.primary : c.text} style={{ fontWeight: '700' }}>{starred ? 'Starred' : 'Star'}</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => dispatch({ type: 'remove', index: i })}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Remove ${item.experience.name}`}
-                          style={[styles.iconBtn, { borderColor: c.border }]}
-                        >
-                          <Text variant="small">Remove</Text>
-                        </Pressable>
-                      </View>
-                      <WhenPicker
-                        label="Proposed start (optional)"
-                        valueIso={item.proposedStart}
-                        clearable
-                        onChange={(iso) => dispatch({ type: 'setTime', index: i, iso })}
-                      />
-                    </View>
-                  );
-                })
-              )}
-              {state.items.length < MAX_OPTIONS ? (
-                <Button label="Add another experience" variant="secondary" onPress={() => router.navigate(href('/'))} />
-              ) : null}
-              {state.items.length === 1 ? <Text variant="small" muted>Add at least one more to open voting.</Text> : null}
-            </View>
-
-            <View style={{ gap: space.sm }}>
-              <Text variant="bodyStrong" accessibilityRole="header">Voting closes in</Text>
-              <View style={styles.hours} accessibilityRole="radiogroup">
-                {HOURS.map((h) => {
-                  const on = state.deadline.kind === 'hours' && state.deadline.hours === h;
-                  return <Choice key={h} label={`${h} hours`} on={on} onPress={() => dispatch({ type: 'setDeadline', deadline: { kind: 'hours', hours: h } })} />;
-                })}
-                <Choice
-                  label="Custom"
-                  on={state.deadline.kind === 'custom'}
-                  onPress={() => dispatch({ type: 'setDeadline', deadline: { kind: 'custom', iso: new Date(Date.now() + 36 * 3_600_000).toISOString() } as DeadlineChoice })}
-                />
-              </View>
-              {state.deadline.kind === 'custom' ? (
-                <WhenPicker
-                  label="Closing time"
-                  valueIso={state.deadline.iso}
-                  days={8}
-                  error={dlError}
-                  onChange={(iso) => iso && dispatch({ type: 'setDeadline', deadline: { kind: 'custom', iso } })}
-                />
-              ) : null}
-              <Text variant="small" muted>Closes {formatWhen(closes)} Austin time. 24 hours is the default.</Text>
-            </View>
-
-            <Notice title="Tie-breaker, shown to everyone">
-              Yes = 2 points, Maybe = 1, No = 0. If points tie: fewer No votes wins, then your starred option, then the option added first.
-            </Notice>
-
-            {failure ? <Notice tone="error">{failure.message}</Notice> : null}
-            {failure?.pickId ? <Button label="View the open pick" variant="secondary" onPress={() => router.push(href(`/pick/${failure.pickId}`))} /> : null}
-            <Button
-              label={`Open voting for ${state.items.length} option${state.items.length === 1 ? '' : 's'}`}
-              onPress={openVoting}
-              disabled={!canOpen}
-            />
-            {state.items.length > 0 ? <Button label="Start over" variant="ghost" onPress={() => dispatch({ type: 'reset' })} /> : null}
-          </>
-        ) : null}
-
-        <OptionSheet
-          visible={groupSheet}
-          title="Which group?"
-          value={state.groupId ?? ''}
-          options={list.map((g) => ({ id: g.id, label: g.name, hint: `${g.memberCount} people` }))}
-          onSelect={(id) => dispatch({ type: 'setGroup', groupId: id })}
-          onClose={() => setGroupSheet(false)}
-        />
-      </Screen>
-    </KeyboardAvoidingView>
-  );
-}
-
-function Choice({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={`${label}${on ? ', selected' : ''}`}
-      style={[styles.choice, { backgroundColor: on ? c.primary : c.card, borderColor: on ? c.primary : c.border }]}
-    >
-      <Text variant="small" color={on ? c.onPrimary : c.text} style={{ fontWeight: '700' }}>{on ? `✓ ${label}` : label}</Text>
-    </Pressable>
-  );
+  if (!hydrated || groups.isLoading) return <Screen><Loading label="Loading pick builder…" /></Screen>;
+  if (groups.isError) return <Screen><ErrorState message="Couldn’t load your groups." onRetry={async () => { await groups.refetch(); }} /></Screen>;
+  if (!groups.data?.length) return <Screen><Empty title="No groups yet" description="Create or join a group before starting a pick." /></Screen>;
+  return <Screen>
+    <Label accessibilityRole="header" style={type.title1}>Start a group pick</Label>
+    <Label>Collect 2–5 ideas, then let the group vote Yes, Maybe or No.</Label>
+    {groups.data.length > 1 && <View style={styles.section}>
+      <Label style={type.overline}>GROUP</Label><View style={styles.wrap}>{groups.data.map(group =>
+        <Chip key={group.id} label={group.name} selected={effectiveDraft.groupId === group.id}
+          onPress={() => setDraft(current => ({ ...current, groupId: group.id }))} />)}</View>
+    </View>}
+    <View style={styles.section}>
+      <View style={styles.row}><Label style={type.title2}>Options</Label><Tag label={`${draft.options.length} of 5`} /></View>
+      {!draft.options.length && <Card><Label style={type.bodyStrong}>No ideas yet</Label><Label>Open an activity in Discover and tap Add to group pick.</Label></Card>}
+      {draft.options.map((option, index) => <Card key={option.experienceId}>
+        <View style={styles.row}><View style={styles.grow}>
+          <Label style={type.bodyStrong}>{index + 1}. {option.name}</Label>{option.detail && <Label style={styles.secondary}>{option.detail}</Label>}
+        </View><Pressable accessibilityRole="button" accessibilityLabel={`Remove ${option.name}`} hitSlop={8}
+          onPress={() => setDraft(current => removeDraftOption(current, option.experienceId))} style={styles.tap}><Label>Remove</Label></Pressable></View>
+        {option.proposedStart ? <>
+          <TimeField label="Proposed time" value={option.proposedStart} onChange={d => setProposedStart(option.experienceId, d.toISOString())} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Remove the proposed time for ${option.name}`}
+            onPress={() => setProposedStart(option.experienceId)} style={styles.tap}><Label style={styles.link}>Remove time</Label></Pressable>
+        </> : <Pressable accessibilityRole="button" accessibilityLabel={`Add a proposed time for ${option.name}`}
+          onPress={() => setProposedStart(option.experienceId, defaultProposedStart())} style={styles.tap}>
+          <Label style={styles.link}>+ Add a proposed time (optional)</Label></Pressable>}
+        <Chip label="Star as tie-break favorite" selected={draft.starredExperienceId === option.experienceId}
+          onPress={() => setDraft(current => ({ ...current, starredExperienceId: current.starredExperienceId === option.experienceId ? undefined : option.experienceId }))} />
+      </Card>)}
+      {draft.options.length < 5 && <Link href="/discover" asChild><Pressable style={styles.tap}><Label style={styles.link}>+ Add another from Discover</Label></Pressable></Link>}
+    </View>
+    <View style={styles.section}><Label style={type.title2}>Voting deadline</Label>
+      <View style={styles.wrap}>{([6, 12, 24, 48] as const).map(hours => <Chip key={hours} label={`${hours} hours`}
+        selected={draft.deadlineHours === hours} onPress={() => setDraft(current => ({ ...current, deadlineHours: hours }))} />)}
+        <Chip label="Custom" selected={draft.deadlineHours === 'custom'} onPress={() => setDraft(current => ({ ...current,
+          deadlineHours: 'custom', customDeadline: current.customDeadline ?? defaultCustomDeadline() }))} />
+      </View>
+      {draft.deadlineHours === 'custom' && draft.customDeadline && <TimeField label="Custom deadline" value={draft.customDeadline}
+        error={validation?.startsWith('Deadline') ? validation : undefined}
+        onChange={d => setDraft(current => ({ ...current, customDeadline: d.toISOString() }))} />}
+      {deadline && <Label style={styles.secondary}>{deadlineLabel(deadline)}</Label>}
+    </View>
+    {(error || (validation && draft.options.length >= 2)) && <Label accessibilityRole="alert" style={styles.error}>{error ?? validation}</Label>}
+    {openPickId && <Link href={experienceId ? `/pick/${openPickId}?addExperienceId=${experienceId}` : `/pick/${openPickId}`} asChild>
+      <Pressable style={styles.tap}><Label style={styles.link}>Open the existing pick</Label></Pressable></Link>}
+    <Button label={`Open voting · ${draft.options.length} options`} loading={mutation.isPending} disabled={Boolean(validation)}
+      onPress={async () => { setError(undefined); setOpenPickId(undefined); await mutation.mutateAsync(); }} />
+  </Screen>;
 }
 
 const styles = StyleSheet.create({
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  card: { borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: space.md },
-  iconBtn: { minHeight: MIN_TAP, minWidth: MIN_TAP, paddingHorizontal: space.sm, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  hours: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  choice: { minHeight: MIN_TAP, paddingHorizontal: space.md, borderWidth: 1, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  section: { gap: space.md }, row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  grow: { flex: 1, gap: space.xs }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  secondary: { color: color.textSecondary }, tap: { minHeight: minTap, justifyContent: 'center' },
+  link: { color: color.primary, ...type.bodyStrong }, error: { color: color.orangeInk },
 });
