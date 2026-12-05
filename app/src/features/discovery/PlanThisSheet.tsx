@@ -1,6 +1,7 @@
-// Figma: 4223:6063 4.5 Plan this · Send to group (file 2kbelG2zUMSgjLrSy0YLUF). Picking a group opens the New plan form
-// at /round/new, which owns the client_key, so this sheet never writes. The "Send as" switch is left out: the form
-// asks for a set plan or a vote next, and showing the switch here would be a choice that does nothing.
+// Figma: 4223:6063 4.5 Plan this · Send to group (file 2kbelG2zUMSgjLrSy0YLUF). Picking a group opens the schedule form
+// at /plan/new with the activity already chosen, which owns the client_key, so this sheet never writes. The "Send as"
+// switch is left out: a vote starts from the + New plan flow, so showing the switch here would be a choice that does nothing.
+import Feather from '@expo/vector-icons/Feather';
 import { router, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -10,9 +11,9 @@ import { formatCount } from '../../lib/format';
 import { useMyGroups } from '../groups/useMyGroups';
 import { Icon } from '@/ui/Icon';
 
-/** The New plan form for this group with this activity already picked. */
-export function roundHref(groupId: string, experienceId: string): string {
-  return `/round/new?group=${encodeURIComponent(groupId)}&experience=${encodeURIComponent(experienceId)}`;
+/** The schedule form (date, time, place) for this group with this activity already picked. */
+export function scheduleHref(groupId: string, experienceId: string): string {
+  return `/plan/new?group=${encodeURIComponent(groupId)}&experience=${encodeURIComponent(experienceId)}`;
 }
 
 type Props = {
@@ -41,7 +42,7 @@ export function PlanThisSheet({ onClose, userId, experience, summary }: Props) {
     if (!group || sent.current) return;
     sent.current = true;
     onClose();
-    router.push(roundHref(group.id, experience.id) as Href);
+    router.push(scheduleHref(group.id, experience.id) as Href);
   }
 
   return <Sheet title="Plan this with…" visible onClose={onClose}>
@@ -63,7 +64,7 @@ export function PlanThisSheet({ onClose, userId, experience, summary }: Props) {
       <Label style={type.subhead}>New group</Label>
     </Pressable>
     {group && <>
-      <Label style={styles.caption}>Next you choose a set time or a group vote, then send it.</Label>
+      <Label style={styles.caption}>Next you pick a date and time, then send it.</Label>
       <Button label={`Send to ${group.name}`} onPress={send} />
     </>}
   </Sheet>;

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Share } from 'react-native';
 import { directionsUrl, ExperienceDetail, goBack } from '../ExperienceDetailScreen';
-import { roundHref } from '../PlanThisSheet';
+import { scheduleHref } from '../PlanThisSheet';
 import { myGroupsKey } from '../../groups/overview';
 
 const mockPush = jest.fn();
@@ -100,14 +100,14 @@ test('signed out, Save and Plan this are not offered', async () => {
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
 });
 
-test('Plan this picks a group and opens /round/new for it with the activity', async () => {
+test('Plan this picks a group and opens the schedule form (/plan/new) for it with the activity', async () => {
   await show();
   await press('Plan this');
   expect(screen.getByRole('header', { name: 'Plan this with…' })).toBeTruthy();
   expect(screen.getByRole('radio', { name: 'Friday Crew, 6 members' }).props.accessibilityState.checked).toBe(true);
   await act(async () => fireEvent.press(screen.getByRole('radio', { name: 'Roommates, 4 members' })));
   await press('Send to Roommates');
-  expect(mockPush).toHaveBeenCalledWith('/round/new?group=g2&experience=e1');
+  expect(mockPush).toHaveBeenCalledWith('/plan/new?group=g2&experience=e1');
 });
 
 test('sending twice opens the form once', async () => {
@@ -116,7 +116,7 @@ test('sending twice opens the form once', async () => {
   const send = screen.getByRole('button', { name: 'Send to Friday Crew' });
   await act(async () => { fireEvent.press(send); fireEvent.press(send); });
   expect(mockPush).toHaveBeenCalledTimes(1);
-  expect(mockPush).toHaveBeenCalledWith(roundHref('g1', 'e1'));
+  expect(mockPush).toHaveBeenCalledWith(scheduleHref('g1', 'e1'));
 });
 
 test('New group leaves for the create form', async () => {
@@ -132,7 +132,7 @@ test('Back returns to Discover as it was, or lands on Discover from a cold link'
   mockCanGoBack = false;
   goBack();
   expect(mockReplace).toHaveBeenCalledWith('/discover');
-  expect(roundHref('a b', 'x&y')).toBe('/round/new?group=a%20b&experience=x%26y');
+  expect(scheduleHref('a b', 'x&y')).toBe('/plan/new?group=a%20b&experience=x%26y');
 });
 
 test('the interest sheet gives outsiders a total and never shows the returned initials', async () => {
