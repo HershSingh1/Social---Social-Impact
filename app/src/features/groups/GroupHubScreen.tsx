@@ -1,7 +1,7 @@
 // Figma: 4223:5309 2.4 Group Hub (file 2kbelG2zUMSgjLrSy0YLUF); Ideas 4192:3259, Memories 4192:3524, Rate your last plan
 // 4223:5367. Plans: the active round's steps and its next step, the open vote and upcoming plans, each in its own card.
 // 4192:3722 adds the repeating rows and their stop-repeating sheet (RepeatingPlans). The ⋯ opens the group menu
-// (GroupMenu), and the title with "N members" opens the lobby (code, members, invites); there is no + because the tab bar, which stays visible here, has the Create button.
+// (GroupMenu), and the title with "N members" opens the Lobby tab (2.3: code, members, invites); there is no + because the tab bar, which stays visible here, has the Create button.
 // Ideas shows the saved ideas and the bucket list from bucket/**, which the 6.4 work restyles to 4192:3259.
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { closesIn, formatWhen } from '../../lib/time';
 import { BucketIdeas } from '../bucket/BucketIdeas';
 import { BucketList } from '../bucket/BucketList';
 import { GroupFrame, NavIcon } from './GroupFrame';
+import { GroupLobbyPanel } from './GroupLobbyScreen';
 import { GroupMenu } from './GroupMenu';
 import { MemoriesList } from './MemoriesList';
 import { RateLastPlan } from './RateLastPlan';
@@ -29,10 +30,14 @@ type Props = {
   /** Every destination is a route: round steps, /round/new, /pick, /plan, /album, /experience, the lobby and the Create sheet. */
   onOpen: (href: string) => void;
   onBack: () => void;
+  /** Tab to open on; Plans when absent. */
+  initialTab?: string;
 };
 
-const TABS = ['Plans', 'Ideas', 'Memories'] as const;
+const TABS = ['Plans', 'Ideas', 'Memories', 'Lobby'] as const;
 type Tab = (typeof TABS)[number];
+/** The route's `?tab=` value, so a link can open the hub on a tab (a new group opens on Lobby). */
+const tabFromParam = (value?: string) => TABS.find(name => name.toLowerCase() === value?.toLowerCase());
 const TAB_OPTIONS = TABS.map(name => ({ key: name, label: name }));
 const STEP_WORDS: Record<StepState, string> = { done: 'done', current: 'now', todo: 'not yet' };
 
@@ -88,8 +93,8 @@ function RoundStepsCard({ card, onOpen }: { card: RoundCard; onOpen: (href: stri
   </Card>;
 }
 
-export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
-  const [tab, setTab] = useState<Tab>('Plans');
+export function GroupHubScreen({ groupId, userId, onOpen, onBack, initialTab }: Props) {
+  const [tab, setTab] = useState<Tab>(tabFromParam(initialTab) ?? 'Plans');
   const [menu, setMenu] = useState(false);
   const toast = useToast();
   const roster = useGroupRoster(groupId);
@@ -106,10 +111,11 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
     <Empty title="You’re no longer in this group" description={NO_LONGER_IN_GROUP} />
     <Button label="Back to your groups" variant="secondary" onPress={onBack} />
   </Screen>;
-  const { openPick, plans } = extras.data;
+  const { openPick, plans, code } = extras.data;
+  const isOwner = members.some(m => m.userId === userId && m.isOwner);
 
   return <GroupFrame title={groupName || 'Group'} subtitle={members.length === 1 ? '1 member' : `${members.length} members`} gap={14}
-    edges={['top']} onTitlePress={() => onOpen(`/groups/${groupId}/lobby`)} titleHint="Opens the members and group code"
+    edges={['top']} onTitlePress={() => setTab('Lobby')} titleHint="Opens the Lobby tab with the members and group code"
     left={<NavIcon icon="chevron-left" label="Back" onPress={onBack} />}
     right={<NavIcon icon="ellipsis" label="Group menu" onPress={() => setMenu(true)} />}>
     <Toast message={toast.message} icon={<Icon name="check" size={18} color={color.onPrimary} />} />
@@ -148,6 +154,9 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack }: Props) {
       <BucketIdeas userId={userId} scope={{ kind: 'group', groupId }} listName="Group bucket list" />
       <BucketList groupId={groupId} userId={userId} />
     </>}
+
+    {tab === 'Lobby' && <GroupLobbyPanel groupId={groupId} userId={userId} groupName={groupName} members={members} code={code}
+      isOwner={isOwner} onNotice={toast.show} />}
 
     {tab === 'Memories' && <MemoriesList groupId={groupId} onOpenAlbum={planId => onOpen(`/album/${planId}`)} />}
 

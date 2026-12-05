@@ -8,7 +8,7 @@ import { Share, StyleSheet, View } from 'react-native';
 import { Button, Card, Empty, ErrorState, Label, Loading, Screen, Toast, useToast } from '../../ui';
 import { color, space, type } from '../../ui/theme';
 import { formatWhen } from '../../lib/time';
-import { formatCode, shareText, spokenCode } from './api';
+import { formatCode, shareText, spokenCode, type Member } from './api';
 import { GroupFrame, NavIcon } from './GroupFrame';
 import { GroupMenu } from './GroupMenu';
 import { MemberRow, NO_LONGER_IN_GROUP } from './GroupRosterScreen';
@@ -16,7 +16,7 @@ import { InviteFromContacts } from '../invites/InviteFromContacts';
 import { InviteMembers } from '../invites/InviteMembers';
 import { NotJoinedCard } from '../invites/NotJoinedCard';
 import { inviteMessage } from '../invites/message';
-import { fetchGroupExtras, groupExtrasKey } from './overview';
+import { fetchGroupExtras, groupExtrasKey, type GroupExtras } from './overview';
 import { useGroupRoster } from './useGroupRoster';
 import { Icon } from '@/ui/Icon';
 
@@ -28,6 +28,44 @@ type Props = {
   /** After leaving, or from the "no longer in this group" state. */
   onBack: () => void;
 };
+
+type PanelProps = {
+  groupId: string; userId: string; groupName: string; members: Member[]; code: GroupExtras['code']; isOwner: boolean;
+  onNotice: (message: string) => void;
+};
+
+/** 2.3 Group lobby's content: code, invites, who joined, who hasn't. The lobby screen and the hub's Lobby tab both render it. */
+export function GroupLobbyPanel({ groupId, userId, groupName, members, code, isOwner, onNotice }: PanelProps) {
+  return <>
+    <Card>
+      {code ? <>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Label style={styles.caption}>Group code</Label>
+            <Label accessibilityLabel={`Group code ${spokenCode(code.code)}`} style={type.title1}>{formatCode(code.code)}</Label>
+          </View>
+          <Button label="Copy" accessibilityLabel="Copy group code" variant="secondary" size="small"
+            onPress={async () => { await Clipboard.setStringAsync(code.code); onNotice('Code copied'); }} />
+          <Button label="Share link" accessibilityLabel="Share group code" size="small"
+            onPress={async () => { await Share.share({ message: shareText(groupName, code.code) }); }} />
+        </View>
+        <Label style={styles.caption}>Valid until {formatWhen(code.expiresAt)}</Label>
+        <InviteFromContacts message={inviteMessage(groupName, code.code)} code={code.code} />
+      </> : <Label style={styles.secondary}>{isOwner ? 'No active code. Make a new one from the ⋯ menu when you want more people to join.' : 'No active code. The owner can make a new one.'}</Label>}
+      <InviteMembers groupId={groupId} userId={userId} />
+    </Card>
+
+    <Card style={styles.list}>
+      <View style={styles.row}>
+        <Label accessibilityRole="header" style={[type.title2, styles.flex]}>Joined</Label>
+        <Label accessibilityLabel={`${members.length} joined`} style={styles.secondary}>{members.length}</Label>
+      </View>
+      {members.map(member => <MemberRow key={member.userId} member={member} you={member.userId === userId} />)}
+    </Card>
+
+    <NotJoinedCard groupId={groupId} onNotice={onNotice} />
+  </>;
+}
 
 export function GroupLobbyScreen({ groupId, userId, onStartPlan, onBack }: Props) {
   const roster = useGroupRoster(groupId);
@@ -59,33 +97,7 @@ export function GroupLobbyScreen({ groupId, userId, onStartPlan, onBack }: Props
     </>}>
     {(roster.isError || extras.isError) && <ErrorState message="Couldn’t refresh this group. Showing what we loaded last." onRetry={retry} />}
 
-    <Card>
-      {code ? <>
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Label style={styles.caption}>Group code</Label>
-            <Label accessibilityLabel={`Group code ${spokenCode(code.code)}`} style={type.title1}>{formatCode(code.code)}</Label>
-          </View>
-          <Button label="Copy" accessibilityLabel="Copy group code" variant="secondary" size="small"
-            onPress={async () => { await Clipboard.setStringAsync(code.code); toast.show('Code copied'); }} />
-          <Button label="Share link" accessibilityLabel="Share group code" size="small"
-            onPress={async () => { await Share.share({ message: shareText(groupName, code.code) }); }} />
-        </View>
-        <Label style={styles.caption}>Valid until {formatWhen(code.expiresAt)}</Label>
-        <InviteFromContacts message={inviteMessage(groupName, code.code)} code={code.code} />
-      </> : <Label style={styles.secondary}>{isOwner ? 'No active code. Make a new one from the ⋯ menu when you want more people to join.' : 'No active code. The owner can make a new one.'}</Label>}
-      <InviteMembers groupId={groupId} userId={userId} />
-    </Card>
-
-    <Card style={styles.list}>
-      <View style={styles.row}>
-        <Label accessibilityRole="header" style={[type.title2, styles.flex]}>Joined</Label>
-        <Label accessibilityLabel={`${members.length} joined`} style={styles.secondary}>{members.length}</Label>
-      </View>
-      {members.map(member => <MemberRow key={member.userId} member={member} you={member.userId === userId} />)}
-    </Card>
-
-    <NotJoinedCard groupId={groupId} onNotice={toast.show} />
+    <GroupLobbyPanel groupId={groupId} userId={userId} groupName={groupName} members={members} code={code} isOwner={isOwner} onNotice={toast.show} />
 
     <GroupMenu groupId={groupId} userId={userId} visible={menu} onClose={() => setMenu(false)} onLeft={onBack} onNotice={toast.show} />
   </GroupFrame>;

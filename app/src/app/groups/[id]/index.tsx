@@ -6,11 +6,12 @@ import { GroupHubScreen } from '../../../features/groups';
 import { PinnedTabBar } from '../../../features/groups/PinnedTabBar';
 
 export default function GroupRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { session } = useAuth();
   if (!session) return null; // the auth gate keeps signed-out people off this screen
   return <View style={{ flex: 1 }}>
     <GroupHubScreen groupId={id} userId={session.user.id} onOpen={href => router.push(href as never)}
+      initialTab={tab}
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
     <PinnedTabBar createHref={`/create?group=${id}`} />
   </View>;
