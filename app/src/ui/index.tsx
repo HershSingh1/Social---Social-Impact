@@ -83,7 +83,7 @@ export function TextField({ label, error, style, revised = false, accessibilityL
     <Label style={styles.fieldLabel}>{label}</Label>
     <TextInput {...props} accessibilityLabel={accessibilityLabel}
       accessibilityHint={error ? `Error: ${error}` : props.accessibilityHint}
-      placeholderTextColor={color.textMuted} style={[styles.input, revised && styles.revised, style]} />
+      placeholderTextColor={color.textMuted} style={[styles.input, props.multiline && styles.inputMultiline, revised && styles.revised, style]} />
     {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
   </View>;
 }
@@ -356,8 +356,9 @@ const styles = StyleSheet.create({
   disabled: { opacity: opacity.disabled },
   fieldWrap: { gap: inset.fieldGap },
   fieldLabel: { ...type.subhead, color: color.textSecondary },
-  input: { ...type.body, color: color.text, minHeight: size.field, paddingHorizontal: inset.field, paddingVertical: space.sm, backgroundColor: color.bg,
+  input: { ...type.input, color: color.text, minHeight: size.field, paddingHorizontal: inset.field, paddingVertical: space.sm, backgroundColor: color.bg,
     borderWidth: 1, borderColor: color.searchBorder, borderRadius: radius.sm, boxShadow: [...shadow.field] },
+  inputMultiline: { lineHeight: type.body.lineHeight },
   chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chipDefault: { backgroundColor: color.bg, borderWidth: 1, borderColor: color.lineStrong,
     boxShadow: [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(67,29,45,0.06)' }] },
