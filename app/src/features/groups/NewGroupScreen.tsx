@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   contacts: { paddingTop: 16, paddingBottom: 6, gap: space.sm },
   search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.md, backgroundColor: color.bg,
     borderWidth: 1, borderColor: color.searchBorder, borderRadius: radius.sm, boxShadow: [...shadow.field] },
-  searchInput: { ...type.body, flex: 1, color: color.text, paddingVertical: space.sm },
+  searchInput: { ...type.input, flex: 1, color: color.text, paddingVertical: space.sm },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.sm },
   text: { flex: 1, gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },

@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: inset.field, gap: space.sm, borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.lineStrong, borderRadius: radius.sm, backgroundColor: color.bg,
   },
-  input: { ...type.body, flex: 1, color: color.text, paddingVertical: space.sm },
+  input: { ...type.input, flex: 1, color: color.text, paddingVertical: space.sm },
   mode: { minWidth: size.homePhoto, flexGrow: 0 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
