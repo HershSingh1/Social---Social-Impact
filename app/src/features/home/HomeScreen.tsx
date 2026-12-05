@@ -126,7 +126,7 @@ export default function HomeScreen({ userId }: { userId: string }) {
         <Heading title="Needs your input" aside={<Label accessibilityLabel={`${needs.length} waiting`} style={[type.subhead, styles.secondary]}>{needs.length}</Label>} />
         <Card style={styles.needsCard}>
           {needs.length === 0
-            ? <Label style={styles.secondary}>You’re all caught up. Nothing is waiting on you.</Label>
+            ? <Label style={[type.callout, styles.secondary, styles.needsEmpty]}>You’re all caught up. Nothing is waiting on you.</Label>
             : needs.map((item, index) => <NeedsRow key={item.key} item={item} divider={index > 0}
               onPress={() => router.push(item.href as never)} />)}
         </Card>
@@ -182,6 +182,8 @@ const styles = StyleSheet.create({
   photoFallback: { backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   going: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs },
   needsCard: { paddingVertical: space.xs, paddingHorizontal: space.lg, gap: 0 },
+  // The card's own padding is 4 pt top and bottom for its rows; the empty line gets the 12 pt a row would have.
+  needsEmpty: { paddingVertical: space.md },
   needsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, minHeight: minTap, paddingVertical: space.md },
   // Your groups card: top 16, sides 16, bottom 6, gap 4. Rows have no dividers.
   groupsCard: { paddingTop: space.lg, paddingHorizontal: space.lg, paddingBottom: 6, gap: space.xs },

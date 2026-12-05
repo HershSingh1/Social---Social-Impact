@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
-import { Avatar, AvatarStack, Button, Chip, Sheet, Tag } from '..';
+import { Avatar, AvatarStack, Button, Chip, Sheet, Tag, avatarFill } from '..';
 import { inset, minTap, radius, size } from '../theme';
 
 const flat = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never) as Record<string, number>;
@@ -84,4 +84,9 @@ test('screen content sits 20 pt from the sides', () => {
 test('a chip is as wide as its label, not the whole row', async () => {
   await render(<Chip label="Outdoors" onPress={() => {}} />);
   expect((flat(screen.getByRole('checkbox', { name: 'Outdoors' })) as Record<string, unknown>).alignSelf).toBe('flex-start');
+});
+
+test('an initials avatar keeps its color while the name is typed', () => {
+  const fills = ['J', 'Jo', 'Jor', 'Jordan', 'Jordan Lee', ' jordan'].map(avatarFill);
+  expect(new Set(fills).size).toBe(1);
 });

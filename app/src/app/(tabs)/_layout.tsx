@@ -2,13 +2,14 @@
 // The + is not a screen: it opens the Create sheet (4192:1785) over the current tab. /suggest is now a stack screen.
 import { Tabs, router } from 'expo-router';
 import type { BottomTabBarButtonProps } from 'expo-router/tabs';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Easing, Pressable, StyleSheet, View } from 'react-native';
 import { FiltersProvider } from '@/features/discovery';
 import { color, opacity, radius, size, space, type } from '@/ui/theme';
 import { buildPlansHub } from '@/features/plans/hub';
 import { usePlansHubQuery, usePlansHubRealtime } from '@/features/plans/usePlansHub';
 import { useAuth } from '@/features/auth';
 import { Icon, type IconName } from '@/ui/Icon';
+import { useReducedMotion } from '@/ui/motion';
 
 const activeTint = color.primary;
 // text/tertiary, as on the Figma tab bar (4208:4941)
@@ -46,13 +47,16 @@ export default function TabsLayout() {
   usePlansHubRealtime(session?.user.id, query.data);
   // Votes and RSVPs waiting on you are listed in Activity, so the count sits on that item.
   const badgeCount = query.data ? buildPlansHub(query.data).badgeCount : 0;
+  const reduceMotion = useReducedMotion();
   return (
     // One set of Activity and Price filters for the Map and List.
     <FiltersProvider>
       <Tabs screenOptions={{
         headerShown: false,
-        // Cross-fade when switching tabs; drill-ins keep the native stack push.
-        animation: 'fade',
+        // Switching tabs slides the new screen in a little as it fades in; with Reduce Motion on it only fades.
+        // Drill-ins keep the native stack push.
+        animation: reduceMotion ? 'fade' : 'shift',
+        transitionSpec: { animation: 'timing', config: { duration: 220, easing: Easing.out(Easing.cubic) } },
         tabBarActiveTintColor: activeTint,
         tabBarInactiveTintColor: inactiveTint,
         tabBarLabelStyle: tabLabel,

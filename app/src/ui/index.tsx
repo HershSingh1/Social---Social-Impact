@@ -83,8 +83,8 @@ export function TextField({ label, error, style, revised = false, accessibilityL
     <Label style={styles.fieldLabel}>{label}</Label>
     <TextInput {...props} accessibilityLabel={accessibilityLabel}
       accessibilityHint={error ? `Error: ${error}` : props.accessibilityHint}
-      placeholderTextColor={color.textMuted} style={[styles.input, revised && styles.revised, style]} />
-    {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
+      placeholderTextColor={color.textMuted} style={[styles.input, revised && styles.revised, error && styles.inputError, style]} />
+    {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.fieldError}>{error}</Label>}
   </View>;
 }
 
@@ -125,12 +125,11 @@ function initials(name: string): string {
   return (first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '')) || '?';
 }
 
-// Initials avatars alternate between pink and amber (Lobby → Remind Sam 4192:3149). The pick comes from the name, so a
-// person keeps their color everywhere.
-function avatarFill(name: string): string {
-  let sum = 0;
-  for (const char of name) sum += char.codePointAt(0) ?? 0;
-  return sum % 2 === 0 ? color.avatarPink : color.avatarAmber;
+// Initials avatars alternate between pink and amber (Lobby → Remind Sam 4192:3149). The pick comes from the first
+// letter of the name, so a person keeps their color everywhere and it doesn't flip while they type their name.
+export function avatarFill(name: string): string {
+  const first = name.trim().toLocaleLowerCase().codePointAt(0) ?? 0;
+  return first % 2 === 0 ? color.avatarPink : color.avatarAmber;
 }
 
 export function Avatar({ name, uri, size: avatarSize = 'md' }: { name: string; uri?: string; size?: AvatarSize }) {
@@ -358,6 +357,9 @@ const styles = StyleSheet.create({
   fieldLabel: { ...type.subhead, color: color.textSecondary },
   input: { ...type.body, color: color.text, minHeight: size.field, paddingHorizontal: inset.field, paddingVertical: space.sm, backgroundColor: color.bg,
     borderWidth: 1, borderColor: color.searchBorder, borderRadius: radius.sm, boxShadow: [...shadow.field] },
+  // Profile setup → username taken (4191:1825, 4191:1901): orange-ink border, Caption error 16 pt under the field.
+  inputError: { borderColor: color.orangeInk },
+  fieldError: { ...type.caption, color: color.orangeInk, marginTop: space.lg - inset.fieldGap },
   chip: { minHeight: size.chip, paddingHorizontal: inset.chip, paddingVertical: space.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chipDefault: { backgroundColor: color.bg, borderWidth: 1, borderColor: color.lineStrong,
     boxShadow: [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(67,29,45,0.06)' }] },

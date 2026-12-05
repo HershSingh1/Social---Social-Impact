@@ -33,7 +33,7 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Sidequest opens your contact list only when you tap Invite from contacts. Contacts stay on your phone."
+          "contactsPermission": "Sidequest uses your contact list to help you invite friends. Contacts stay on your phone."
         }
       ],
       [
