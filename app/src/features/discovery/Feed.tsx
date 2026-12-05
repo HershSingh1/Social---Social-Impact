@@ -24,8 +24,8 @@ function IconButton({ icon, label, onPress }: { icon: IconName; label: string; o
 }
 
 /** "Discover", the city it is showing, and the map and + buttons (4208:5130). */
-export function FeedHeader({ cityLabel, onChooseCity, onMap, onAdd, addLabel }: {
-  cityLabel: string; onChooseCity: () => void; onMap: () => void; onAdd?: () => void; addLabel: string;
+export function FeedHeader({ cityLabel, onChooseCity, onMap, mapLabel = 'Show map', onAdd, addLabel }: {
+  cityLabel: string; onChooseCity: () => void; onMap: () => void; mapLabel?: string; onAdd?: () => void; addLabel: string;
 }) {
   return <View style={styles.headerRow}>
     <View style={styles.flex}>
@@ -38,7 +38,7 @@ export function FeedHeader({ cityLabel, onChooseCity, onMap, onAdd, addLabel }: 
       </Pressable>
     </View>
     <View style={styles.headerButtons}>
-      <IconButton icon="map" label="Show map" onPress={onMap} />
+      <IconButton icon="map" label={mapLabel} onPress={onMap} />
       {onAdd && <IconButton icon="plus" label={addLabel} onPress={onAdd} />}
     </View>
   </View>;

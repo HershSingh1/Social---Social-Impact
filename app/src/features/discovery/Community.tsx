@@ -2,7 +2,7 @@
 // 4322:7779 (4.1 Discover · parity): track #f2dde0, 4 pt padding, 2 pt gap, 32 pt items, sparkles tag beside Community.
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Avatar, Button, Card, Label, Sheet } from '@/ui';
-import { color, inset, minTap, radius, size, space, type } from '@/ui/theme';
+import { color, minTap, radius, shadow, size, space, type } from '@/ui/theme';
 import { cardMeta, type Origin } from './catalog';
 import { useAuthorName } from './localSpots';
 import type { Experience } from './useExperiences';
@@ -40,9 +40,9 @@ export function CommunityControls({ mode, typed, onSearch, onMode, onShare }: {
   return <>
     <View style={styles.controls}>
       <View style={styles.search}>
-        <Icon name="search" size={size.mapIcon} color={color.textSecondary} />
+        <Icon name="search" size={size.menuIcon} color={color.textTertiary} />
         <TextInput accessibilityLabel="Search" value={typed} onChangeText={onSearch} style={styles.input}
-          placeholder="Find local experiences" placeholderTextColor={color.textMuted} autoCorrect={false} clearButtonMode="while-editing" />
+          placeholder="Find local experiences" placeholderTextColor={color.textTertiary} autoCorrect={false} clearButtonMode="while-editing" />
       </View>
       <View style={[styles.segments, styles.mode]}>
         <Segment label="Show list" selected={mode === 'list'} role="button" onPress={() => onMode('list')} />
@@ -111,10 +111,11 @@ const styles = StyleSheet.create({
     borderColor: color.orange, borderRadius: radius.pill, backgroundColor: color.orangeSoft,
   },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  // Same field as the Events & places search (4225:9127), so the two tabs line up.
   search: {
     flex: 1, minWidth: size.homePhoto, flexDirection: 'row', alignItems: 'center', minHeight: minTap,
-    paddingHorizontal: inset.field, gap: space.sm, borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.lineStrong, borderRadius: radius.sm, backgroundColor: color.bg,
+    paddingHorizontal: space.md, gap: space.sm, borderWidth: 1,
+    borderColor: color.searchBorder, borderRadius: radius.sm, backgroundColor: color.bg, boxShadow: [...shadow.field],
   },
   input: { ...type.input, flex: 1, color: color.text, paddingVertical: space.sm },
   mode: { minWidth: size.homePhoto, flexGrow: 0 },

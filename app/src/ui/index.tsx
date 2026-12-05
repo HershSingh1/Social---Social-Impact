@@ -125,12 +125,11 @@ function initials(name: string): string {
   return (first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '')) || '?';
 }
 
-// Initials avatars alternate between pink and amber (Lobby → Remind Sam 4192:3149). The pick comes from the name, so a
-// person keeps their color everywhere.
-function avatarFill(name: string): string {
-  let sum = 0;
-  for (const char of name) sum += char.codePointAt(0) ?? 0;
-  return sum % 2 === 0 ? color.avatarPink : color.avatarAmber;
+// Initials avatars alternate between pink and amber (Lobby → Remind Sam 4192:3149). The pick comes from the first
+// letter of the name, so a person keeps their color everywhere and it doesn't flip while they type their name.
+export function avatarFill(name: string): string {
+  const first = name.trim().toLocaleLowerCase().codePointAt(0) ?? 0;
+  return first % 2 === 0 ? color.avatarPink : color.avatarAmber;
 }
 
 export function Avatar({ name, uri, size: avatarSize = 'md' }: { name: string; uri?: string; size?: AvatarSize }) {
