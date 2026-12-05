@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: -2, color: 'rgba(66,28,46,0.07)' },
       { offsetX: 0, offsetY: 1, blurRadius: 2, color: 'rgba(66,28,46,0.06)' }] },
   searchFocused: { borderColor: color.primary },
-  input: { ...type.body, flex: 1, color: color.text, paddingVertical: space.sm },
+  input: { ...type.input, flex: 1, color: color.text, paddingVertical: space.sm },
   filterTile: { width: minTap, height: minTap, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
     backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   filterBadge: { position: 'absolute', top: -space.xs, right: -space.xs, minWidth: 18, height: 18, borderRadius: radius.pill,

@@ -148,7 +148,8 @@ const styles = StyleSheet.create({
   iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
   secondary: { color: color.textSecondary },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap', minHeight: minTap, paddingVertical: space.sm },
+  // Rows are 10 pt top and bottom (4322:7898).
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap', minHeight: minTap, paddingVertical: 10 },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: space.md, flex: 1, minWidth: 200, minHeight: minTap },
   rowText: { flex: 1, gap: space.xxs },
   iconTile: { width: size.avatar.md, height: size.avatar.md, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,

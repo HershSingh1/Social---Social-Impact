@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md, gap: space.sm, borderWidth: 1,
     borderColor: color.searchBorder, borderRadius: radius.sm, backgroundColor: color.bg, boxShadow: [...shadow.field],
   },
-  input: { ...type.body, flex: 1, color: color.text, paddingVertical: space.sm },
+  input: { ...type.input, flex: 1, color: color.text, paddingVertical: space.sm },
   mode: { minWidth: size.homePhoto, flexGrow: 0 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },

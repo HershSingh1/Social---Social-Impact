@@ -154,6 +154,9 @@ export const type = {
   title2, // Hi-Fi/Title 2
   headline: { fontFamily: jakarta.bold, fontSize: 16, lineHeight: 22, letterSpacing: -0.1 }, // Hi-Fi/Headline
   body: { fontFamily: inter.regular, fontSize: 15, lineHeight: 22, letterSpacing: 0 }, // Hi-Fi/Body
+  // Body for a one-line TextInput. On iOS a lineHeight on a single-line input pushes the typed text below the
+  // placeholder and the field's center, so it is left out here.
+  input: { fontFamily: inter.regular, fontSize: 15, letterSpacing: 0 },
   bodyStrong: { fontFamily: inter.medium, fontSize: 15, lineHeight: 22, letterSpacing: 0 }, // Hi-Fi/Body Strong
   callout: { fontFamily: inter.regular, fontSize: 14, lineHeight: 20, letterSpacing: 0 }, // Hi-Fi/Callout
   subhead: { fontFamily: inter.medium, fontSize: 13, lineHeight: 18, letterSpacing: 0 }, // Hi-Fi/Subhead
