@@ -15,12 +15,20 @@ export type PlanRound = { title: string; time_zone: string; plan_id: Id | null }
 export const roundPlanKeys = {
   round: (viewerId: Id, roundId: Id) => ['rounds', viewerId, roundId, 'plan-round'] as const,
   listing: (experienceId: Id | null) => ['rounds', 'plan-listing', experienceId] as const,
+  roundFor: (planId: Id) => ['rounds', 'round-for-plan', planId] as const,
 };
 
 export async function fetchPlanRound(roundId: Id): Promise<PlanRound> {
   const { data, error } = await supabase.from('planning_rounds').select('title,time_zone,plan_id').eq('id', roundId).single();
   if (error) throw toCommandError(error);
   return data as PlanRound;
+}
+
+/** The round whose vote made this plan, or null for a plan made the old way (planning_rounds.plan_id is unique). */
+export async function fetchRoundIdForPlan(planId: Id): Promise<Id | null> {
+  const { data, error } = await supabase.from('planning_rounds').select('id').eq('plan_id', planId).maybeSingle();
+  if (error) throw toCommandError(error);
+  return (data as { id: Id } | null)?.id ?? null;
 }
 
 /** null once the listing is removed; the plan keeps what was sent. */
