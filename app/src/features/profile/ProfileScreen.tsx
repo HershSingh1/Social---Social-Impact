@@ -91,7 +91,7 @@ function Header({ profile }: { profile: OwnProfile }) {
 
 function StatsCard({ summary }: { summary: ProfileSummary }) {
   const stats = [[summary.plansDone, 'Plans done'], [summary.placesVisited, 'Places visited'], [summary.groups, 'Groups']] as const;
-  return <Card variant="default">
+  return <Card variant="default" style={styles.statsCard}>
     <View style={styles.stats}>
       {stats.map(([value, label]) => <View key={label} accessible accessibilityLabel={`${value} ${label.toLowerCase()}`} style={styles.stat}>
         <Label style={type.title2}>{String(value)}</Label>
@@ -105,7 +105,7 @@ function StatsCard({ summary }: { summary: ProfileSummary }) {
 /** Bucket list card (4223:6224): two ideas from My list, Plan on the first one not done, See all opens 6.4. */
 function BucketCard({ ideas }: { ideas: BucketIdea[] }) {
   const firstOpen = ideas.find(idea => !idea.doneAt);
-  return <Card variant="default">
+  return <Card style={styles.bucketCard}>
     <View style={styles.sectionHeader}>
       <Label accessibilityRole="header" style={type.title2}>Bucket list</Label>
       <Pressable accessibilityRole="button" accessibilityLabel="See all of your bucket list" onPress={() => router.push('/bucket' as Href)} style={styles.edit}>
@@ -117,7 +117,7 @@ function BucketCard({ ideas }: { ideas: BucketIdea[] }) {
         <View style={[styles.box, idea.doneAt !== null && styles.boxDone]} accessible accessibilityLabel={`${idea.title}. ${idea.doneAt ? 'Done' : 'To do'}`}>
           {idea.doneAt !== null && <Icon name="check" size={14} color={color.onPrimary} />}
         </View>
-        <Label style={[type.bodyStrong, styles.ideaTitle]} accessibilityElementsHidden importantForAccessibility="no">{idea.title}</Label>
+        <Label style={[type.subhead, styles.ideaTitle]} accessibilityElementsHidden importantForAccessibility="no">{idea.title}</Label>
         {idea === firstOpen && <Button label="Plan" size="small" variant="secondary" accessibilityLabel={`Plan ${idea.title}`}
           onPress={() => router.push(planHref(idea, null) as Href)} />}
       </View>)}
@@ -126,7 +126,7 @@ function BucketCard({ ideas }: { ideas: BucketIdea[] }) {
 
 function LevelCard({ progress, onPress }: { progress: LevelProgress; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={`${progress.title}. ${progress.hint}. Opens the list of levels`} onPress={onPress}>
-    <Card variant="default">
+    <Card variant="default" style={styles.levelCard}>
       <View style={styles.levelRow}>
         <View style={styles.tile}><Icon name="award" size={20} color={color.text} /></View>
         <View style={styles.headerText}>
@@ -143,9 +143,11 @@ function LevelCard({ progress, onPress }: { progress: LevelProgress; onPress: ()
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   headerText: { flex: 1, gap: space.xxs },
   gear: { width: minTap, height: minTap, alignItems: 'center', justifyContent: 'center' },
+  statsCard: { paddingVertical: 14 },
+  levelCard: { gap: 10 },
   stats: { flexDirection: 'row', justifyContent: 'space-between' },
   stat: { flex: 1, alignItems: 'center', gap: space.xxs },
   caption: { ...type.caption, color: color.textSecondary },
@@ -155,12 +157,15 @@ const styles = StyleSheet.create({
     backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   track: { height: 6, borderRadius: radius.pill, backgroundColor: color.muted, overflow: 'hidden' },
   fill: { height: 6, borderRadius: radius.pill, backgroundColor: color.primary },
-  section: { gap: space.sm },
+  section: { gap: 10 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   edit: { minHeight: minTap, minWidth: minTap, alignItems: 'flex-end', justifyContent: 'center' },
-  ideaRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
+  // Bucket list card (4223:6265): 14 / 14 / 6 / 14, rows 8 pt top and bottom.
+  bucketCard: { paddingTop: 14, paddingHorizontal: 14, paddingBottom: 6, gap: 0 },
+  ideaRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap, paddingVertical: space.sm },
   ideaTitle: { flex: 1 },
   box: { width: 22, height: 22, borderRadius: radius.xs, borderWidth: 1.5, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },
   boxDone: { backgroundColor: color.primary, borderColor: color.primary },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  // Chips (4223:6258): 16 pt between rows, 10 pt between chips.
+  chips: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg, columnGap: 10 },
 });
