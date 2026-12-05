@@ -1,4 +1,5 @@
-// Figma: 4174:1178 Discover · Community, 4174:1761 Premium information.
+// Figma: 4174:1178 Discover · Community, 4174:1761 Premium information; segmented control and Premium tag per
+// 4322:7779 (4.1 Discover · parity): track #f2dde0, 4 pt padding, 2 pt gap, 32 pt items, sparkles tag beside Community.
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Avatar, Button, Card, Label, Sheet } from '@/ui';
 import { color, inset, minTap, radius, size, space, type } from '@/ui/theme';
@@ -7,26 +8,29 @@ import { useAuthorName } from './localSpots';
 import type { Experience } from './useExperiences';
 import { Icon } from '@/ui/Icon';
 
+const SEGMENT = 32;
+
 export function DiscoverSegments({ community, onChoose, onPremium }: {
   community: boolean; onChoose: (community: boolean) => void; onPremium: () => void;
 }) {
   return <View style={styles.segments}>
     <Segment label="Events & places" selected={!community} onPress={() => onChoose(false)} />
     <View style={[styles.communitySegment, community && styles.selected]}>
-      <Segment label="Community" selected={community} onPress={() => onChoose(true)} />
+      <Segment label="Community" selected={community} bare onPress={() => onChoose(true)} />
       <Pressable accessibilityRole="button" accessibilityLabel="About Premium" onPress={onPremium} style={styles.iconButton}>
-        <Label style={styles.premiumBadge}>✦</Label>
+        <View style={styles.premiumBadge}><Icon name="sparkles" size={12} color={color.orangeInk} /></View>
       </Pressable>
     </View>
   </View>;
 }
 
-function Segment({ label, selected, onPress, role = 'checkbox' }: {
-  label: string; selected: boolean; onPress: () => void; role?: 'checkbox' | 'button';
+function Segment({ label, selected, onPress, role = 'checkbox', bare = false }: {
+  label: string; selected: boolean; onPress: () => void; role?: 'checkbox' | 'button'; bare?: boolean;
 }) {
   return <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ checked: selected, selected }}
-    onPress={onPress} style={[styles.segment, selected && styles.selected]}>
-    <Label style={type.captionStrong}>{label === 'Show list' ? 'List' : label === 'Show map' ? 'Map' : label}</Label>
+    onPress={onPress} hitSlop={{ top: 6, bottom: 6 }}
+    style={[styles.segment, selected && !bare && styles.selected]}>
+    <Label style={[type.captionStrong, !selected && styles.unselectedLabel]}>{label === 'Show list' ? 'List' : label === 'Show map' ? 'Map' : label}</Label>
   </Pressable>;
 }
 
@@ -94,14 +98,17 @@ export function PremiumInformation({ visible, onClose }: { visible: boolean; onC
 }
 
 const styles = StyleSheet.create({
-  segments: { flexDirection: 'row', backgroundColor: color.muted, borderRadius: radius.sm, padding: space.xs },
-  segment: { flex: 1, minHeight: minTap, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
-  selected: { backgroundColor: color.bg },
-  communitySegment: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: radius.sm },
-  iconButton: { minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
+  segments: { flexDirection: 'row', gap: space.xxs, backgroundColor: color.segmentTrack, borderRadius: radius.sm, padding: space.xs },
+  segment: { flex: 1, minHeight: SEGMENT, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm - 2 },
+  selected: { backgroundColor: color.bg, boxShadow: [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(66,28,46,0.05)' }] },
+  unselectedLabel: { color: color.textSecondary },
+  communitySegment: { flex: 1, minHeight: SEGMENT, flexDirection: 'row', alignItems: 'center', borderRadius: radius.sm - 2 },
+  // The tag is 26 x 22; the button around it keeps a 44 pt tap area without growing the 32 pt segment.
+  iconButton: { minWidth: minTap, height: minTap, marginVertical: -(minTap - SEGMENT) / 2, marginLeft: -space.sm, marginRight: -space.xs,
+    alignItems: 'center', justifyContent: 'center' },
   premiumBadge: {
-    ...type.subhead, paddingHorizontal: space.xs, borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.orange, borderRadius: radius.pill, color: color.orangeInk, backgroundColor: color.orangeSoft,
+    width: 26, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1,
+    borderColor: color.orange, borderRadius: radius.pill, backgroundColor: color.orangeSoft,
   },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   search: {

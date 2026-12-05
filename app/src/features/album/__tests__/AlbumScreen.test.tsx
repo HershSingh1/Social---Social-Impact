@@ -80,8 +80,11 @@ test('Memories opens this screen: the outing, its album photos and the rating ar
 });
 
 test('loading shows a skeleton, then ready', async () => {
+  let release = () => {};
+  mockPlan = () => new Promise(resolve => { release = () => resolve(plan()); });
   await show();
   expect(screen.getByLabelText('Loading the album…')).toBeTruthy();
+  release();
   expect(await screen.findByText('Barton Springs swim')).toBeTruthy();
 });
 
