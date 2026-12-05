@@ -40,6 +40,12 @@ jest.mock('expo-router', () => ({
 }));
 const mockCalendarRequest = jest.fn<() => Promise<{ granted: boolean }>>();
 jest.mock('expo-calendar', () => ({ requestCalendarPermissions: () => mockCalendarRequest() }));
+const mockHasAccess = jest.fn<(kind: string) => Promise<boolean>>();
+const mockRequestAccess = jest.fn<(kind: string) => Promise<boolean>>();
+jest.mock('../deviceAccess', () => ({
+  hasDeviceAccess: (kind: string) => mockHasAccess(kind),
+  requestDeviceAccess: (kind: string) => mockRequestAccess(kind),
+}));
 let mockUrl: string | null = null;
 jest.mock('expo-linking', () => ({
   useLinkingURL: () => mockUrl,
@@ -55,6 +61,7 @@ const gate = () => render(<AuthProvider><AuthGate>{status => <Text>{status}</Tex
 beforeEach(async () => {
   jest.clearAllMocks();
   mockUrl = null;
+  mockHasAccess.mockResolvedValue(false);
   await AsyncStorage.clear();
   mockAuth.getSession.mockResolvedValue({ data: { session: null } });
   mockAuth.getUser.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
@@ -221,6 +228,30 @@ test('calendar step: granting shows Connected', async () => {
   await tap('Connect Google Calendar');
   expect(screen.getAllByText('Connected')).toHaveLength(1);
   expect(screen.getByRole('button', { name: 'Connect Apple Calendar' })).toBeTruthy();
+});
+
+test('calendar step: turning a permission on asks iOS; a refusal leaves it off and points to Settings', async () => {
+  await reachInterests();
+  await tap('Skip');
+  expect(mockRequestAccess).not.toHaveBeenCalled();
+  const toggle = (name: string) => act(async () => fireEvent.press(screen.getByRole('switch', { name })));
+  mockRequestAccess.mockResolvedValue(true);
+  await toggle('Location');
+  expect(mockRequestAccess).toHaveBeenCalledWith('location');
+  expect(screen.getByRole('switch', { name: 'Location' }).props.accessibilityState.checked).toBe(true);
+  mockRequestAccess.mockResolvedValue(false);
+  await toggle('Contacts');
+  expect(mockRequestAccess).toHaveBeenCalledWith('contacts');
+  expect(screen.getByRole('switch', { name: 'Contacts' }).props.accessibilityState.checked).toBe(false);
+  expect(screen.getByText('Not allowed. Turn it on in Settings.')).toBeTruthy();
+});
+
+test('calendar step: a permission iOS already allows starts on', async () => {
+  mockHasAccess.mockImplementation(async kind => kind === 'notifications');
+  await reachInterests();
+  await tap('Skip');
+  expect(screen.getByRole('switch', { name: 'Notifications' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByRole('switch', { name: 'Location' }).props.accessibilityState.checked).toBe(false);
 });
 
 test('reopening resumes at the first unfinished step; people with a name and no marker are done', async () => {

@@ -265,7 +265,8 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
     : activeContext.kind === 'group' ? groupList.find(g => g.id === activeContext.groupId)?.name ?? 'this group' : '';
   const [areaSearch, dispatchArea] = useReducer(updateAreaSearch, INITIAL_AREA_SEARCH);
   const active = countActiveFilters(filters);
-  const inFeed = mode === 'list' && !community;
+  const inList = mode === 'list';
+  const inFeed = inList && !community;
   const firstSeason = seasonal[0];
   const feed: Feed | undefined = inFeed ? {
     seasonal: firstSeason && { collection: firstSeason.collection, count: firstSeason.ids.size },
@@ -327,31 +328,37 @@ export function MapListScreen({ onOpen, userId, onShareExperience }: Props) {
     onContext={setContext} onClearArea={() => dispatchArea({ type: 'clear' })} quickOn={quick} onQuick={toggleQuick} feed={inFeed} />;
 
   // 4.1 Discover · revised (4208:5127): the header sits above the feed instead of floating over a map.
-  const feedHeader = <View style={[styles.feedTop, { paddingTop: top + space.sm }]}>
+  // The feed and the Community list share one header (4208:5127, 4174:1178), so switching between them moves nothing
+  // but the controls under the segments.
+  const listHeader = <View style={[styles.feedTop, { paddingTop: top + space.sm }]}>
     <View style={styles.feedTopInset}>
       <FeedHeader cityLabel={origin.kind === 'here' ? 'Current location' : origin.city.label} onChooseCity={() => setCityOpen(true)}
-        onMap={() => setMode('map')} onAdd={userId ? () => router.push('/publish') : undefined} addLabel="Post an event" />
+        onMap={() => setMode('map')} mapLabel={community ? 'Open Community map' : undefined}
+        onAdd={community ? onShareExperience : userId ? () => router.push('/publish') : undefined}
+        addLabel={community ? 'Share an experience from Discover' : 'Post an event'} />
       {userId && <DiscoverSegments community={community} onChoose={chooseSurface} onPremium={() => setPremiumOpen(true)} />}
-      <SearchRow value={typed} onChange={setTyped} activeFilters={active} onFilters={() => setFiltersOpen(true)} />
+      {community
+        ? <CommunityControls mode={mode} typed={typed} onSearch={setTyped} onMode={setMode} onShare={onShareExperience} />
+        : <SearchRow value={typed} onChange={setTyped} activeFilters={active} onFilters={() => setFiltersOpen(true)} />}
     </View>
-    {chips}
+    {!community && chips}
   </View>;
 
-  return <View style={[styles.screen, community ? styles.communitySurface : styles.gradient]}>
-    {inFeed && feedHeader}
+  return <View style={[styles.screen, community && mode === 'map' ? styles.communitySurface : styles.gradient]}>
+    {inList && listHeader}
     <View style={styles.flex}>
       {activeContext.kind !== 'explore' && !saves.data
-        ? <View style={{ paddingTop: inFeed ? 0 : headerHeight }}>{saves.isError
+        ? <View style={{ paddingTop: inList ? 0 : headerHeight }}>{saves.isError
           ? <ErrorState message="Couldn’t load saved ideas." onRetry={async () => { await saves.refetch(); }} />
           : <Loading label="Loading saved ideas…" />}</View>
-        : <DiscoveryResults community={community} statusTop={inFeed ? 0 : headerHeight}>{results => <Results results={results} matchesQuick={matchesQuick} community={community} allowed={allowed} contextName={activeCollection?.collection.name ?? contextName}
+        : <DiscoveryResults community={community} statusTop={inList ? 0 : headerHeight}>{results => <Results results={results} matchesQuick={matchesQuick} community={community} allowed={allowed} contextName={activeCollection?.collection.name ?? contextName}
           fromCollection={!!activeCollection} budgetOn={budgetOn} onBudgetOff={() => setBudgetGroup(undefined)}
           onExplore={() => setContext(EXPLORE)} search={search} mode={mode} area={areaSearch.applied}
           pendingArea={areaSearch.candidate} selectedId={selectedId} onSelect={setSelectedId} onOpen={onOpen}
-          top={inFeed ? 0 : headerHeight} bottom={community ? 0 : chipsHeight} feed={feed} onAreaAction={dispatchArea} onClearAll={clearAll} onShowList={() => setMode('list')}
+          top={inList ? 0 : headerHeight} bottom={community ? 0 : chipsHeight} feed={feed} onAreaAction={dispatchArea} onClearAll={clearAll} onShowList={() => setMode('list')}
           place={{ origin, locationNote, userId, groupId: !community && activeContext.kind === 'group' ? activeContext.groupId : undefined, groupName: contextName, onLocate: () => { void locate(); }, onChooseCity: () => setCityOpen(true), onShareLocation: () => setShareOpen(true) }} />}</DiscoveryResults>}
     </View>
-    {!inFeed && <View style={[styles.header, mode === 'list' && styles.headerSolid, community && styles.communityHeader, { paddingTop: top }]} pointerEvents="box-none"
+    {!inList && <View style={[styles.header, community && styles.communityHeader, { paddingTop: top }]} pointerEvents="box-none"
       onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
       {community ? <View style={styles.buttons}>
         <View>
@@ -441,7 +448,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   // The buttons float over the map, so the header and the chips are laid over the results, not above them.
   header: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: space.md },
-  headerSolid: { backgroundColor: color.bg },
   buttons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs },
   cityControl: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   headerIcon: { minHeight: minTap, minWidth: minTap, alignItems: 'center', justifyContent: 'center' },
