@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Label, Sheet, TextField, Toggle } from '../../ui';
+import { Button, Chip, FieldError, Label, Sheet, TextField, Toggle } from '../../ui';
 import { color, space, type } from '../../ui/theme';
 import { feedbackFailed, feedbackKey, RATINGS, REASON_MAX, setFeedback, TAGS, validateFeedback, type Feedback, type FeedbackErrors, type Rating } from './feedback';
 
@@ -32,7 +32,7 @@ export function FeedbackSheet({ planId, planName, userId, initial, visible, onCl
     <View accessibilityRole="radiogroup" style={styles.chips}>
       {RATINGS.map(r => <Chip key={r.value} label={r.label} selected={rating === r.value} onPress={() => { setRating(r.value); setErrors(e => ({ ...e, rating: undefined })); }} />)}
     </View>
-    {errors.rating && <Label accessibilityRole="alert" style={styles.caption}>{errors.rating}</Label>}
+    {errors.rating && <FieldError>{errors.rating}</FieldError>}
     <View style={styles.chips}>
       {TAGS.map(t => <Chip key={t} label={t} selected={tags.includes(t)} onPress={() => setTags(tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t])} />)}
     </View>

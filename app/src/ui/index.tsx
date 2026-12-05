@@ -83,10 +83,20 @@ export function TextField({ label, error, style, revised = false, accessibilityL
     <Label style={styles.fieldLabel}>{label}</Label>
     <TextInput {...props} accessibilityLabel={accessibilityLabel}
       accessibilityHint={error ? `Error: ${error}` : props.accessibilityHint}
-      placeholderTextColor={color.textMuted} style={[styles.input, props.multiline && styles.inputMultiline, revised && styles.revised, style]} />
-    {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
+      placeholderTextColor={color.textMuted}
+      style={[styles.input, props.multiline && styles.inputMultiline, revised && styles.revised, error ? styles.inputError : null, style]} />
+    {error && <FieldError>{error}</FieldError>}
   </View>;
 }
+
+/** The message under a field that failed validation (Field/Error 4186:1637): Caption 12/16 in accent/orange-ink, 6 pt
+ * below the field. Pair it with `fieldErrorBorder` on the field itself. */
+export function FieldError({ children }: { children: string }) {
+  return <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.fieldError}>{children}</Label>;
+}
+
+/** The 1 pt accent/orange-ink border a field gets while it has an error (4186:1637, 4191:1825). */
+export const fieldErrorBorder = { borderColor: color.orangeInk } as const;
 
 // 34 pt tall in Figma; the pressable around it is 44 pt.
 // Figma 4.1 Discover · parity (4322:7779): selected is amber (#ffdfa6, 1.5 #eda545 border, soft amber shadow), unselected
@@ -355,6 +365,8 @@ const styles = StyleSheet.create({
   disabled: { opacity: opacity.disabled },
   fieldWrap: { gap: inset.fieldGap },
   fieldLabel: { ...type.subhead, color: color.textSecondary },
+  fieldError: { ...type.caption, color: color.orangeInk },
+  inputError: fieldErrorBorder,
   input: { ...type.input, color: color.text, minHeight: size.field, paddingHorizontal: inset.field, paddingVertical: space.sm, backgroundColor: color.bg,
     borderWidth: 1, borderColor: color.searchBorder, borderRadius: radius.sm, boxShadow: [...shadow.field] },
   inputMultiline: { lineHeight: type.body.lineHeight },

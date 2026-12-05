@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../auth';
-import { Button, Chip, ErrorState, Label, Loading, NavBar, NavIconButton, Sheet, TextField } from '../../ui';
+import { Button, Chip, ErrorState, FieldError, fieldErrorBorder, Label, Loading, NavBar, NavIconButton, Sheet, TextField } from '../../ui';
 import { color, screenGradient, inset, radius, size, space, type } from '../../ui/theme';
 import { supabase } from '../../lib/supabase';
 import { formatDate, formatTime } from '../../lib/format';
@@ -38,10 +38,10 @@ function PickerField({ label, value, placeholder, error, onPress }: { label: str
   return <View style={styles.fieldWrap}>
     <Label style={styles.fieldLabel}>{label}</Label>
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value || 'not set'}`} accessibilityHint={error ? `Error: ${error}` : undefined}
-      onPress={onPress} style={styles.pickerField}>
+      onPress={onPress} style={[styles.pickerField, error ? fieldErrorBorder : null]}>
       <Label style={value ? undefined : styles.placeholder}>{value || placeholder}</Label>
     </Pressable>
-    {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
+    {error && <FieldError>{error}</FieldError>}
   </View>;
 }
 
@@ -147,8 +147,8 @@ function PublishForm({ userId }: { userId: string }) {
               <Icon name="upload" size={size.tabIcon} color={color.textSecondary} />
               <Label style={styles.coverText}>Add a cover photo</Label>
             </Pressable>}
-          {errors.photoConfirmed && <Label accessibilityRole="alert">{errors.photoConfirmed}</Label>}
-          {errors.imageUrl && <Label accessibilityRole="alert">{errors.imageUrl}</Label>}
+          {errors.photoConfirmed && <FieldError>{errors.photoConfirmed}</FieldError>}
+          {errors.imageUrl && <FieldError>{errors.imageUrl}</FieldError>}
           {photoNote && <>
             <Label accessibilityRole="alert" style={styles.notice}>{photoNote}</Label>
             <Button label="Open iPhone Settings" variant="text" size="small" onPress={async () => { await Linking.openSettings(); }} />
@@ -161,7 +161,7 @@ function PublishForm({ userId }: { userId: string }) {
           <Label style={styles.fieldLabel}>Category</Label>
           <View style={styles.row}>{CATEGORIES.map(category =>
             <Chip key={category} label={category} selected={draft.category === category} onPress={() => set('category')(category)} />)}</View>
-          {errors.category && <Label accessibilityRole="alert">{errors.category}</Label>}
+          {errors.category && <FieldError>{errors.category}</FieldError>}
         </View>
         <View style={styles.row}>
           <View style={styles.half}><PickerField label="Date" value={start ? formatDate(start) : ''} placeholder="Choose a date" onPress={() => setSheet('time')} error={errors.startLocal} /></View>

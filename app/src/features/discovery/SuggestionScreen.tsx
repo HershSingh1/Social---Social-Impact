@@ -4,7 +4,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
 import { useAuth } from '../auth';
-import { Button, Card, Chip, Empty, ErrorState, Label, Loading, Screen, Tag, TextField } from '../../ui';
+import { Button, Card, Chip, Empty, ErrorState, FieldError, Label, Loading, Screen, Tag, TextField } from '../../ui';
 import { color, space, type } from '../../ui/theme';
 import { supabase } from '../../lib/supabase';
 import { chooseListingPhoto, PhotoPermissionDenied } from './listingPhoto';
@@ -97,12 +97,12 @@ function SuggestionForm({ userId }: { userId: string }) {
           <Button label={draft.imageUrl ? 'Change photo' : 'Choose photo'} variant="secondary" size="small" errorMessage="Couldn’t add that photo. Try another." onPress={pickPhoto} />
           {draft.imageUrl ? <Button label="Remove photo" variant="text" size="small" onPress={async () => setDraft(d => ({ ...d, imageUrl: '', photoConfirmed: false }))} /> : null}
         </View>
-        {errors.imageUrl && <Label accessibilityRole="alert">{errors.imageUrl}</Label>}
+        {errors.imageUrl && <FieldError>{errors.imageUrl}</FieldError>}
         {photoNote && <><Label accessibilityRole="alert" style={styles.notice}>{photoNote}</Label>
           <Button label="Open iPhone Settings" variant="text" size="small" onPress={async () => { await Linking.openSettings(); }} /></>}
         {draft.imageUrl ? <Chip label="I may share this photo. I took it or have permission to use it."
           selected={draft.photoConfirmed} onPress={() => { setDraft(d => ({ ...d, photoConfirmed: !d.photoConfirmed })); setErrors(e => ({ ...e, photoConfirmed: undefined })); }} /> : null}
-        {errors.photoConfirmed && <Label accessibilityRole="alert">{errors.photoConfirmed}</Label>}
+        {errors.photoConfirmed && <FieldError>{errors.photoConfirmed}</FieldError>}
       </View>
       : <TextField label="Photo URL (optional)" value={draft.imageUrl} onChangeText={set('imageUrl')} error={errors.imageUrl}
         placeholder="https://…" autoCapitalize="none" keyboardType="url" />}
@@ -111,7 +111,7 @@ function SuggestionForm({ userId }: { userId: string }) {
     <TextField label={kind === 'local_spot' ? 'Where (location or meeting point)' : 'Location or meeting point'} value={draft.location} onChangeText={set('location')} error={errors.location} />
     <View style={styles.field}><Label style={styles.fieldLabel}>Category</Label><View style={styles.chips}>{CATEGORIES.map(category =>
       <Chip key={category} label={category} selected={draft.category === category} onPress={() => set('category')(category)} />)}</View>
-      {errors.category && <Label accessibilityRole="alert">{errors.category}</Label>}</View>
+      {errors.category && <FieldError>{errors.category}</FieldError>}</View>
     <View style={styles.field}><Label style={styles.fieldLabel}>Timing</Label><View style={styles.chips}>
       {(['fixed', 'flexible'] as const).map(value => <Chip key={value} label={value === 'fixed' ? 'Fixed sessions' : 'Flexible hours'}
         selected={draft.timingKind === value} onPress={() => setDraft(d => ({ ...d, timingKind: value }))} />)}</View></View>

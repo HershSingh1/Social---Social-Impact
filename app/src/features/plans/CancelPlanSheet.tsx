@@ -1,7 +1,7 @@
 // Figma: 4046:4304 PRO-19 Cancel plan sheet (file MkYNxuYFuktTR0yGExJnK7; see docs/figma-frames.md).
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Label, Sheet, TextField } from '../../ui';
+import { Button, Chip, FieldError, Label, Sheet, TextField } from '../../ui';
 import { space, type } from '../../ui/theme';
 import { CANCEL_REASONS, cancelledLine, cancelPlan, CancelRefused, reasonText, validateCancel, OTHER_MAX,
   type CancelErrors, type CancelReason } from './cancel';
@@ -51,7 +51,7 @@ export function CancelPlanSheet({ planId, organizerName, invited, visible, onClo
       {CANCEL_REASONS.map(reason => <Chip key={reason} label={reason} selected={choice === reason}
         onPress={() => { setChoice(reason); setErrors({}); }} />)}
     </View>
-    {errors.reason && <Label accessibilityRole="alert" style={type.caption}>{errors.reason}</Label>}
+    {errors.reason && <FieldError>{errors.reason}</FieldError>}
     {choice === 'Other' && <TextField label="Reason" value={other} error={errors.other} maxLength={OTHER_MAX * 2}
       onChangeText={setOther} />}
     <Button label="Continue" onPress={review} />
