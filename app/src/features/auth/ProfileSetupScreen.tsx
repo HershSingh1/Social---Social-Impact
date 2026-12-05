@@ -6,6 +6,7 @@ import { signOut, type ProfileInput } from './api';
 import { hasPendingLink, savePendingLink, useAuth } from './AuthProvider';
 import { CalendarStep } from './CalendarStep';
 import { InterestsStep, type Picks } from './InterestsStep';
+import { PreviousStep } from './OnboardingFrame';
 import { rememberStep, type OnboardingStep } from './onboarding';
 import { ProfileStep } from './ProfileStep';
 
@@ -18,6 +19,9 @@ export function ProfileSetupScreen() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(onboarding.step === 'done' ? 4 : onboarding.step);
   const [profile, setProfile] = useState<ProfileInput>({ name: '', username: '', city: '', age: '' });
   const [picks, setPicks] = useState<Picks>({ selected: [], spend: null });
+  // The step on screen before this one, so steps 1 to 3 animate in from the right direction (OnboardingFrame).
+  const [shown, setShown] = useState<{ now: number; before: number | null }>({ now: step, before: null });
+  if (shown.now !== step) setShown({ now: step, before: shown.now });
 
   async function advance(next: OnboardingStep) {
     if (userId) await rememberStep(userId, next);
@@ -36,11 +40,12 @@ export function ProfileSetupScreen() {
     return <JoinScreen onBack={() => setStep(3)} onSkip={() => advance('done')}
       onJoined={async groupId => { await savePendingLink(`/groups/${groupId}`); await advance('done'); }} />;
   }
-  if (step === 2) {
-    return <InterestsStep initial={picks} onBack={() => setStep(1)} onSkip={() => advance(3)}
-      onSaved={async saved => { setPicks(saved); await advance(3); }} />;
-  }
-  if (step === 3) return <CalendarStep onBack={() => setStep(2)} onFinish={finishCalendar} />;
-  return <ProfileStep initial={profile} userId={userId} onBack={() => { void signOut(); }}
-    onSaved={async saved => { setProfile(saved); await advance(2); }} />;
+  const screen = step === 2
+    ? <InterestsStep initial={picks} onBack={() => setStep(1)} onSkip={() => advance(3)}
+      onSaved={async saved => { setPicks(saved); await advance(3); }} />
+    : step === 3
+      ? <CalendarStep onBack={() => setStep(2)} onFinish={finishCalendar} />
+      : <ProfileStep initial={profile} userId={userId} onBack={() => { void signOut(); }}
+        onSaved={async saved => { setProfile(saved); await advance(2); }} />;
+  return <PreviousStep.Provider value={shown.before}>{screen}</PreviousStep.Provider>;
 }
