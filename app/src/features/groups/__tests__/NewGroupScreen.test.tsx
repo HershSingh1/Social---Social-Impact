@@ -1,21 +1,24 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { NewGroupScreen } from '../NewGroupScreen';
+import { inviteMessage } from '../../invites/message';
 
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
 const mockRpc = jest.fn<Rpc>();
+let mockCode: string | null = 'K7Q2MX';
 const mockPick = jest.fn<() => Promise<unknown>>();
 jest.mock('../../../lib/supabase', () => {
   const builder: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'is']) builder[m] = () => builder;
+  for (const m of ['select', 'eq', 'is', 'gt', 'order', 'limit', 'in']) builder[m] = () => builder;
+  builder.maybeSingle = () => Promise.resolve({ data: mockCode ? { code: mockCode, expires_at: '2026-11-25T00:00:00Z' } : null, error: null });
   builder.then = (resolve: (r: unknown) => unknown) => Promise.resolve({ data: [{ group_id: 'g0', user_id: 'maya' }], error: null }).then(resolve);
   return { supabase: { rpc: (fn: string, args: Record<string, unknown>) => mockRpc(fn, args), from: () => builder } };
 });
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
-jest.mock('../../invites/contacts', () => ({ pickContact: () => mockPick(), canSendText: async () => true, sendText: async () => 'sent' }));
+const mockSendText = jest.fn<(numbers: string[], body: string) => Promise<string>>(async () => 'sent');
+jest.mock('../../invites/contacts', () => ({ pickContact: () => mockPick(), canSendText: async () => true, sendText: (n: string[], b: string) => mockSendText(n, b) }));
 let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `key-${++mockUuid}` }));
 
@@ -30,7 +33,7 @@ const open = async (onViewGroup = jest.fn()) => {
   </QueryClientProvider>);
 };
 
-beforeEach(() => { mockRpc.mockReset(); mockPick.mockReset(); mockUuid = 0; jest.mocked(Clipboard.setStringAsync).mockClear(); });
+beforeEach(() => { mockRpc.mockReset(); mockPick.mockReset(); mockSendText.mockClear(); mockUuid = 0; mockCode = 'K7Q2MX'; jest.mocked(Clipboard.setStringAsync).mockClear(); });
 
 test('an empty name shows the error under the field and creates nothing', async () => {
   await open();
@@ -47,25 +50,27 @@ test('a name over 50 characters is refused and stays in the field', async () => 
   expect(screen.getByLabelText('Group name').props.value).toBe('x'.repeat(51));
 });
 
-test('creating sends a trimmed name with a client key, then shows the server code with Copy and Share', async () => {
-  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+test('creating sends a trimmed name with a client key, then opens the group once the server code reads back', async () => {
   const onViewGroup = jest.fn();
   await open(onViewGroup);
   await typeName('  Saturday crew ');
   await tapCreate();
   expect(mockRpc).toHaveBeenCalledWith('create_group', { client_key: 'key-1', name: 'Saturday crew' });
-  expect(screen.getByText('K7Q 2MX')).toBeTruthy();
-  expect(screen.getByText('Saturday crew is ready')).toBeTruthy();
-
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Copy group code' })));
-  expect(Clipboard.setStringAsync).toHaveBeenCalledWith('K7Q2MX');
-  expect(screen.getByText('Code copied')).toBeTruthy();
-
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Share group code' })));
-  expect(share).toHaveBeenCalledWith({ message: 'Join Saturday crew on Sidequest with code K7Q2MX' });
-
-  fireEvent.press(screen.getByRole('button', { name: 'View group' }));
   expect(onViewGroup).toHaveBeenCalledWith('g1');
+  expect(screen.queryByText('Saturday crew is ready')).toBeNull();
+});
+
+test('the group does not open while the server has no code to read back', async () => {
+  jest.useFakeTimers();
+  mockCode = null;
+  const onViewGroup = jest.fn();
+  await open(onViewGroup);
+  await typeName('Saturday crew');
+  const pending = tapCreate();
+  await act(async () => { await jest.advanceTimersByTimeAsync(5000); });
+  await pending;
+  expect(onViewGroup).not.toHaveBeenCalled();
+  jest.useRealTimers();
 });
 
 test('the code is not shown before the server issues it', async () => {
@@ -74,13 +79,14 @@ test('the code is not shown before the server issues it', async () => {
 });
 
 test('people checked on the contacts card are invited after the group exists', async () => {
-  await open();
+  const onViewGroup = jest.fn();
+  await open(onViewGroup);
   await typeName('Saturday crew');
   await fireEvent.press(await screen.findByRole('checkbox', { name: 'Maya Kim, On Figo' }));
   expect(screen.getByRole('button', { name: 'Create group · 1 invited' })).toBeTruthy();
   await tapCreate();
   expect(mockRpc).toHaveBeenCalledWith('invite_to_group', { group_id: 'g1', recipient_id: 'maya', client_key: 'key-2' });
-  expect(screen.getByText('Invited 1 person on Figo.')).toBeTruthy();
+  expect(onViewGroup).toHaveBeenCalledWith('g1');
 });
 
 test('search narrows the list', async () => {
@@ -91,7 +97,8 @@ test('search narrows the list', async () => {
 });
 
 test('a failed create keeps the name and a retry reuses the same client key', async () => {
-  await open();
+  const onViewGroup = jest.fn();
+  await open(onViewGroup);
   mockRpc.mockImplementation(async fn => {
     if (fn === 'create_group' && mockRpc.mock.calls.filter(c => c[0] === 'create_group').length === 1) throw new Error('offline');
     return fn === 'create_group' ? created : cards;
@@ -102,7 +109,7 @@ test('a failed create keeps the name and a retry reuses the same client key', as
   expect(screen.getByLabelText('Group name').props.value).toBe('Saturday crew');
   await tapCreate();
   expect(mockRpc.mock.calls.filter(c => c[0] === 'create_group').map(c => c[1].client_key)).toEqual(['key-1', 'key-1']);
-  expect(screen.getByText('K7Q 2MX')).toBeTruthy();
+  expect(onViewGroup).toHaveBeenCalledWith('g1');
 });
 
 test('the server rejecting the name shows under the field; the group limit shows under the button', async () => {
@@ -128,13 +135,15 @@ test('contacts: the pre-prompt comes first, and a denied picker shows the inline
   expect(screen.getByText('You can still invite with the code.')).toBeTruthy();
 });
 
-test('a picked contact is counted as invited and gets the code by text after create', async () => {
+test('a picked contact is counted as invited and is texted the code before the group opens', async () => {
   mockPick.mockResolvedValue({ kind: 'person', person: { key: 'Sam|555', name: 'Sam Patel', number: '555' } });
-  await open();
+  const onViewGroup = jest.fn();
+  await open(onViewGroup);
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Add from your phone’s contacts' })));
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Continue' })));
   expect(screen.getByRole('button', { name: 'Create group · 1 invited' })).toBeTruthy();
   await typeName('Saturday crew');
   await tapCreate();
-  expect(screen.getByRole('button', { name: 'Text the code to 1 person' })).toBeTruthy();
+  expect(mockSendText).toHaveBeenCalledWith(['555'], inviteMessage('Saturday crew', 'K7Q2MX'));
+  expect(onViewGroup).toHaveBeenCalledWith('g1');
 });

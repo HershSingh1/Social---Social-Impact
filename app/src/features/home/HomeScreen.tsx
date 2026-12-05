@@ -147,7 +147,7 @@ export default function HomeScreen({ userId }: { userId: string }) {
                   <Label accessibilityRole="header" style={type.bodyStrong}>No groups yet</Label>
                   <Label style={styles.secondary}>Create a group, or join one with a code from a friend.</Label>
                 </View>
-                <Button label="New group" variant="text" size="small" onPress={() => router.push('/groups/new')} />
+                <Button label="New group" size="small" onPress={() => router.push('/groups/new')} />
               </View>
               : groups.data.map(group => {
                 const state = groupState(group);
