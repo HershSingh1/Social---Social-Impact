@@ -1,10 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/features/auth';
-import { PlanScreen } from '@/features/plans/PlanScreen';
+import { PlanEntry } from '@/features/rounds/plan/PlanEntry';
 
 export default function PlanRoute() {
   const { id, sent } = useLocalSearchParams<{ id: string; sent?: string }>();
   const { session } = useAuth();
   if (!session) return null;
-  return <PlanScreen planId={id} viewerId={session.user.id} justSent={sent === '1'} />;
+  return <PlanEntry planId={id} viewerId={session.user.id} justSent={sent === '1'} />;
 }
