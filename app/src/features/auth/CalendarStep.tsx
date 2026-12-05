@@ -44,7 +44,7 @@ function PermissionRow({ kind, icon, title, detail }: { kind: DeviceAccess; icon
 
   async function change(next: boolean) {
     if (!next) { setOn(false); return; }
-    setOn(true);
+    // Stays off until iOS actually grants it; a refusal leaves it off.
     const granted = await requestDeviceAccess(kind);
     setOn(granted);
     setRefused(!granted);
