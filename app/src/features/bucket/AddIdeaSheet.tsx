@@ -3,7 +3,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Empty, ErrorState, Label, Loading, Sheet, TextField } from '../../ui';
+import { Button, Chip, Empty, ErrorState, FieldError, Label, Loading, Sheet, TextField } from '../../ui';
 import { chicagoToday } from '../discovery/dates';
 import { DayPicker } from '../discovery/FilterBar';
 import { matchesSearch } from '../discovery/search';
@@ -67,7 +67,7 @@ export function AddIdeaSheet({ visible, onClose, scope, listName, existing, onAd
       <View style={styles.half}><TextField label="Done so far" value={form.done} keyboardType="number-pad" placeholder="0" onChangeText={done => edit({ done })} /></View>
       <View style={styles.half}><TextField label="In all" value={form.total} keyboardType="number-pad" placeholder="4" onChangeText={total => edit({ total })} /></View>
     </View>}
-    {form.detail === 'progress' && errors.detail && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{errors.detail}</Label>}
+    {form.detail === 'progress' && errors.detail && <FieldError>{errors.detail}</FieldError>}
     {form.detail === 'end_date' && <><TextField label="Last day (YYYY-MM-DD)" value={form.endsOn} keyboardType="numbers-and-punctuation"
       placeholder="2026-12-24" autoCapitalize="none" onChangeText={endsOn => edit({ endsOn })} error={errors.detail} />
       <Button label={datePicker ? 'Hide calendar' : 'Choose end date'} variant="text" size="small" onPress={() => setDatePicker(open => !open)} />

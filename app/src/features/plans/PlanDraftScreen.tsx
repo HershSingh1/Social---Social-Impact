@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, Chip, ErrorState, Label, Loading, Screen, Tag, TextField } from '../../ui';
+import { Button, Card, Chip, ErrorState, FieldError, Label, Loading, Screen, Tag, TextField } from '../../ui';
 import { color, minTap, radius, space, type } from '../../ui/theme';
 import { logEvent } from '../../lib/analytics';
 import { formatClock, formatWhen, zoneLabel } from '../../lib/time';
@@ -52,7 +52,7 @@ function Acknowledge({ label, checked, error, onToggle }: { label: string; check
       </View>
       <Label style={styles.flex}>{label}</Label>
     </Pressable>
-    {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
+    {error && <FieldError>{error}</FieldError>}
   </View>;
 }
 
@@ -170,7 +170,7 @@ export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule
             ? draft.recipients.filter(id => id !== m.userId) : [...draft.recipients, m.userId] })} />)}
       </View>
       {draft.recipients.length === 0 && <Label style={styles.caption}>No other invitees yet</Label>}
-      {errors.recipients && <Label accessibilityRole="alert">{errors.recipients}</Label>}
+      {errors.recipients && <FieldError>{errors.recipients}</FieldError>}
     </View>
     <Button label="Review" onPress={toReview} />
   </Screen>;

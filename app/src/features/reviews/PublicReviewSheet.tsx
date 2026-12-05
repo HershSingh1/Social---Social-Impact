@@ -5,7 +5,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Label, Sheet, TextField, Toggle } from '../../ui';
+import { Button, Chip, FieldError, Label, Sheet, TextField, Toggle } from '../../ui';
 import { color, space, type } from '../../ui/theme';
 import { newKey } from '../album/api';
 import { publishReview, reviewFailed, reviewsRootKey, REVIEW_COMMENT_MAX, REVIEW_TAGS, starsLabel, type PublishedReview } from './reviews';
@@ -43,7 +43,7 @@ export function PublicReviewSheet({ planId, planName, onClose, onPublished, init
     <View accessibilityRole="radiogroup" style={styles.chips}>
       {[1, 2, 3, 4, 5].map(n => <Chip key={n} label={n === 1 ? '1 star' : `${n} stars`} selected={stars === n} onPress={() => { setStars(n); setErrors(e => ({ ...e, stars: undefined })); }} />)}
     </View>
-    {errors.stars && <Label accessibilityRole="alert" style={styles.caption}>{errors.stars}</Label>}
+    {errors.stars && <FieldError>{errors.stars}</FieldError>}
     <View style={styles.chips}>
       {REVIEW_TAGS.map(t => <Chip key={t} label={t} selected={tags.includes(t)} onPress={() => setTags(tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t])} />)}
     </View>
@@ -57,7 +57,7 @@ export function PublicReviewSheet({ planId, planName, onClose, onPublished, init
       <Toggle accessibilityLabel="Make this review public" value={consent} onValueChange={v => { setConsent(v); setErrors(e => ({ ...e, consent: undefined })); }} />
       <Label style={type.bodyStrong}>{consent ? 'On' : 'Off'}</Label>
     </View>
-    {errors.consent && <Label accessibilityRole="alert" style={styles.caption}>{errors.consent}</Label>}
+    {errors.consent && <FieldError>{errors.consent}</FieldError>}
     <Button label="Post public review" accessibilityLabel={stars ? `Post public review, ${starsLabel(stars)}` : 'Post public review'} errorMessage={e => reviewFailed(e)} onPress={post} />
   </Sheet>;
 }

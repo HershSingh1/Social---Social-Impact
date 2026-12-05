@@ -1,8 +1,8 @@
 import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
-import { Avatar, AvatarStack, Button, Chip, Sheet, Tag, avatarFill } from '..';
-import { inset, minTap, radius, size } from '../theme';
+import { Avatar, AvatarStack, Button, Chip, Sheet, Tag, TextField, avatarFill } from '..';
+import { color, inset, minTap, radius, size, type } from '../theme';
 
 const flat = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never) as Record<string, number>;
 
@@ -89,4 +89,12 @@ test('a chip is as wide as its label, not the whole row', async () => {
 test('an initials avatar keeps its color while the name is typed', () => {
   const fills = ['J', 'Jo', 'Jor', 'Jordan', 'Jordan Lee', ' jordan'].map(avatarFill);
   expect(new Set(fills).size).toBe(1);
+});
+
+test('a field error uses the Field/Error look: orange-ink border and Caption text', async () => {
+  await render(<TextField label="Age" value="12" onChangeText={() => {}} error="Enter an age from 13 to 120." />);
+  expect(flat(screen.getByLabelText('Age')).borderColor as unknown).toBe(color.orangeInk);
+  const message = flat(screen.getByRole('alert')) as Record<string, unknown>;
+  expect(message.color).toBe(color.orangeInk);
+  expect(message.fontSize).toBe(type.caption.fontSize);
 });
