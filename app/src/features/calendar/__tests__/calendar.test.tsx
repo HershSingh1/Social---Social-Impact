@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Linking } from 'react-native';
 import { myGroupsKey } from '../../groups/overview';
-import { CalendarSettingsScreen } from '../CalendarSettingsScreen';
+import { CalendarCard } from '../CalendarCard';
 import { loadCounted, readEvents } from '../device';
 import { answersFor, isBusy, type BusyEvent } from '../overlap';
 import { prefillFromCalendar } from '../prefill';
@@ -122,25 +122,26 @@ const show = (seed: (c: QueryClient) => void = () => {}) => {
   const c = client();
   c.setQueryData([...myGroupsKey, 'me'], [group('g1', 'Friday Crew'), group('g2', 'Climbing crew')]);
   seed(c);
-  return render(wrap(<CalendarSettingsScreen userId="me" />, c));
+  return render(wrap(<CalendarCard userId="me" />, c));
 };
+const openSheet = async () => press(/^Apple Calendar, This iPhone/);
 
-test('not allowed yet: explains, asks nothing until Allow is tapped, then shows the allowed state', async () => {
+test('not connected yet: asks nothing until the row is tapped, then shows Connected and opens the choices', async () => {
   mockAccess = 'undetermined';
   await show();
-  expect(await screen.findByText('Pre-fill Free or Busy')).toBeTruthy();
-  expect(screen.getByText('Never read, stored or sent: event titles, people, places or notes.')).toBeTruthy();
-  expect(screen.getByText('Calendar access: Off')).toBeTruthy();
+  expect(await screen.findByText('Connect')).toBeTruthy();
   expect(mockAccess).toBe('undetermined');
-  await press('Allow calendar access');
-  expect(await screen.findByText('Calendar access: On')).toBeTruthy();
+  await press(/^Apple Calendar/);
+  expect(await screen.findByText('Connected')).toBeTruthy();
+  expect(await screen.findByLabelText('Home counts')).toBeTruthy();
   await flush();
 });
 
-test('allowed: calendars that count and groups that see Free or Busy, each switch with its state in words', async () => {
+test('connected: the row counts calendars; the sheet has calendars that count and groups that see Free or Busy', async () => {
   mockShares = [{ group_id: 'g1' }];
   await show();
-  expect(await screen.findByText('Calendar access: On')).toBeTruthy();
+  expect(await screen.findByText('This iPhone · 3 calendars')).toBeTruthy();
+  await openSheet();
   expect(await screen.findByLabelText('Home counts')).toBeTruthy();
   expect(screen.getByLabelText('Share with Friday Crew').props.accessibilityState.checked).toBe(true);
   expect(screen.getByLabelText('Share with Climbing crew').props.accessibilityState.checked).toBe(false);
@@ -150,6 +151,8 @@ test('allowed: calendars that count and groups that see Free or Busy, each switc
 
 test('a group switch calls set_calendar_share; turning a calendar off is kept on the phone, never uploaded', async () => {
   await show();
+  await screen.findByText('Connected');
+  await openSheet();
   await screen.findByLabelText('Share with Climbing crew');
   await act(async () => fireEvent(screen.getByLabelText('Share with Climbing crew'), 'valueChange', true));
   expect(shareCalls()).toEqual([['set_calendar_share', { group_id: 'g2', enabled: true }]]);
@@ -161,6 +164,8 @@ test('a group switch calls set_calendar_share; turning a calendar off is kept on
 
 test('a failed switch says which group, keeps the old position and offers Try again', async () => {
   await show();
+  await screen.findByText('Connected');
+  await openSheet();
   await screen.findByLabelText('Share with Friday Crew');
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
   await act(async () => fireEvent(screen.getByLabelText('Share with Friday Crew'), 'valueChange', true));
@@ -170,23 +175,13 @@ test('a failed switch says which group, keeps the old position and offers Try ag
   expect(shareCalls()).toHaveLength(2);
 });
 
-test('Turn off calendar switches every shared group off', async () => {
-  mockShares = [{ group_id: 'g1' }, { group_id: 'g2' }];
-  await show();
-  await screen.findByText('Calendar access: On');
-  await press('Turn off calendar');
-  expect(shareCalls().map(([, a]) => [a.group_id, a.enabled])).toEqual([['g1', false], ['g2', false]]);
-});
-
-test('denied or revoked: says so, offers iPhone Settings, and clears calendar answers once', async () => {
+test('denied or revoked: says so, opens iPhone Settings, and clears calendar answers once', async () => {
   mockAccess = 'denied'; mockShares = [{ group_id: 'g1' }];
   await show();
-  expect(await screen.findByText('Calendar access: Off in iPhone Settings')).toBeTruthy();
-  expect(screen.getByText(/Calendar is off for Sidequest/)).toBeTruthy();
-  expect(screen.getByText('You can still tap Free or Busy by hand on any pick. Nothing else changes.')).toBeTruthy();
+  expect(await screen.findByText('Off in iPhone Settings')).toBeTruthy();
   await flush();
   expect(shareCalls()).toEqual([['set_calendar_share', { group_id: 'g1', enabled: false }]]);
-  await press('Open iPhone Settings');
+  await press(/^Apple Calendar/);
   expect(mockOpenSettings).toHaveBeenCalled();
 });
 
@@ -194,7 +189,9 @@ test('no calendars on the phone, and no groups, each say so', async () => {
   mockCalendars = [];
   const c = client();
   c.setQueryData([...myGroupsKey, 'me'], []);
-  await render(wrap(<CalendarSettingsScreen userId="me" />, c));
+  await render(wrap(<CalendarCard userId="me" />, c));
+  await screen.findByText('Connected');
+  await press(/^Apple Calendar/);
   expect(await screen.findByText('No calendars on this phone')).toBeTruthy();
   expect(await screen.findByText('You’re not in a group yet')).toBeTruthy();
   await press('Join with code');

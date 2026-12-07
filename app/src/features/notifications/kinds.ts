@@ -11,3 +11,13 @@ export const KINDS: { kind: Kind; label: string; example: string }[] = [
   { kind: 'cancellation', label: 'Plan cancelled', example: '“Maya cancelled Sketch and stroll”' },
   { kind: 'organizer_nudge', label: 'Nudges from an organizer', example: '“Maya is waiting on your answer”' },
 ];
+
+// The five rows on Calendar & notifications (4169:491). Each switch covers one or more kinds. Figma's "Group invites" and
+// "Everyone's free" alerts have no kind on the server yet, so those rows are left out (decision P4-2).
+export const ROWS: { label: string; kinds: Kind[] }[] = [
+  { label: 'Plan invites', kinds: ['plan_sent'] },
+  { label: 'RSVP reminders', kinds: ['organizer_nudge'] },
+  { label: 'Plan confirmations', kinds: ['pick_result'] },
+  { label: 'Voting deadlines', kinds: ['pick_opened', 'pick_closing'] },
+  { label: 'Plan changes and cancellations', kinds: ['material_change', 'cancellation'] },
+];

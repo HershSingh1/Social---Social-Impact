@@ -6,7 +6,6 @@ import { OutingPrompts } from '../../outings/OutingPrompts';
 import { PastOutings } from '../../outings/PastOutings';
 import { OutingFeedback, SummaryLine } from '../OutingFeedback';
 import { FeedbackSheet } from '../FeedbackSheet';
-import { PreferencesScreen } from '../PreferencesScreen';
 import { decodeNeeds, encodeNeeds, feedbackFailed, fetchSummary, summaryLine, validateFeedback, validatePrefs, EMPTY_PREFS } from '../feedback';
 
 type Result = { data: unknown; error: { message: string } | null };
@@ -164,44 +163,4 @@ test('Past outings rows carry the count line, cancelled ones do not, and the no-
   expect(await screen.findAllByText('3 of 4 who shared would do again')).toHaveLength(1);
   expect(screen.getAllByText('Only people who chose to share are counted. You never see who shared or why.')).toHaveLength(1);
   expect(mockRpc.mock.calls.filter(([fn]) => fn === 'feedback_summary')).toHaveLength(1);
-});
-
-test('Preferences: nothing set keeps Save dimmed; choosing days, times and needs saves them once', async () => {
-  await render(wrap(<PreferencesScreen userId="me" />));
-  expect(await screen.findByText('Only you can see this. It is never shown to your groups.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Save preferences' }).props.accessibilityState.disabled).toBe(true);
-  await press('Fri', 'checkbox'); await press('Sat', 'checkbox');
-  await press('Evenings', 'checkbox');
-  await press('Step-free access', 'checkbox');
-  await act(async () => fireEvent.changeText(screen.getByLabelText('Anything else (optional)'), 'near parking'));
-  await press('Save preferences');
-  expect(calls('set_preferences')).toEqual([['set_preferences', { preferred_days: ['fri', 'sat'], preferred_times: ['evening'], accessibility_needs: 'Step-free access; near parking' }]]);
-  expect(screen.queryByText(/budget/i)).toBeNull();
-});
-
-test('Preferences: saved values load, Clear removes them, and a failed save keeps what was chosen', async () => {
-  mockPrefs = { preferred_days: ['fri'], preferred_times: ['afternoon'], accessibility_needs: 'Seating; quiet corner' };
-  await render(wrap(<PreferencesScreen userId="me" />));
-  await screen.findByText('Days you prefer');
-  expect(screen.getByRole('checkbox', { name: 'Fri' }).props.accessibilityState.checked).toBe(true);
-  expect(screen.getByRole('checkbox', { name: 'Seating' }).props.accessibilityState.checked).toBe(true);
-  expect(screen.getByLabelText('Anything else (optional)').props.value).toBe('quiet corner');
-  mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
-  await press('Sat', 'checkbox');
-  await press('Save preferences');
-  expect(screen.getByText('Couldn’t save your preferences. What you chose is still here.')).toBeTruthy();
-  expect(screen.getByRole('checkbox', { name: 'Sat' }).props.accessibilityState.checked).toBe(true);
-  await press('Clear all preferences');
-  expect(calls('clear_preferences')).toHaveLength(1);
-  expect(screen.getByText('Your preferences were cleared.')).toBeTruthy();
-  expect(screen.getByRole('checkbox', { name: 'Fri' }).props.accessibilityState.checked).toBe(false);
-});
-
-test('Preferences: a load error says so and Try again reloads', async () => {
-  mockPrefsError = true;
-  await render(wrap(<PreferencesScreen userId="me" />));
-  expect(await screen.findByText('Couldn’t load your preferences.')).toBeTruthy();
-  mockPrefsError = false;
-  await press('Try again');
-  expect(await screen.findByText('Days you prefer')).toBeTruthy();
 });

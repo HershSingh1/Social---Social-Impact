@@ -1,9 +1,6 @@
-import { useAuth } from '@/features/auth';
-import { PreferencesScreen } from '@/features/feedback/PreferencesScreen';
+import { Redirect } from 'expo-router';
 
-// Private preferences (P2-03, TEC-153). Opened from Settings.
-export default function PreferencesRoute() {
-  const { session } = useAuth();
-  if (!session) return null;
-  return <PreferencesScreen userId={session.user.id} />;
+// Settings dropped this page (4170:1141 has no row for it). Old links land on Settings.
+export default function RemovedSettingsRoute() {
+  return <Redirect href="/settings" />;
 }

@@ -198,7 +198,7 @@ export function Screen({ children, footer }: { children: ReactNode; tinted?: boo
 const SHEET_OFFSCREEN = 600;
 // iOS reports the dismissal through Modal's onDismiss. Android has none, and tests render no native modal, so those
 // call back as soon as the sheet unmounts. On iOS a timer backs up onDismiss in case it never arrives.
-const DISMISS_FALLBACK_MS = 600;
+const DISMISS_FALLBACK_MS = 300;
 
 function useClosedCallback(mounted: boolean, onClosed: (() => void) | undefined) {
   const latest = useRef(onClosed);
