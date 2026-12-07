@@ -23,7 +23,7 @@ export function InviteFromContacts({ message }: { message: string }) {
     const picked = await pickContact();
     if (picked.kind === 'failed') throw new Error('picker_unavailable');
     if (picked.kind === 'cancelled') return;
-    if (picked.kind === 'no-number') { setNote(`${picked.name} has no phone number, so Sidequest can’t text them.`); if (mode === 'closed') setMode('preview'); return; }
+    if (picked.kind === 'no-number') { setNote(`${picked.name} has no phone number, so Figo can’t text them.`); if (mode === 'closed') setMode('preview'); return; }
     setPeople(current => (replace ? [] : current).some(p => p.key === picked.person.key) ? current : [...(replace ? [] : current), picked.person]);
     setMode('preview');
   }
@@ -54,7 +54,7 @@ export function InviteFromContacts({ message }: { message: string }) {
         <Label style={styles.overline}>MESSAGE PREVIEW</Label>
         <Label>{message}</Label>
       </Card>
-      <Label style={styles.info}><Label style={type.bodyStrong}>Your contacts stay on this phone.</Label> Sidequest doesn’t upload or keep them. The message goes from your own Messages.</Label>
+      <Label style={styles.info}><Label style={type.bodyStrong}>Your contacts stay on this phone.</Label> Figo doesn’t upload or keep them. The message goes from your own Messages.</Label>
       {textOk ? <Button label="Send in Messages" disabled={people.length === 0} errorMessage="Didn’t send. Try again." onPress={send} />
         : <Label accessibilityRole="alert" style={type.bodyStrong}>Messages isn’t available on this device.</Label>}
       <Button label="Share another way" variant="secondary" onPress={shareMessage} />

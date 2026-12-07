@@ -33,7 +33,7 @@ export function planEvent(plan: PlanForCalendar) {
     title: plan.state === 'cancelled' ? `Cancelled: ${plan.name}` : plan.name,
     startDate: new Date(rev.startAt), endDate: new Date(rev.endAt), timeZone: PLAN_TIME_ZONE,
     location: rev.meetingPoint, url: `sidequest://plan/${plan.id}`,
-    notes: 'Added from Sidequest. This is a one-time copy. Open the plan for its latest details.',
+    notes: 'Added from Figo. This is a one-time copy. Open the plan for its latest details.',
   };
 }
 

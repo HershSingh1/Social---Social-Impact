@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 export type Access = 'granted' | 'denied' | 'undetermined';
+export const notificationAccessKey = ['notification-access'] as const;
 
 const toAccess = (r: { granted: boolean; canAskAgain: boolean; status: string }): Access =>
   r.granted ? 'granted' : r.status === 'denied' && !r.canAskAgain ? 'denied' : 'undetermined';

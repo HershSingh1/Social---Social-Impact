@@ -4,6 +4,7 @@ import * as Calendar from 'expo-calendar';
 import type { BusyEvent } from './overlap';
 
 export type Access = 'granted' | 'denied' | 'undetermined';
+export const calendarAccessKey = ['calendar-access'] as const;
 export type CalendarInfo = { id: string; title: string };
 
 const toAccess = (r: { granted: boolean; status: string }): Access => r.granted ? 'granted' : r.status === 'denied' ? 'denied' : 'undetermined';

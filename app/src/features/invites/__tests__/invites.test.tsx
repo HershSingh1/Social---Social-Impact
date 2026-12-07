@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 
 test('the message is fixed and carries the group name and code', () => {
-  expect(MESSAGE).toBe('Join Friday Crew on Sidequest with code K7Q2MX. Open Sidequest, tap Join with code and enter it.');
+  expect(MESSAGE).toBe('Join Friday Crew on Figo with code K7Q2MX. Open Figo, tap Join with code and enter it.');
 });
 
 test('nothing asks for contacts until the button is tapped', async () => {
@@ -71,7 +71,7 @@ test('closing the picker without choosing changes nothing and sends nothing', as
 test('a contact with no phone number is named, not texted', async () => {
   mockPick.mockResolvedValueOnce(contact('Sam Ortiz', []));
   await open();
-  expect(await screen.findByText('Sam Ortiz has no phone number, so Sidequest can’t text them.')).toBeTruthy();
+  expect(await screen.findByText('Sam Ortiz has no phone number, so Figo can’t text them.')).toBeTruthy();
   expect(screen.getByText('TO (0)')).toBeTruthy();
   expect(screen.getByLabelText('Send in Messages').props.accessibilityState.disabled).toBe(true);
 });

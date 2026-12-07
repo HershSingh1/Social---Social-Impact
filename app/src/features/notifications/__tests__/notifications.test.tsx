@@ -47,7 +47,7 @@ jest.mock('expo-notifications', () => ({
 let mockLast: unknown = null;
 const mockPush = jest.fn();
 const mockBack = jest.fn();
-jest.mock('../../calendar/CalendarCard', () => ({ CalendarCard: () => null, calendarAccessKey: ['calendar-access'] }));
+jest.mock('../../calendar/CalendarCard', () => ({ CalendarCard: () => null }));
 jest.mock('../../discovery/GroupLocationSheet', () => ({ GroupLocationSheet: () => null }));
 jest.mock('../../discovery/groupLocation', () => ({ useMyLocationShares: () => ({ data: [] }) }));
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), back: () => mockBack() } }));
@@ -186,12 +186,12 @@ test('the ask appears once after the first join or send, never otherwise, and No
   await render(<NotificationHost userId="u1" />);
   expect(screen.queryByText('Get a heads-up?')).toBeNull();
   await act(async () => offerNotifications());
-  expect(await screen.findByText(/Sidequest can tell you when a plan is sent to you/)).toBeTruthy();
+  expect(await screen.findByText(/Figo can tell you when a plan is sent to you/)).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Not now'));
   expect(mockRequest).not.toHaveBeenCalled();
   expect(await AsyncStorage.getItem('sidequest.notifications.offered.u1')).toBe('1');
   await act(async () => offerNotifications());
-  await waitFor(() => expect(screen.queryByText(/Sidequest can tell you when a plan is sent to you/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/Figo can tell you when a plan is sent to you/)).toBeNull());
 });
 
 test('the ask is skipped when the person already chose in iPhone Settings, and an allowed phone is registered quietly', async () => {

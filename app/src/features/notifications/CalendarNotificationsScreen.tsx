@@ -14,14 +14,12 @@ import { NavScreen } from '../auth/NavScreen';
 import { CalendarCard } from '../calendar/CalendarCard';
 import { GroupLocationSheet } from '../discovery/GroupLocationSheet';
 import { useMyLocationShares } from '../discovery/groupLocation';
-import { askAccess, getAccess } from './device';
+import { askAccess, getAccess, notificationAccessKey } from './device';
 import { ROWS } from './kinds';
 import { fetchPrefs, prefsKey, setPref } from './prefs';
 import { fetchQuietHours, quietHoursKey, windowLabel } from './quietHours';
 import { QuietHoursSheet } from './QuietHoursSheet';
 import { registerPhone } from './register';
-
-export const notificationAccessKey = ['notification-access'] as const;
 
 export function CalendarNotificationsScreen({ userId }: { userId: string }) {
   const queryClient = useQueryClient();

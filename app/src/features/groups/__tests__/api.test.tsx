@@ -11,7 +11,7 @@ test('group names must be 1 to 50 characters after trimming', () => {
 });
 
 test('the share text and code formats match the spec', () => {
-  expect(shareText('Friday Crew', 'K7Q2MX')).toBe('Join Friday Crew on Sidequest with code K7Q2MX');
+  expect(shareText('Friday Crew', 'K7Q2MX')).toBe('Join Friday Crew on Figo with code K7Q2MX');
   expect(formatCode('K7Q2MX')).toBe('K7Q 2MX');
   expect(spokenCode('K7Q2MX')).toBe('K 7 Q 2 M X');
 });

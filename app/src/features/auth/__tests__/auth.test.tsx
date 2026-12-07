@@ -410,14 +410,16 @@ test('someone from before usernames is asked once with a modal, and saving keeps
   expect(mockRpc).toHaveBeenCalledWith('set_profile', { display_name: 'Maya', avatar_path: null, city: 'Austin, TX', age: 30, username: 'maya_k' });
 });
 
-test('settings opens the private preferences', async () => {
+test('settings has only the Figma rows, and Notifications and Calendar open Calendar & notifications', async () => {
   mockProfile.mockResolvedValue({ data: { display_name: 'Maya', avatar_path: null }, error: null });
   await settings();
-  await tap('Preferences');
-  expect(mockPush).toHaveBeenCalledWith('/preferences');
+  expect(screen.queryByRole('button', { name: 'Preferences' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Activity quiz/ })).toBeNull();
+  await tap(/^Notifications/);
+  expect(mockPush).toHaveBeenCalledWith('/notification-settings');
 });
 
-test('the activity quiz is offered once after setup, never over the username prompt, and Settings opens it any time', async () => {
+test('the activity quiz is offered once after setup, never over the username prompt', async () => {
   mockAuth.getSession.mockResolvedValue({ data: { session } });
   mockProfile.mockResolvedValue({ data: { display_name: 'Maya', username: 'maya_k' }, error: null });
   await gate();
@@ -436,12 +438,6 @@ test('the activity quiz is offered once after setup, never over the username pro
   await act(async () => {});
   expect(mockPush).toHaveBeenCalledWith('/username');
   expect(mockPush).not.toHaveBeenCalledWith('/quiz');
-
-  mockPush.mockClear();
-  mockProfile.mockResolvedValue({ data: { display_name: 'Maya', avatar_path: null }, error: null });
-  await settings();
-  await tap('Activity quiz');
-  expect(mockPush).toHaveBeenCalledWith('/quiz');
 });
 
 test('settings signs out locally', async () => {

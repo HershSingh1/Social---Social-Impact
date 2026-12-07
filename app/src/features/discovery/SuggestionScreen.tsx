@@ -57,7 +57,7 @@ function SuggestionForm({ userId }: { userId: string }) {
   async function pickPhoto() {
     setPhotoNote(undefined);
     try { const url = await chooseListingPhoto(userId); if (url) { setDraft(d => ({ ...d, imageUrl: url, photoConfirmed: false })); setErrors(e => ({ ...e, imageUrl: undefined, photoConfirmed: undefined })); } }
-    catch (error) { if (error instanceof PhotoPermissionDenied) { setPhotoNote('Photos are off for Sidequest. Turn them on in iPhone Settings. You can still send without a photo.'); return; } throw error; }
+    catch (error) { if (error instanceof PhotoPermissionDenied) { setPhotoNote('Photos are off for Figo. Turn them on in iPhone Settings. You can still send without a photo.'); return; } throw error; }
   }
   function edit(item: Submission) {
     if (item.kind === 'event') { router.push({ pathname: '/publish', params: { resubmit: item.id } } as Href); return; }

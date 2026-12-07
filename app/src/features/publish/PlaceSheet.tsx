@@ -11,7 +11,7 @@ import { Icon } from '@/ui/Icon';
 export type Place = { location: string; lat?: number; lng?: number };
 type Found = { title: string; detail: string; lat: number; lng: number };
 
-const LOCATION_OFF = 'Location is off for Sidequest. Search for a place instead, or turn it on in iPhone Settings.';
+const LOCATION_OFF = 'Location is off for Figo. Search for a place instead, or turn it on in iPhone Settings.';
 const NO_ADDRESS = 'Couldn’t find an address for here. Search for a place instead.';
 const MAX_RESULTS = 3;
 

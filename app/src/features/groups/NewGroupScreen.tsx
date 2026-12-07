@@ -113,7 +113,7 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
       const picked = await pickProfilePhoto();
       if (picked) setPhoto(picked.uri);
     } catch (error) {
-      setPhotoNote(error instanceof PhotoPermissionDenied ? 'Photos are off for Sidequest. Turn them on in iPhone Settings to add one.' : 'Couldn’t use that photo. Try another.');
+      setPhotoNote(error instanceof PhotoPermissionDenied ? 'Photos are off for Figo. Turn them on in iPhone Settings to add one.' : 'Couldn’t use that photo. Try another.');
     }
   }
 
@@ -123,7 +123,7 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
     setContactNote(undefined);
     const picked = await pickContact();
     if (picked.kind === 'failed') { setContactNote('Couldn’t open your contacts. Try again.'); return; }
-    if (picked.kind === 'no-number') { setContactNote(`${picked.name} has no phone number, so Sidequest can’t text them.`); return; }
+    if (picked.kind === 'no-number') { setContactNote(`${picked.name} has no phone number, so Figo can’t text them.`); return; }
     if (picked.kind === 'person') {
       setTexted(current => current.some(p => p.key === picked.person.key) ? current : [...current, picked.person]);
     }

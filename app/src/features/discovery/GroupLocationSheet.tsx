@@ -14,7 +14,7 @@ import { Icon } from '@/ui/Icon';
 type Props = { visible: boolean; onClose: () => void; userId: string };
 type Notice = { groupId: string; text: string };
 
-export const LOCATION_DENIED = 'Location is off for Sidequest, so nothing was shared. You can turn it on in Settings, or keep browsing without it.';
+export const LOCATION_DENIED = 'Location is off for Figo, so nothing was shared. You can turn it on in Settings, or keep browsing without it.';
 
 function Row({ name, share, busy, onToggle, onRefresh }: {
   name: string; share?: LocationShare; busy: boolean; onToggle: () => void; onRefresh: () => void;

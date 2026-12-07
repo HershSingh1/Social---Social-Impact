@@ -14,12 +14,10 @@ import { loadOwnProfile, ownProfileKey, saveAvatarPath, type OwnProfile } from '
 import { useOptionalAuth } from './authContext';
 import { ProfilePhotoControl } from './ProfilePhotoControl';
 import { deleteProfilePhoto, uploadProfilePhoto, type ImageResult } from './photo';
-import { calendarAccessKey } from '../calendar/CalendarCard';
-import { getAccess as getCalendarAccess } from '../calendar/device';
+import { calendarAccessKey, getAccess as getCalendarAccess } from '../calendar/device';
 import { useMyLocationShares } from '../discovery/groupLocation';
 import { GroupLocationSheet } from '../discovery/GroupLocationSheet';
-import { getAccess as getNotificationAccess } from '../notifications/device';
-import { notificationAccessKey } from '../notifications';
+import { getAccess as getNotificationAccess, notificationAccessKey } from '../notifications/device';
 import { Icon, type IconName } from '@/ui/Icon';
 
 export function SettingsScreen() {

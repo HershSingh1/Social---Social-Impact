@@ -190,7 +190,7 @@ test('a denied photo library says so, offers iPhone Settings, and the form still
   mockParams = { kind: 'local_spot' };
   await render(wrap(<SuggestionScreen />));
   await act(async () => fireEvent.press(await screen.findByRole('button', { name: 'Choose photo' })));
-  expect(await screen.findByText('Photos are off for Sidequest. Turn them on in iPhone Settings. You can still send without a photo.')).toBeTruthy();
+  expect(await screen.findByText('Photos are off for Figo. Turn them on in iPhone Settings. You can still send without a photo.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Open iPhone Settings' })).toBeTruthy();
 });
 

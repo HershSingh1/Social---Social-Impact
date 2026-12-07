@@ -9,10 +9,9 @@ import { Button, Empty, ErrorState, Label, Loading, Sheet, Tag, Toggle } from '.
 import { Icon } from '../../ui/Icon';
 import { color, minTap, radius, size, space, type } from '../../ui/theme';
 import { useMyGroups } from '../groups/useMyGroups';
-import { askAccess, getAccess, listCalendars, loadCounted, saveCounted } from './device';
+import { askAccess, calendarAccessKey, getAccess, listCalendars, loadCounted, saveCounted } from './device';
 import { fetchShares, setShare, sharesKey } from './sharing';
 
-export const calendarAccessKey = ['calendar-access'] as const;
 const calendarsKey = ['calendar-list'] as const;
 const countedKey = (userId: string) => ['calendar-counted', userId] as const;
 

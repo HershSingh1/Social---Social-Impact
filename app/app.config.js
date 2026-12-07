@@ -19,7 +19,7 @@ module.exports = ({ config }) => {
       ...(config.plugins ?? []),
       'expo-dev-client',
       ['expo-image-picker', {
-        photosPermission: 'Allow Sidequest to choose a profile photo.',
+        photosPermission: 'Allow Figo to choose a profile photo.',
         cameraPermission: false,
         microphonePermission: false,
       }],
