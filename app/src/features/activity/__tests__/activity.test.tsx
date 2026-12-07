@@ -76,8 +76,9 @@ test('a row the viewer lost access to has no target and no names', () => {
 });
 
 test('a plan’s time carries its date, a missing organizer is left out, and a cancelled plan says so (F19)', () => {
-  expect(localWhen('2026-12-09T20:00:00Z')).toBe('Wed, Dec 9 · 2 PM');
-  expect(localWhen('2026-12-09T20:30:00Z')).toBe('Wed, Dec 9 · 2:30 PM');
+  // The device's own zone: noon UTC is Wednesday from Hawaii to Japan, so CI in UTC and a laptop in Austin agree.
+  expect(localWhen('2026-12-09T12:00:00Z')).toMatch(/^Wed, Dec 9 · \d{1,2} (AM|PM)$/);
+  expect(localWhen('2026-12-09T12:30:00Z')).toMatch(/^Wed, Dec 9 · \d{1,2}:30 (AM|PM)$/);
   const orphan = toRow({ ...invite, actor_name: null }, NOW);
   expect(orphan.title).toBe('You’re invited to Sketch and stroll');
   expect(orphan.person).toBeNull();

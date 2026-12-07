@@ -90,8 +90,13 @@ test('loading, empty and error states', async () => {
   expect(mockRpc).toHaveBeenCalledWith('group_repeats', { group_id: 'g1' });
   await empty.unmount();
 
-  mockRpc.mockImplementation(async () => ({ data: null, error: { message: 'offline' } }));
+  // Held until the loading line has been checked, so a fast reply can't skip past it.
+  let fail = () => {};
+  mockRpc.mockImplementation(() => new Promise(resolve => {
+    fail = () => resolve({ data: null, error: { message: 'offline' } });
+  }));
   await renderRows();
   expect(screen.getByText('Loading repeating plans…')).toBeTruthy();
+  fail();
   expect(await screen.findByText('Couldn’t load repeating plans.')).toBeTruthy();
 });
