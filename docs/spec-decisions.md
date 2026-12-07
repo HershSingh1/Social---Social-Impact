@@ -169,3 +169,16 @@ Every entry above is tracked in Linear project "Sidequest P0–P2" (team Product
 ## Saved ideas and seasonal Discover
 
 TEC-182 extends the original catalog saves in N10. `bucket_ideas` supports private Mine ideas and shared group ideas. `list_bucket_ideas` reads each scope and `set_bucket_idea` adds a catalog listing or free-text idea, with one optional cost, progress or end date. `edit_bucket_idea` updates a title and replaces or clears its detail with the same membership and retry checks. New plan preserves existing saves, opens free text as a proposal and keeps linked listings eligible for voting. Discover offers an active seasonal collection with published picks. Empty and expired collections cannot show stale picks. These defaults were approved on Dec 2.
+
+## Figo QA package 4: groups and settings (Dec 7)
+
+From the December 6 QA (`figo-qa-2026-12-06/report.html`, F13 to F17, F31, F33, F35 to F37) and Noah's decisions that day.
+
+| # | Question | Decision |
+| --- | --- | --- |
+| P4-1 | What does Settings show? | Only the rows in 4170:1141: the account card, Notifications, Calendar and Location sharing with their current values, Sign out and Delete account. Preferences, Budget, the personal activity quiz and the profile defaults page are gone. `/preferences` and `/profile-defaults` redirect to `/settings`, and `/calendar-settings` redirects to `/notification-settings`, so old links still open something. |
+| P4-2 | Which calendars can be connected? | Apple Calendar on the phone only (4169:491). Google Calendar connections wait for a later issue. Turning calendar access off clears the Free or Busy shares once. |
+| P4-3 | What does Share link send? | `sidequest://join/CODE` plus the code and how to enter it. Links that open without the app are on hold, so a friend without Figo still uses the code. |
+| P4-4 | Where does the name Figo appear? | In everything people see, including permission prompts and the app's display name. The bundle ID, the `sidequest` URL scheme and storage keys stay, so installed apps, shared links and saved state keep working. |
+| P4-5 | How do you add a bucket list idea? | 4199:4471: a title and at most one detail picked from Cost, How many or Ends on. The sheet no longer searches Discover; saving from a Discover listing still links the listing. |
+| P4-6 | How does Home show a plan's time? | Without the CST or CDT suffix (4332:7963). Times are still formatted in Austin time; showing them in the viewer's own zone (rule 4) is a separate change. |
