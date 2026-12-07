@@ -8,5 +8,5 @@ export default function RoundQuizRoute() {
   const { session } = useAuth();
   if (!session) return null;
   return <RoundQuizScreen userId={session.user.id} roundId={id} onClose={() => router.back()}
-    onBack={groupId => router.replace(`/groups/${groupId}`)} />;
+    onAvailability={() => router.replace(`/round/${id}/availability`)} onBack={groupId => router.replace(`/groups/${groupId}`)} />;
 }

@@ -101,7 +101,7 @@ export default function PlansHubScreen({ onGroups }: { onGroups?: () => void }) 
       <Label accessibilityRole="header" style={type.title1}>Plans</Label>
       {onGroups && <Button label="Your groups" variant="text" size="small" onPress={onGroups} />}
     </View>
-    <Button label="Start a group pick" onPress={() => router.push('/pick/new')} />
+    <Button label="Start a plan" onPress={() => router.push('/round/new')} />
     {query.isError && <ErrorState message="Couldn’t refresh your plans. Your last results are still here." onRetry={async () => { await query.refetch(); }} />}
     {hub.isEmpty && !drafts.data?.length ? <View style={styles.empty}>
       <Label accessibilityRole="header" style={type.title2}>No plans yet</Label>
@@ -112,7 +112,7 @@ export default function PlansHubScreen({ onGroups }: { onGroups?: () => void }) 
         {hub.needsResponse.map(item => <PlanRow key={item.id} item={item} onPress={() => router.push(`/plan/${item.id}`)} />)}
       </Section>
       <Section title="Open group picks" count={hub.openPicks.length}>
-        {hub.openPicks.map(item => <PickRow key={item.id} item={item} onPress={() => router.push(`/pick/${item.id}`)} />)}
+        {hub.openPicks.map(item => <PickRow key={item.id} item={item} onPress={() => router.push(item.roundId ? `/round/${item.roundId}/vote` : `/pick/${item.id}`)} />)}
       </Section>
       <Section title="Upcoming" count={hub.upcoming.length}>
         {hub.upcoming.map(item => <PlanRow key={item.id} item={item} onPress={() => router.push(`/plan/${item.id}`)} />)}

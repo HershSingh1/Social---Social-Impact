@@ -9,12 +9,12 @@ import { Icon } from '@/ui/Icon';
 
 // `close` swaps the back chevron for the x on the New plan and quiz nav bars (4223:5388, 4223:5462). `gap` is the
 // space between content blocks: 12 on most frames, 14 on the quiz.
-export function RoundFrame({ title, subtitle, onBack, close = false, gap = space.md, footer, scrollEnabled = true, children }: {
-  title: string; subtitle?: string; onBack: () => void; close?: boolean; gap?: number; footer?: ReactNode;
+export function RoundFrame({ title, subtitle, onBack, close = false, gap = space.md, footer, right, scrollEnabled = true, children }: {
+  title: string; subtitle?: string; onBack: () => void; close?: boolean; gap?: number; footer?: ReactNode; right?: ReactNode;
   scrollEnabled?: boolean; children: ReactNode;
 }) {
   return <SafeAreaView style={styles.screen}>
-    <NavBar title={title} subtitle={subtitle}
+    <NavBar title={title} subtitle={subtitle} right={right}
       left={<NavIconButton label={close ? 'Close' : 'Back'} onPress={onBack}
         icon={<Icon name={close ? 'x' : 'chevron-left'} size={24} color={color.text} />} />} />
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

@@ -249,11 +249,13 @@ export type GetRoundVoteResult = {
   vote_by: Instant;
   eligible: number;
   voted: number;
+  pending_reminders?: number;
   /** voter_ids: the members who approved the activity, earliest ballot first (decision PL2). */
   activities: { experience_id: Id; approvals: number; voter_ids: Id[] }[];
   /** votes stay a count. free_count: eligible members free for the whole time, null when it isn't whole hour cells.
    * sessions: for each fixed listing paired with the time, its session inside it. */
   times: (Interval & { time_id: Id; ordinal: number; experience_ids: Id[]; votes: number; free_count: number | null;
+    partial_free_count?: number | null;
     sessions: (Interval & { experience_id: Id })[] })[];
   totals_version: number;
   version: number;

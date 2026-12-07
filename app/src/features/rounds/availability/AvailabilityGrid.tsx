@@ -1,7 +1,7 @@
 // Figma: 4223:5512 3.3 Mark Availability (edit mode) · 4207:4786 3.4 Best times hourly (select mode)
 // · 4228:6695 best time selected · 4228:6862 alternate time selected
 // One grid for both modes (handoff: screen ownership). Every cell is its own 44 pt button that says its state in words,
-// so tapping is the accessible alternative to dragging. Long-press a cell, then drag, to edit or select several.
+// so tapping is the accessible alternative to dragging. Drag from a cell to edit or select several.
 import { useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { color, minTap, radius, size, space, type } from '@/ui/theme';
@@ -56,9 +56,9 @@ export function AvailabilityGrid(props: AvailabilityGridProps) {
   function startDrag(cell: GridCell, row: number, column: number) {
     const status = props.mode === 'edit' ? nextStatus(props.statusOf(cell.id)) : 'free';
     drag.current = { captured: false, column, anchorRow: row, status, painted: new Set(), originX: 0, originY: 0 };
-    container.current?.measureInWindow((x, y) => { if (drag.current) { drag.current.originX = x; drag.current.originY = y; } });
+    container.current?.measure((_x, _y, _w, _h, x, y) => { if (drag.current) { drag.current.originX = x; drag.current.originY = y; } });
     onDragActive?.(true);
-    paintTo(row, column);
+
   }
 
   function paintTo(row: number, column: number) {
@@ -92,7 +92,10 @@ export function AvailabilityGrid(props: AvailabilityGridProps) {
     onLayout={(e: LayoutChangeEvent) => { geometry.current.width = e.nativeEvent.layout.width; }}
     onMoveShouldSetResponderCapture={() => {
       if (!drag.current) return false;
-      drag.current.captured = true;
+      const d = drag.current;
+      if (d.captured) return false;
+      d.captured = true;
+      paintTo(d.anchorRow, d.column);
       return true;
     }}
     onResponderMove={move} onResponderRelease={endDrag} onResponderTerminate={endDrag}>
@@ -107,23 +110,22 @@ export function AvailabilityGrid(props: AvailabilityGridProps) {
       </Text>
       {row.cells.map((cell, c) => cell
         ? <GridCellButton key={cell.id} cell={cell} grid={props} timeZone={timeZone} selected={selectedIds.has(cell.id)}
-          onPress={() => tap(cell)} onLongPress={() => startDrag(cell, r, c)}
+          onPress={() => tap(cell)} onPressIn={() => startDrag(cell, r, c)}
           onPressOut={() => { if (drag.current && !drag.current.captured) endDrag(); }} />
         : <View key={`gap-${c}`} style={styles.cellSlot} />)}
     </View>)}
   </View>;
 }
 
-function GridCellButton({ cell, grid, timeZone, selected, onPress, onLongPress, onPressOut }: {
+function GridCellButton({ cell, grid, timeZone, selected, onPress, onPressIn, onPressOut }: {
   cell: GridCell; grid: AvailabilityGridProps; timeZone: string; selected: boolean;
-  onPress: () => void; onLongPress: () => void; onPressOut: () => void;
+  onPress: () => void; onPressIn: () => void; onPressOut: () => void;
 }) {
   const name = cellName(cell, timeZone);
   if (grid.mode === 'edit') {
     const status = grid.statusOf(cell.id);
     return <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${statusWord(status)}`}
-      accessibilityHint={`Marks ${nextStatus(status)}`} onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut}
-      delayLongPress={250}
+      accessibilityHint={`Marks ${nextStatus(status)}`} onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}
       style={styles.cellSlot}>
       <View style={[styles.cell, status === 'free' ? styles.free : status === 'busy' ? styles.busy : styles.unset]}>
         {status === 'free' && <Icon name="check" size={size.mapIcon - 2} color={color.onPrimary} />}
@@ -135,7 +137,7 @@ function GridCellButton({ cell, grid, timeZone, selected, onPress, onLongPress, 
   const free = count?.free ?? 0;
   const step = heatStep(free, grid.eligible);
   const dark = step >= 3;
-  return <Pressable accessibilityRole="button" onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut} delayLongPress={250}
+  return <Pressable accessibilityRole="button" onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}
     accessibilityLabel={`${name}, ${freeOf(free, grid.eligible)}${selected ? ', selected' : ''}`}
     accessibilityState={{ selected }} style={styles.cellSlot}>
     <View style={[styles.cell, { backgroundColor: HEAT_FILL[step] }, step === 0 && styles.outlined, selected && styles.selected]}>

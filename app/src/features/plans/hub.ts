@@ -1,3 +1,5 @@
+export const plansHubQueryKey = ['plans-hub'] as const;
+
 export type ViewerPlanStatus = 'going' | 'cant_go' | 'awaiting' | 'needs_reconfirm';
 
 export type HubPlan = {
@@ -17,6 +19,7 @@ export type HubPick = {
   state: 'open' | 'closed' | 'planned' | 'cancelled';
   deadline: string;
   viewerComplete: boolean;
+  roundId?: string;
 };
 
 export type PlanHubItem = HubPlan & { kind: 'plan'; statusLabel: string };

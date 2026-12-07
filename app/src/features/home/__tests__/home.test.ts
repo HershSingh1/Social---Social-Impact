@@ -1,7 +1,7 @@
 import { expect, test } from '@jest/globals';
 import type { GroupSummary } from '../../groups/overview';
 import type { HubPick, HubPlan } from '../../plans/hub';
-import { greeting, groupState, needsInput, pickUpNext, todayLine } from '../home';
+import { greeting, groupState, needsInput, pickUpNext, roundNeedsInput, todayLine } from '../home';
 
 const now = new Date('2026-11-13T18:00:00Z'); // Fri 12:00 PM in Austin
 const plan = (overrides: Partial<HubPlan>): HubPlan => ({
@@ -54,4 +54,26 @@ test('a group says its state in words: open vote, confirmed plan, or nothing yet
   expect(groupState({ ...group, nextPlan: { id: 'p', name: 'x', startAt: '2026-11-15T02:30:00Z' } }, now.getTime()))
     .toBe('Plan confirmed · Sat 8:30 PM');
   expect(groupState(group, now.getTime())).toBe('Nothing planned yet');
+});
+
+test('Home points the organizer at each outstanding round step and never shows its linked pick twice', () => {
+  const round: NonNullable<GroupSummary['round']> = {
+    id: 'round', title: 'Saturday hangout', mode: 'quiz', stage: 'collecting', organizer_id: 'me', pick_id: 'pick',
+    collect_by: '2026-11-13T22:00:00Z', vote_by: '2026-11-13T23:00:00Z',
+    round_members: [{ quiz_submitted_at: null, availability_submitted_at: null }], voted: false,
+  };
+  const group: GroupSummary = { id: 'g', name: 'Friday Crew', memberCount: 1, faces: [], next: '', round };
+  const action = () => roundNeedsInput([group], 'me', now.getTime())[0];
+  expect(action().href).toBe('/round/round/quiz');
+  round.round_members[0].quiz_submitted_at = now.toISOString();
+  expect(action().href).toBe('/round/round/availability');
+  round.round_members[0].availability_submitted_at = now.toISOString();
+  expect(action().href).toBe('/round/round/best-times');
+  round.stage = 'shortlisting';
+  expect(action().href).toBe('/round/round/suggestions');
+  round.stage = 'voting';
+  expect(action()).toMatchObject({ action: 'Vote', href: '/round/round/vote' });
+  expect(needsInput({ plans: [], picks: [pick({ roundId: round.id })] }, now)).toEqual([]);
+  round.voted = true;
+  expect(action()).toMatchObject({ title: 'Close the vote for Saturday hangout', href: '/round/round/vote' });
 });

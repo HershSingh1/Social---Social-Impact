@@ -2,6 +2,8 @@
 // decides) and get_round_overlap; writes go through put_round_availability and select_round_window. Every query key
 // starts with the viewer and the round, so one account never sees another's cached answers.
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { myGroupsKey } from '../../groups/overview';
+import { roundKey } from '../api';
 import { supabase } from '@/lib/supabase';
 import type { AvailabilitySource, AvailabilityStatus, CommandError, Id, Instant, Interval, OverlapView,
   PlanningRoundRow, PutRoundAvailabilityArgs, PutRoundAvailabilityResult } from '../contract';
@@ -10,7 +12,7 @@ import { localToInstants, toInstant } from '../overlap';
 import type { GridCell } from './grid';
 
 export type RoundMeta = Pick<PlanningRoundRow, 'id' | 'title' | 'start_date' | 'end_date' | 'time_zone' | 'duration_min'
-  | 'stage' | 'version' | 'selected_start_at' | 'selected_end_at' | 'use_calendars'>;
+  | 'stage' | 'version' | 'organizer_id' | 'selected_start_at' | 'selected_end_at' | 'use_calendars'>;
 export type OwnAnswer = { status: AvailabilityStatus; source: AvailabilitySource };
 export type OwnAnswers = { answers: Record<Id, OwnAnswer>; answerVersion: number };
 export type SelectWindowResult = { window_id: Id; round_version: number };
@@ -56,7 +58,7 @@ const instant = (value: string): Instant => toInstant(Date.parse(value));
 
 export async function fetchRoundMeta(roundId: Id): Promise<RoundMeta> {
   const { data, error } = await supabase.from('planning_rounds')
-    .select('id,title,start_date,end_date,time_zone,duration_min,stage,version,selected_start_at,selected_end_at,use_calendars')
+    .select('id,title,start_date,end_date,time_zone,duration_min,stage,version,organizer_id,selected_start_at,selected_end_at,use_calendars')
     .eq('id', roundId).single();
   if (error) throw toCommandError(error);
   return data as RoundMeta;
@@ -134,6 +136,11 @@ export function useSaveAvailability(viewerId: Id, roundId: Id) {
   return useMutation({
     mutationFn: ({ changes, expectedVersion, mutationId }: SaveInput) => putAvailability({
       round_id: roundId, changes, expected_answer_version: expectedVersion, mutation_id: mutationId }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: myGroupsKey });
+      void client.invalidateQueries({ queryKey: ['group-active-round', viewerId] });
+      void client.invalidateQueries({ queryKey: roundKey(viewerId, roundId) });
+    },
     onSettled: () => client.invalidateQueries({ queryKey: availabilityKeys.all(viewerId, roundId) }),
   });
 }
@@ -143,6 +150,11 @@ export function useSelectWindow(viewerId: Id, roundId: Id) {
   return useMutation({
     mutationFn: ({ window, expectedVersion }: { window: Interval; expectedVersion: number }) =>
       selectRoundWindow(roundId, window, expectedVersion),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: myGroupsKey });
+      void client.invalidateQueries({ queryKey: ['group-active-round', viewerId] });
+      void client.invalidateQueries({ queryKey: roundKey(viewerId, roundId) });
+    },
     onSettled: () => client.invalidateQueries({ queryKey: availabilityKeys.all(viewerId, roundId) }),
   });
 }

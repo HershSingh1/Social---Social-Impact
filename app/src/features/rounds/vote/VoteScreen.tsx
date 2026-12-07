@@ -5,12 +5,12 @@
 // only after submit_round_ballot returns an accepted ballot_version. After the close the same cards freeze.
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   formatCardDateLine, formatCount, formatDate, formatDeadline, formatProgress, formatTime, formatTimeRange, joinMeta, META_SEPARATOR,
 } from '@/lib/format';
-import { Button, Card, Empty, ErrorState, Loading, Overline, RefreshNotice, Sheet, Tag, Toast, useToast } from '@/ui';
+import { Button, Card, Empty, ErrorState, Loading, NavIconButton, Overline, RefreshNotice, Sheet, Tag, Toast, useToast } from '@/ui';
 import { color, minTap, opacity, radius, size, space, type } from '@/ui/theme';
 import { RoundCommandError } from '../availability/api';
 import { windowLabel } from '../availability/grid';
@@ -21,6 +21,11 @@ import {
   cancelRound, closeVote, remindPending, restartRound, submitBallot, useTally, useVoteRound, useVoters, voteErrorMessage, voteKeys,
   type Voter, type VoteRound,
 } from './api';
+import { plansHubQueryKey } from '../../plans/hub';
+import { myGroupsKey } from '../../groups/overview';
+import { roundKey } from '../api';
+import { useClock } from '../useClock';
+import { SuggestTimeSheet } from './SuggestTimeSheet';
 import { VoteOptionCard } from './VoteOptionCard';
 import { Icon } from '@/ui/Icon';
 
@@ -28,8 +33,6 @@ type Props = {
   viewerId: Id; roundId: Id; onBack: () => void; onOpenExperience: (id: Id) => void; onOpenPlan: (planId: Id) => void;
   /** Opens another round: the one a restart made. */
   onOpenRound: (roundId: Id) => void;
-  /** 3.6 alternative time; left out until the proposal sheet exists. */
-  timeExtra?: (select: (timeId: Id) => void) => ReactNode;
 };
 type Draft = { activities: Id[]; time: Id | null };
 type Time = GetRoundVoteResult['times'][number];
@@ -68,7 +71,7 @@ export function VoteScreen(props: Props) {
   return <RoundFrame title="Vote" subtitle={round.data?.title} onBack={onBack}>{body}</RoundFrame>;
 }
 
-function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onOpenRound, timeExtra, round, tally, refreshFailed, onRefresh }: Props & {
+function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onOpenRound, round, tally, refreshFailed, onRefresh }: Props & {
   round: VoteRound; tally: GetRoundVoteResult; refreshFailed: boolean; onRefresh: () => Promise<void>;
 }) {
   const client = useQueryClient();
@@ -77,18 +80,13 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { message: toast, show: setToast } = useToast();
-  const [sheet, setSheet] = useState<'tie' | 'close' | 'restart' | 'cancel' | null>(null);
+  const [sheet, setSheet] = useState<'menu' | 'time' | 'tie' | 'close' | 'restart' | 'cancel' | null>(null);
   const expected = useRef<number | null>(null);
   const mutation = useRef({ key: '', id: '' });
   // One key per intent: a retry after a lost reply reuses it, so a reminder or a restart happens once.
   const remindKey = useRef('');
   const restartKey = useRef('');
-  // The countdown and the deadline check move on their own, without waiting for a refetch.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useClock();
 
   const zone = round.time_zone;
   const ballot = round.ballot;
@@ -101,7 +99,8 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   const sent = !!ballot && !draft;
   const totals = new Map(tally.activities.map(a => [a.experience_id, a]));
   const timeFits = (experienceIds: Id[]) => picks.activities.length === 0 || experienceIds.some(id => picks.activities.includes(id));
-  const chosenTime = tally.times.find(t => t.time_id === picks.time);
+  const shownTimes = editable ? tally.times.filter(time => Date.parse(time.start_at) > now) : tally.times;
+  const chosenTime = shownTimes.find(t => t.time_id === picks.time);
   const canSubmit = picks.activities.length > 0 && !!chosenTime && timeFits(chosenTime.experience_ids);
   const votersOf = (id: Id): Voter[] => (totals.get(id)?.voter_ids ?? [])
     .map(uid => people.data?.get(uid) ?? { id: uid, name: uid === viewerId ? 'You' : 'Member' });
@@ -119,7 +118,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   }
 
   async function submit() {
-    if (!picks.time) return;
+    if (!picks.time || !chosenTime || Date.parse(chosenTime.start_at) <= Date.now()) return;
     const activityIds = [...picks.activities].sort();
     const key = JSON.stringify([activityIds, picks.time, expected.current ?? ballot?.ballot_version ?? 0]);
     // A retry of the same ballot after a lost reply reuses its mutation_id, so the server never applies it twice.
@@ -133,6 +132,8 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
       setDraft(null);
       setToast('Vote sent');
       void client.invalidateQueries({ queryKey: voteKeys.tally(viewerId, roundId) });
+      void client.invalidateQueries({ queryKey: myGroupsKey });
+      void client.invalidateQueries({ queryKey: plansHubQueryKey });
     } catch (error) {
       if (refused(error) === 'stale_ballot' && error instanceof RoundCommandError) expected.current = error.command.current_version ?? null;
       await onRefresh();
@@ -140,8 +141,25 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   }
 
   async function close() {
-    try { await closeVote(roundId); } catch (error) { refused(error); }
-    await onRefresh();
+    try {
+      const result = await closeVote(roundId);
+      if (result) {
+        client.setQueryData<GetRoundVoteResult>(voteKeys.tally(viewerId, roundId), old => old && {
+          ...old, result, stage: result.outcome,
+        });
+      }
+      void client.invalidateQueries({ queryKey: myGroupsKey });
+      void client.invalidateQueries({ queryKey: plansHubQueryKey });
+      void client.invalidateQueries({ queryKey: ['group-active-round', viewerId] });
+      void client.invalidateQueries({ queryKey: ['group-extras'] });
+      void client.invalidateQueries({ queryKey: roundKey(viewerId, roundId) });
+      setSheet(null);
+      if (result?.outcome === 'confirmed') onOpenPlan(result.plan_id);
+      await onRefresh();
+    } catch (error) {
+      refused(error);
+      setSheet(null);
+    }
   }
 
   async function remind() {
@@ -150,7 +168,7 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
       remindKey.current ||= randomUUID();
       const { sent_count: n } = await remindPending(roundId, remindKey.current);
       remindKey.current = '';
-      setToast(n > 0 ? `Reminder sent to ${formatCount(n, 'person', 'people')}` : 'Everyone left was reminded recently');
+      setToast(n > 0 ? `Reminder sent to ${formatCount(n, 'person', 'people')}` : 'Nobody needed a reminder right now');
     } catch (error) { refused(error); }
   }
 
@@ -216,14 +234,17 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
   else if (sent) footer = <Button label="Change vote" variant="secondary" revised onPress={() => edit({})} />;
   else footer = <Button label="Submit vote" revised disabled={!canSubmit} errorMessage="Couldn’t send your vote. Try again." onPress={submit} />;
   const organizerOpen = editable && isOrganizer;
+  const pendingReminders = tally.pending_reminders ?? tally.eligible - tally.voted - Number(!ballot);
 
-  return <RoundFrame title="Vote" subtitle={round.title} onBack={onBack} gap={10} footer={<View>
+  return <RoundFrame title="Vote" subtitle={round.title} onBack={onBack} gap={10}
+    right={isOrganizer && !closed ? <NavIconButton label="Vote menu" onPress={() => setSheet('menu')}
+      icon={<Icon name="ellipsis" size={24} color={color.text} />} /> : undefined} footer={<View>
     <Toast message={toast} icon={<Icon name="check" size={size.mapIcon} color={color.onPrimary} />} />
     {footer}
   </View>}>
     {refreshFailed && <RefreshNotice onRetry={onRefresh} />}
     <StatusCard closed={!editable} confirmed={!!winner} tally={tally} zone={zone} now={now}
-      action={organizerOpen && tally.voted < tally.eligible
+      action={organizerOpen && pendingReminders > 0
         ? <Button label="Remind" size="small" variant="secondary" accessibilityLabel="Remind everyone who hasn’t voted"
           errorMessage="Couldn’t send. Try again." onPress={remind} /> : null} />
     {notice && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
@@ -235,11 +256,15 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
       picked={winner?.experience_id === a.experience_id} onToggle={() => toggleActivity(a.experience_id)}
       onDetails={() => onOpenExperience(a.experience_id)} />)}
     <Overline accessibilityRole="header">Time</Overline>
-    {tally.times.map(t => {
+    {editable && shownTimes.length === 0 && <Text style={styles.caption}>All offered times have passed.</Text>}
+    {shownTimes.map(t => {
       const fits = timeFits(t.experience_ids);
       const label = windowLabel(t.start_at, t.end_at, zone);
       const votes = formatCount(t.votes, 'vote');
-      const free = freeText(t.free_count, tally.eligible);
+      const whole = freeText(t.free_count, tally.eligible);
+      const free = t.partial_free_count
+        ? `${t.free_count} of ${tally.eligible} free the whole time · ${t.partial_free_count} free for part`
+        : whole;
       const selected = picks.time === t.time_id;
       const why = editable && !fits ? 'Doesn’t fit the activities you picked' : null;
       const share = tally.eligible > 0 ? Math.min(1, t.votes / tally.eligible) : 0;
@@ -266,25 +291,32 @@ function VoteBody({ viewerId, roundId, onBack, onOpenExperience, onOpenPlan, onO
           style={!fits && styles.dim}>{card}</Pressable>
         : <View key={t.time_id} accessible accessibilityLabel={spoken}>{card}</View>;
     })}
-    {editable && timeExtra?.(id => edit({ time: id }))}
-    {organizerOpen && <LinkRow icon="lock" label="Close vote" onPress={() => setSheet('close')} />}
+    {editable && <LinkRow icon="plus" label="Suggest another time" onPress={() => setSheet('time')} />}
+    {sheet === 'time' && <SuggestTimeSheet viewerId={viewerId} roundId={roundId} zone={zone}
+      duration={round.duration_min} offered={tally.times} onClose={() => setSheet(null)} onAdded={id => {
+        edit({ time: id });
+        setSheet(null);
+        void onRefresh();
+      }} />}
     <LinkRow icon="shuffle" label="Built-in tie-breaker" onPress={() => setSheet('tie')} />
-    <Sheet title="How ties are broken" showClose={false} visible={sheet === 'tie'} onClose={() => setSheet(null)}>
-      <Text style={styles.callout}>Most votes wins. If it’s still tied, the earliest time wins, then the option added first.</Text>
-      <Button label="Got it" revised onPress={() => setSheet(null)} />
-    </Sheet>
-    <Sheet title="Close the vote now?" showClose={false} visible={sheet === 'close'} onClose={() => setSheet(null)}>
-      <Text style={styles.callout}>{`${formatProgress(tally.voted, tally.eligible, 'voted')}. The top choice becomes the plan, and no one can change their vote after this.`}</Text>
-      <Button label="Close vote now" revised errorMessage="Couldn’t close. Try again."
-        onPress={async () => { await close(); setSheet(null); }} />
-      <Button label="Not now" variant="secondary" revised onPress={() => setSheet(null)} />
+    <Sheet title={sheet === 'menu' ? 'Vote options' : sheet === 'tie' ? 'How ties are broken' : 'Close the vote now?'}
+      showClose={sheet === 'menu'} visible={sheet === 'menu' || sheet === 'tie' || sheet === 'close'} onClose={() => setSheet(null)}>
+      {sheet === 'menu' ? <LinkRow icon="lock" label="Close vote" onPress={() => setSheet('close')} />
+        : sheet === 'tie' ? <>
+          <Text style={styles.callout}>Most votes wins. If it’s still tied, the earliest time wins, then the option added first.</Text>
+          <Button label="Got it" revised onPress={() => setSheet(null)} />
+        </> : <>
+          <Text style={styles.callout}>{`${formatProgress(tally.voted, tally.eligible, 'voted')}. The top choice becomes the plan, and no one can change their vote after this.`}</Text>
+          <Button label="Close vote now" revised errorMessage="Couldn’t close. Try again." onPress={close} />
+          <Button label="Not now" variant="secondary" revised onPress={() => setSheet(null)} />
+        </>}
     </Sheet>
   </RoundFrame>;
 }
 
 // "Close vote", "Built-in tie-breaker" and "Suggest another time" are their own cards: px16 py12, a bare 20 pt icon and
 // Subhead text (4207:4571).
-function LinkRow({ icon, label, onPress }: { icon: 'lock' | 'shuffle'; label: string; onPress: () => void }) {
+function LinkRow({ icon, label, onPress }: { icon: 'lock' | 'shuffle' | 'plus'; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
     <Card style={styles.linkRow}>
       <Icon name={icon} size={20} color={color.text} />

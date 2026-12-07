@@ -5,10 +5,11 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatProgress } from '@/lib/format';
-import { Button, Card, Empty, ErrorState, Loading, Overline, RefreshNotice, Tag } from '@/ui';
+import { Button, Card, Empty, ErrorState, Loading, Overline, RefreshNotice, Tag, Toast } from '@/ui';
 import { color, minTap, radius, space, type } from '@/ui/theme';
 import type { Id, Interval, OverlapView, OverlapWindow } from '../contract';
 import { RoundCommandError, useOverlap, useRoundMeta, useSelectWindow } from './api';
+import { useClock } from '../useClock';
 import { AvailabilityGrid } from './AvailabilityGrid';
 import { freeOf, windowLabel, type GridCell } from './grid';
 import { MineGroupSwitch, RoundFrame } from './RoundFrame';
@@ -17,8 +18,8 @@ type Preview = Interval & { from: 'best' | 'grid' };
 const same = (a: Interval | null | undefined, b: Interval | null | undefined) =>
   !!a && !!b && a.start_at === b.start_at && a.end_at === b.end_at;
 
-export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommitted }: {
-  viewerId: Id; roundId: Id; onBack: () => void; onShowMine: () => void; onCommitted: (windowId: Id) => void;
+export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommitted, notice }: {
+  viewerId: Id; roundId: Id; onBack: () => void; onShowMine: () => void; onCommitted: (windowId: Id) => void; notice?: string | null;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -28,6 +29,12 @@ export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommi
   const commit = useSelectWindow(viewerId, roundId);
   const view = overlap.data;
   const zone = meta.data?.time_zone;
+  const now = useClock();
+  const future = (time: Interval) => Date.parse(time.start_at) > now;
+  const canCommit = (!meta.data?.organizer_id || meta.data.organizer_id === viewerId)
+    && (meta.data?.stage === 'collecting' || meta.data?.stage === 'shortlisting');
+  const previewValid = preview && future(preview)
+    && Date.parse(preview.end_at) - Date.parse(preview.start_at) === (meta.data?.duration_min ?? 240) * 60_000;
 
   function choose(window: Interval, from: Preview['from']) {
     setChangedNotice(null);
@@ -35,7 +42,7 @@ export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommi
   }
 
   async function useSelected() {
-    if (!preview || !meta.data) return;
+    if (!preview || Date.parse(preview.start_at) <= Date.now() || !previewValid || !canCommit || !meta.data) return;
     try {
       const result = await commit.mutateAsync({ window: preview, expectedVersion: meta.data.version });
       onCommitted(result.window_id);
@@ -61,7 +68,7 @@ export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommi
     body = <Empty icon="clock" title="No one has marked their times yet"
       description="Best times show up here once people mark when they’re free." action={{ label: 'Mark my times', onPress: onShowMine }} />;
   } else {
-    const cells: GridCell[] = view.cells.map(c => ({ id: c.start_at, start_at: c.start_at, end_at: c.end_at }));
+    const cells: GridCell[] = view.cells.filter(future).map(c => ({ id: c.start_at, start_at: c.start_at, end_at: c.end_at }));
     const counts = Object.fromEntries(view.cells.map(c => [c.start_at, c]));
     // While a new preview is counting, the previous answer is still on screen; its selection is for another range.
     const counted = overlap.isPlaceholderData ? null : view.selected;
@@ -73,7 +80,7 @@ export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommi
         onDragActive={setDragging} />
       <Card style={styles.summary}>
         <Overline style={styles.overline}>Top overlapping times</Overline>
-        <BestRow best={view.best} zone={zone} checked={!!preview && preview.from === 'best'}
+        <BestRow best={view.best && future(view.best) ? view.best : null} zone={zone} checked={!!preview && preview.from === 'best'}
           onPress={() => { if (view.best) choose(view.best, 'best'); }} />
         <SelectedRow selection={shownSelection} counted={counted} zone={zone} committed={!preview && !!view.selected}
           fromGrid={preview?.from === 'grid'} checked={!!preview && preview.from === 'grid'} />
@@ -84,8 +91,9 @@ export function BestTimesScreen({ viewerId, roundId, onBack, onShowMine, onCommi
 
   return <RoundFrame title="Best times" onBack={onBack} scrollEnabled={!dragging} gap={space.lg}
     subtitle={view ? formatProgress(view.responded, view.eligible, 'responded') : undefined}
-    footer={view && view.responded > 0 ? <Button label="Use selected time" revised disabled={!preview}
+    footer={canCommit && view && view.responded > 0 ? <Button label="Use selected time" revised disabled={!previewValid}
       loading={commit.isPending} errorMessage="Couldn’t use this time. Try again." onPress={useSelected} /> : undefined}>
+    <Toast message={notice ?? null} />
     <MineGroupSwitch value="group" onChange={onShowMine} />
     {body}
   </RoundFrame>;

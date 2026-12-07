@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { loadSavedDrafts } from './drafts';
-import { EMPTY_HUB_DATA, type HubPick, type HubPlan, type ViewerPlanStatus } from './hub';
+import { EMPTY_HUB_DATA, plansHubQueryKey, type HubPick, type HubPlan, type ViewerPlanStatus } from './hub';
 import { uniqueChannel } from '../../lib/channel';
 
-export const plansHubQueryKey = ['plans-hub'] as const;
+export { plansHubQueryKey } from './hub';
 const HUB_FALLBACK_REFETCH_MS = 30_000;
 
 type RawRelation = { name: string } | { name: string }[] | null;
@@ -17,6 +17,7 @@ type RawPlan = {
 };
 type RawPick = {
   id: string; title: string; state: string; deadline: string; group: RawRelation;
+  round?: { id: string } | { id: string }[] | null;
   pick_voter_status: { user_id: string; complete: boolean }[];
 };
 
@@ -38,6 +39,7 @@ async function fetchPlansHub() {
     supabase.from('picks').select(`
       id, title, state, deadline,
       group:groups(name),
+      round:planning_rounds!planning_rounds_pick_id_fkey(id),
       pick_voter_status(user_id, complete)
     `).eq('state', 'open'),
   ]);
@@ -64,6 +66,7 @@ async function fetchPlansHub() {
     groupName: relationName(row.group),
     state: row.state as HubPick['state'],
     deadline: row.deadline,
+    roundId: (Array.isArray(row.round) ? row.round[0] : row.round)?.id,
     viewerComplete: row.pick_voter_status.find(item => item.user_id === user.id)?.complete ?? false,
   }));
   return { plans, picks };

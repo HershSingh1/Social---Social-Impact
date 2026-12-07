@@ -6,7 +6,9 @@ import { AvatarStack, Button, Empty, ErrorState, Label, Loading, Screen, Tag } f
 import { useSlideIn } from '@/ui/motion';
 import { color, radius, shadow, size, space, type } from '@/ui/theme';
 import { formatDuration, formatMoney, joinMeta } from '@/lib/format';
-import { RoundError, roundErrorMessage } from '../api';
+import { myGroupsKey } from '../../groups/overview';
+import { activeRoundKey } from '../../groups/hub';
+import { RoundError, roundErrorMessage, roundKey } from '../api';
 import { RoundFrame } from '../availability/RoundFrame';
 import { fetchVoters } from '../vote/api';
 import type { QuizValue } from '../contract';
@@ -15,10 +17,10 @@ import {
 } from './quiz';
 import { Icon } from '@/ui/Icon';
 
-type Props = { userId: string; roundId: string; onClose: () => void; onBack: (groupId: string) => void };
+type Props = { userId: string; roundId: string; onClose: () => void; onBack: (groupId: string) => void; onAvailability?: () => void };
 
 const CHOICES: { value: QuizValue; label: string; icon: 'check' | 'circle-help' | 'x' }[] = [
-  { value: 'no', label: 'No', icon: 'x' }, { value: 'maybe', label: 'Maybe', icon: 'circle-help' }, { value: 'yes', label: 'Yes', icon: 'check' },
+  { value: 'yes', label: 'Yes', icon: 'check' }, { value: 'maybe', label: 'Maybe', icon: 'circle-help' }, { value: 'no', label: 'No', icon: 'x' },
 ];
 
 export function RoundQuizScreen(props: Props) {
@@ -29,7 +31,7 @@ export function RoundQuizScreen(props: Props) {
   return <QuizBody {...props} quiz={query.data} />;
 }
 
-function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: RoundQuiz }) {
+function QuizBody({ userId, roundId, quiz, onClose, onBack, onAvailability }: Props & { quiz: RoundQuiz }) {
   const queryClient = useQueryClient();
   const { activities } = quiz;
   // What the server has acknowledged, plus answers made here that haven't reached it yet. Sends go one at a time.
@@ -60,7 +62,13 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
           s.version = result.answer_version;
           for (const [id, value] of Object.entries(batch)) if (s.unsent[id] === value) delete s.unsent[id];
           setProgress({ completed: result.completed, eligible: result.eligible });
-          if (result.submitted) { s.submitted = true; setSubmitted(true); }
+          if (result.submitted) {
+            s.submitted = true;
+            setSubmitted(true);
+            void queryClient.invalidateQueries({ queryKey: roundKey(userId, roundId) });
+            void queryClient.invalidateQueries({ queryKey: activeRoundKey(userId, quiz.groupId) });
+            void queryClient.invalidateQueries({ queryKey: myGroupsKey });
+          }
           if (!result.submitted && Object.keys(s.unsent).length === 0) break;
         } catch (error) {
           // Another device answered first: take its version and answers, keep this phone's unsent ones, send again.
@@ -89,19 +97,20 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
   const finishers = useQuery({ queryKey: ['round', userId, roundId, 'quiz-finished', quiz.finishedIds], enabled: quiz.finishedIds.length > 0,
     queryFn: () => fetchVoters(quiz.finishedIds), staleTime: 5 * 60_000 });
   // The stack is a nicety: without names it stays out rather than showing a row of "Member" initials.
-  const people = quiz.finishedIds.flatMap(id => finishers.data?.get(id) ?? []).slice(0, 4);
-  const finished = <View style={styles.finished}>
+  const people = quiz.finishedIds.filter(id => id !== userId).flatMap(id => finishers.data?.get(id) ?? []).slice(0, 4);
+  const finished = progress.eligible > 1 && <View style={styles.finished}>
     {people.length > 0 && <AvatarStack people={people} size="xs" />}
-    <Label style={styles.caption} accessibilityLiveRegion="polite">{completionText(progress.completed, progress.eligible)}</Label>
+    <Label style={styles.caption} accessibilityLiveRegion="polite">{completionText(Math.max(0, progress.completed - Number(submitted)), progress.eligible - 1)}</Label>
   </View>;
 
   if (submitted) return frame(quiz.title, <View style={styles.done}>
       <View style={styles.doneTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Icon name="check" size={size.tabIcon} color={color.text} /></View>
       <Label accessibilityRole="header" style={type.title2}>Quiz done</Label>
-      <Label style={[styles.secondary, styles.center]}>We’ll suggest plans when everyone has finished or the deadline passes.</Label>
+      <Label style={[styles.secondary, styles.center]}>Add your availability to help your group find a time.</Label>
       {finished}
-    </View>, <Button label={`Back to ${quiz.groupName}`} revised onPress={() => onBack(quiz.groupId)} />);
+    </View>, <Button label={onAvailability ? "Add your availability" : `Back to ${quiz.groupName}`} revised
+      onPress={onAvailability ?? (() => onBack(quiz.groupId))} />);
 
   const activity = activities[index];
   const meta = joinMeta([formatDuration(activity.durationMin),
@@ -109,8 +118,8 @@ function QuizBody({ userId, roundId, quiz, onClose, onBack }: Props & { quiz: Ro
   const price = priceTag(activity);
   return frame(`Question ${index + 1} of ${activities.length}`, <>
     <View style={styles.track} accessible accessibilityRole="progressbar"
-      accessibilityValue={{ min: 0, max: activities.length, now: Object.keys(answers).length }}>
-      <View style={[styles.fill, { width: `${(Object.keys(answers).length / activities.length) * 100}%` }]} /></View>
+      accessibilityValue={{ min: 0, max: activities.length, now: index + 1 }}>
+      <View style={[styles.fill, { width: `${((index + 1) / activities.length) * 100}%` }]} /></View>
     <Animated.View style={[styles.question, slide]}>
     <View style={styles.card}>
       {activity.imageUrl && <Image source={{ uri: activity.imageUrl }} style={styles.photo} accessible={false} />}
