@@ -124,15 +124,14 @@ test('the server rejecting the name shows under the field; the group limit shows
   expect(screen.getByLabelText('Group name').props.value).toBe('Saturday crew');
 });
 
-test('contacts: the pre-prompt comes first, and a denied picker shows the inline notice', async () => {
-  mockPick.mockResolvedValue({ kind: 'denied' });
+test('contacts: the pre-prompt comes first, and a picker that fails to open says so', async () => {
+  mockPick.mockResolvedValue({ kind: 'failed' });
   await open();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Add from your phone’s contacts' })));
   expect(screen.getByText('Find friends on Figo?')).toBeTruthy();
   expect(mockPick).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Continue' })));
-  expect(screen.getByText('Contacts are off')).toBeTruthy();
-  expect(screen.getByText('You can still invite with the code.')).toBeTruthy();
+  expect(await screen.findByText('Couldn’t open your contacts. Try again.')).toBeTruthy();
 });
 
 test('a picked contact is counted as invited and is texted the code before the group opens', async () => {

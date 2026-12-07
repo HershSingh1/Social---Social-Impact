@@ -1,16 +1,14 @@
 // Frame: `TEC-149 · Invite from contacts (P1-07) · draft` (design artifact Y5tCN8ATC9EHfKB71G2MwH), boards A to C.
-// Contacts stay on the phone. Denied or unavailable: Copy and Share still work, so there is no dead end.
+// Contacts stay on the phone. The iOS picker needs no permission; if it can't open, the button says so and the code still works.
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { Linking, Share, StyleSheet, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import { Button, Card, Label, Sheet } from '../../ui';
 import { color, minTap, space, type } from '../../ui/theme';
 import { canSendText, pickContact, sendText, type Person } from './contacts';
 
-type Mode = 'closed' | 'preview' | 'denied';
-
-export function InviteFromContacts({ message, code }: { message: string; code: string }) {
-  const [mode, setMode] = useState<Mode>('closed');
+export function InviteFromContacts({ message }: { message: string }) {
+  const [mode, setMode] = useState<'closed' | 'preview'>('closed');
   const [people, setPeople] = useState<Person[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [textOk, setTextOk] = useState(true);
@@ -23,7 +21,7 @@ export function InviteFromContacts({ message, code }: { message: string; code: s
   async function choose(replace = false) {
     setNote(null);
     const picked = await pickContact();
-    if (picked.kind === 'denied') { setMode('denied'); return; }
+    if (picked.kind === 'failed') throw new Error('picker_unavailable');
     if (picked.kind === 'cancelled') return;
     if (picked.kind === 'no-number') { setNote(`${picked.name} has no phone number, so Sidequest can’t text them.`); if (mode === 'closed') setMode('preview'); return; }
     setPeople(current => (replace ? [] : current).some(p => p.key === picked.person.key) ? current : [...(replace ? [] : current), picked.person]);
@@ -36,7 +34,6 @@ export function InviteFromContacts({ message, code }: { message: string; code: s
     close();
   }
 
-  const copyCode = async () => { await Clipboard.setStringAsync(code); setCopied(true); };
   const shareMessage = async () => { await Share.share({ message }); };
 
   return <>
@@ -64,14 +61,6 @@ export function InviteFromContacts({ message, code }: { message: string; code: s
       <Button label="Copy message" variant="text" onPress={async () => { await Clipboard.setStringAsync(message); setCopied(true); }} />
       {copied && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">Copied.</Label>}
     </Sheet>
-
-    <Sheet title="Invite from contacts" visible={mode === 'denied'} onClose={close}>
-      <Label accessibilityRole="alert" style={styles.warn}>Contacts are off for Sidequest. You can still invite with the code. To pick from your contacts, turn them on in iPhone Settings.</Label>
-      <Button label="Copy code" onPress={copyCode} />
-      <Button label="Share" variant="secondary" onPress={shareMessage} />
-      <Button label="Open iPhone Settings" variant="text" onPress={async () => { await Linking.openSettings(); }} />
-      {copied && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">Code copied.</Label>}
-    </Sheet>
   </>;
 }
 
@@ -79,7 +68,6 @@ const styles = StyleSheet.create({
   muted: { color: color.textSecondary },
   overline: { ...type.overline, color: color.textSecondary },
   info: { color: color.textSecondary },
-  warn: { ...type.bodyStrong, color: color.orangeInk, backgroundColor: color.orangeSoft, padding: space.md, borderRadius: 8 },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
   flex: { flex: 1 },
 });

@@ -50,7 +50,7 @@ export function GroupLobbyPanel({ groupId, userId, groupName, members, code, isO
             onPress={async () => { await Share.share({ message: shareText(groupName, code.code) }); }} />
         </View>
         <Label style={styles.caption}>Valid until {formatWhen(code.expiresAt)}</Label>
-        <InviteFromContacts message={inviteMessage(groupName, code.code)} code={code.code} />
+        <InviteFromContacts message={inviteMessage(groupName, code.code)} />
       </> : <Label style={styles.secondary}>{isOwner ? 'No active code. Make a new one from the ⋯ menu when you want more people to join.' : 'No active code. The owner can make a new one.'}</Label>}
       <InviteMembers groupId={groupId} userId={userId} />
     </Card>

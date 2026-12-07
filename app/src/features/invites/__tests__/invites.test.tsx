@@ -1,6 +1,6 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Linking, Share } from 'react-native';
+import { Share } from 'react-native';
 import { InviteFromContacts } from '../InviteFromContacts';
 import { inviteMessage } from '../message';
 
@@ -15,7 +15,7 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: (s: string) => mockCopy(s) 
 
 const MESSAGE = inviteMessage('Friday Crew', 'K7Q2MX');
 const contact = (name: string, numbers: string[]): FakeContact => ({ getFullName: async () => name, getPhones: async () => numbers.map(number => ({ number })) });
-const show = () => render(<InviteFromContacts message={MESSAGE} code="K7Q2MX" />);
+const show = () => render(<InviteFromContacts message={MESSAGE} />);
 const open = async () => { await show(); await fireEvent.press(screen.getByLabelText('Invite from contacts')); };
 
 beforeEach(() => {
@@ -96,19 +96,10 @@ test('no Messages on this device: the primary button is replaced and Share anoth
   await waitFor(() => expect(share).toHaveBeenCalledWith({ message: MESSAGE }));
 });
 
-test('contacts denied: Copy code and Share still work and iPhone Settings opens, with no dead end', async () => {
-  mockPick.mockRejectedValueOnce(new Error('permission denied'));
-  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
-  const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+test('the picker failing to open shows an error on the button, and nothing is sent', async () => {
+  mockPick.mockRejectedValueOnce(new Error('presentation failed'));
   await open();
-  expect(await screen.findByText(/Contacts are off for Sidequest/)).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Copy code'));
-  await waitFor(() => expect(mockCopy).toHaveBeenCalledWith('K7Q2MX'));
-  expect(await screen.findByText('Code copied.')).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Share'));
-  await waitFor(() => expect(share).toHaveBeenCalledWith({ message: MESSAGE }));
-  await fireEvent.press(screen.getByLabelText('Open iPhone Settings'));
-  await waitFor(() => expect(settings).toHaveBeenCalled());
+  expect(await screen.findByText('Couldn’t open your contacts. Try again.')).toBeTruthy();
   expect(mockSend).not.toHaveBeenCalled();
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
@@ -196,6 +196,31 @@ export function Screen({ children, footer }: { children: ReactNode; tinted?: boo
 }
 
 const SHEET_OFFSCREEN = 600;
+// iOS reports the dismissal through Modal's onDismiss. Android has none, and tests render no native modal, so those
+// call back as soon as the sheet unmounts. On iOS a timer backs up onDismiss in case it never arrives.
+const DISMISS_FALLBACK_MS = 600;
+
+function useClosedCallback(mounted: boolean, onClosed: (() => void) | undefined) {
+  const latest = useRef(onClosed);
+  const pending = useRef(false);
+  const wasMounted = useRef(mounted);
+  useEffect(() => { latest.current = onClosed; }, [onClosed]);
+  const fire = useCallback(() => {
+    if (!pending.current) return;
+    pending.current = false;
+    latest.current?.();
+  }, []);
+  useEffect(() => {
+    const closing = wasMounted.current && !mounted;
+    wasMounted.current = mounted;
+    if (!closing) { if (mounted) pending.current = false; return; }
+    pending.current = true;
+    if (Platform.OS !== 'ios' || process.env.NODE_ENV === 'test') { fire(); return; }
+    const timer = setTimeout(fire, DISMISS_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [mounted, fire]);
+  return fire;
+}
 
 // Overlay/Sheet (4186:1542, action menu 4192:2032). The scrim fades in while the sheet slides up, and both run in
 // reverse before the sheet is removed, so it never just vanishes. Tapping the dimmed area closes the sheet, like
@@ -203,11 +228,14 @@ const SHEET_OFFSCREEN = 600;
 // Figma sheets have no Close button: they close from the scrim, a swipe or their own Cancel. The grabber doubles as
 // an accessible Close for screen readers. `closePlacement="bottom"` adds a full-width Cancel under the content, as on
 // the Create menu. If content supplies its own dismiss button, pass `showClose={false}`.
-export function Sheet({ title, visible, onClose, children, leading, showClose = true, closePlacement = 'none' }: {
-  title: string; visible: boolean; onClose: () => void; children: ReactNode; leading?: ReactNode; showClose?: boolean;
-  closePlacement?: 'none' | 'bottom';
+// `onClosed` runs once the sheet is fully gone. iOS presents one modal at a time and drops a sheet or system picker
+// that is asked to appear while another is still leaving, so anything that opens next waits for it.
+export function Sheet({ title, visible, onClose, onClosed, children, leading, showClose = true, closePlacement = 'none' }: {
+  title: string; visible: boolean; onClose: () => void; onClosed?: () => void; children: ReactNode; leading?: ReactNode;
+  showClose?: boolean; closePlacement?: 'none' | 'bottom';
 }) {
   const [mounted, setMounted] = useState(visible);
+  const closed = useClosedCallback(mounted, onClosed);
   const [progress] = useState(() => new Animated.Value(0));
   // Reduce Motion skips the movement. Unit tests do too, so a closed sheet is gone at once rather than 200 ms later.
   const instant = useReducedMotion() || process.env.NODE_ENV === 'test';
@@ -224,7 +252,7 @@ export function Sheet({ title, visible, onClose, children, leading, showClose = 
   }, [visible, mounted, progress, instant]);
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [SHEET_OFFSCREEN, 0] });
   const scrim = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.5] });
-  return <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
+  return <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} onDismiss={closed}>
     <View style={styles.sheetRoot}>
       <Animated.View style={[styles.backdrop, { opacity: scrim }]}>
         <Pressable style={styles.flex} onPress={onClose} accessible={false} testID="sheet-backdrop"
