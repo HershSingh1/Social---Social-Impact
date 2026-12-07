@@ -9,7 +9,7 @@ import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Avatar, Button, Card, Label, Sheet, TextField } from '../../ui';
 import { Icon } from '@/ui/Icon';
 import { color, opacity, radius, shadow, space, type } from '../../ui/theme';
-import { PhotoPermissionDenied, pickProfilePhoto } from '../auth/photo';
+import { PhotoPermissionDenied, pickProfilePhoto, takeProfilePhoto } from '../auth/photo';
 import { inviteCandidates, inviteToGroup } from '../invites/candidates';
 import { canSendText, pickContact, sendText, type Person as Contact } from '../invites/contacts';
 import { inviteMessage } from '../invites/message';
@@ -107,13 +107,15 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
     throw new Error('code_not_ready');
   }
 
-  async function choosePhoto() {
+  async function choosePhoto(from: 'camera' | 'library') {
     setPhotoNote(undefined);
     try {
-      const picked = await pickProfilePhoto();
+      const picked = await (from === 'camera' ? takeProfilePhoto() : pickProfilePhoto());
       if (picked) setPhoto(picked.uri);
     } catch (error) {
-      setPhotoNote(error instanceof PhotoPermissionDenied ? 'Photos are off for Figo. Turn them on in iPhone Settings to add one.' : 'Couldn’t use that photo. Try another.');
+      const off = from === 'camera' ? 'The camera is off for Figo. Turn it on in iPhone Settings, or choose from your library.'
+        : 'Photos are off for Figo. Turn them on in iPhone Settings to add one.';
+      setPhotoNote(error instanceof PhotoPermissionDenied ? off : 'Couldn’t use that photo. Try another.');
     }
   }
 
@@ -130,7 +132,7 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
   }
 
   return <GroupFrame title="New group" left={<NavIcon icon="x" label="Close" onPress={onClose} />}
-    footer={<Button label={invited > 0 ? `Create group · ${invited} invited` : 'Create group'} onPress={create} errorMessage={failureMessage} />}>
+    footer={<Button label={invited > 0 ? `Create group · ${invited} invited` : 'Create group'} busyLabel="Creating group…" onPress={create} errorMessage={failureMessage} />}>
     <View style={styles.top}>
       <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change group photo' : 'Add a group photo'}
         onPress={() => setPhotoMenu(true)} style={({ pressed }) => [styles.photo, pressed && styles.pressed]}>
@@ -138,7 +140,7 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
           : <Icon name="camera" size={36} color={color.orangeInk} />}
       </Pressable>
       <View style={styles.flex}>
-        <TextField label="Group name" value={name} onChangeText={setName} error={fieldError}
+        <TextField label="Group name" value={name} onChangeText={next => { setName(next); setFieldError(undefined); }} error={fieldError}
           autoCapitalize="words" returnKeyType="done" placeholder="Friday Crew" />
       </View>
     </View>
@@ -166,8 +168,8 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
 
 
     <ActionMenu title="Group photo" visible={photoMenu} onClose={() => setPhotoMenu(false)} actions={[
-      // "Take photo" (4192:2269) waits for the camera permission string, which lives in app.config.js.
-      { key: 'library', icon: 'upload', label: 'Choose from library', onPress: () => { void choosePhoto(); } },
+      { key: 'camera', icon: 'camera', label: 'Take photo', onPress: () => { void choosePhoto('camera'); } },
+      { key: 'library', icon: 'upload', label: 'Choose from library', onPress: () => { void choosePhoto('library'); } },
       ...(photo ? [{ key: 'remove', icon: 'x' as const, label: 'Remove photo', onPress: () => setPhoto(undefined) }] : []),
     ]} />
 

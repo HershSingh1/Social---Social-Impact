@@ -2,7 +2,7 @@
 // (file 2kbelG2zUMSgjLrSy0YLUF)
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { Button, Card, Label } from '../../ui';
+import { Button, Card, FieldError, fieldErrorBorder, Label } from '../../ui';
 import { color, radius, shadow, size, space, type } from '../../ui/theme';
 import { GroupFrame, NavIcon } from './GroupFrame';
 import { CODE_LENGTH, cleanCode, JoinCodeError, joinErrorMessage, joinGroup, previewCode, type Preview } from './join';
@@ -15,6 +15,7 @@ type Props = {
 };
 
 const messageFor = (error: unknown) => joinErrorMessage[error instanceof JoinCodeError ? error.code : 'unknown'];
+const isWrongCode = (error: unknown) => error instanceof JoinCodeError && error.code === 'wrong_code';
 
 // First built from the older 1.2 frame (28:3048 in MkYNxuYFuktTR0yGExJnK7), without the "Your name" field and "No
 // account needed" copy: the name comes from the account (D1, F4). The group card has no member count or avatars
@@ -24,6 +25,9 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<string>();
   const [checking, setChecking] = useState(false);
+  // 4191:1701: a code that matches no group turns the boxes amber and the button into Try again.
+  const [wrong, setWrong] = useState(false);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const checked = useRef<string>(undefined);
   // What is in the field now. A preview that comes back for any other value is stale and is dropped.
   const typed = useRef(code);
@@ -35,10 +39,10 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
     try {
       const result = await previewCode(value);
       if (typed.current !== value) { if (checked.current === value) checked.current = undefined; return; }
-      setPreview(result); setError(undefined);
+      setPreview(result); setError(undefined); setWrong(false);
     } catch (failure) {
       if (checked.current === value) checked.current = undefined;
-      if (typed.current === value) setError(messageFor(failure));
+      if (typed.current === value) { setError(messageFor(failure)); setWrong(isWrongCode(failure)); }
     } finally { if (typed.current === value) setChecking(false); }
   }
 
@@ -50,7 +54,7 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
     const next = cleanCode(raw);
     setCode(next);
     typed.current = next;
-    if (next !== checked.current) { setPreview(undefined); setChecking(false); }
+    if (next !== checked.current) { setPreview(undefined); setChecking(false); setError(undefined); setWrong(false); }
     void check(next);
   }
 
@@ -64,13 +68,16 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
         setPreview(undefined);
         checked.current = undefined;
         setError(messageFor(failure));
+        setWrong(isWrongCode(failure));
         return;
       }
       await onJoined(groupId);
     }} />;
 
+  const tryAgain = <Button label="Try again" onPress={() => { change(''); checked.current = undefined; input.current?.focus(); }} />;
+
   // The frame's nav bar has no title; the heading below is the title.
-  return <GroupFrame title="" footer={joinButton} left={<NavIcon icon="chevron-left" label="Back" onPress={onBack} />}
+  return <GroupFrame title="" footer={wrong ? tryAgain : joinButton} left={<NavIcon icon="chevron-left" label="Back" onPress={onBack} />}
     right={onSkip && <Button label="Skip" variant="text" size="small" onPress={onSkip} />}>
     <View style={styles.heading}>
       <Label accessibilityRole="header" style={type.title1}>Join a group</Label>
@@ -80,17 +87,17 @@ export function JoinScreen({ initialCode = '', onBack, onJoined, onSkip }: Props
     <View>
       {/* One real input laid over six boxes, so typing, paste and the screen reader all see a single field. */}
       <View style={styles.boxes}>
-        {Array.from({ length: CODE_LENGTH }, (_, i) => <View key={i} style={[styles.box, i === code.length && styles.boxActive]}
+        {Array.from({ length: CODE_LENGTH }, (_, i) => <View key={i} style={[styles.box, i === code.length && styles.boxActive, wrong && fieldErrorBorder]}
           accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Label style={type.title1} maxFontSizeMultiplier={1.5}>{code[i] ?? ''}</Label>
         </View>)}
       </View>
-      <TextInput value={code} onChangeText={change} accessibilityLabel="Group code"
+      <TextInput ref={input} value={code} onChangeText={change} accessibilityLabel="Group code"
         accessibilityHint={error ? `Error: ${error}` : '6 letters and numbers'}
         autoCapitalize="characters" autoCorrect={false} autoComplete="off" maxLength={CODE_LENGTH + 2}
         caretHidden style={styles.hiddenInput} autoFocus={!initialCode} />
     </View>
-    {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
+    {error && <FieldError>{error}</FieldError>}
     {checking && <Label style={styles.secondary}>Checking the code…</Label>}
 
     {preview && <Card>

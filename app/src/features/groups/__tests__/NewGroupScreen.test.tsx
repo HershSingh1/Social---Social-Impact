@@ -40,6 +40,8 @@ test('an empty name shows the error under the field and creates nothing', async 
   await tapCreate();
   expect(screen.getByText('Give your group a name.')).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalledWith('create_group', expect.anything());
+  await typeName('Friday Crew');
+  expect(screen.queryByText('Give your group a name.')).toBeNull();
 });
 
 test('a name over 50 characters is refused and stays in the field', async () => {

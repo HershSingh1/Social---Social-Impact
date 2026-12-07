@@ -327,7 +327,7 @@ test('an invalid code on the join step shows why and keeps what was typed', asyn
   await reachJoinStep();
   mockRpc.mockResolvedValue({ data: { ok: false, error: 'wrong_code' }, error: null });
   await act(async () => { fireEvent.changeText(screen.getByLabelText('Group code'), 'K7Q2MX'); });
-  expect(screen.getByText('That code doesn’t match a group.')).toBeTruthy();
+  expect(screen.getByText('That code doesn’t match a group. Check it and try again.')).toBeTruthy();
   expect(screen.getByLabelText('Group code').props.value).toBe('K7Q2MX');
   expect(screen.getByText('Join a group')).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalledWith('join_group', expect.anything());

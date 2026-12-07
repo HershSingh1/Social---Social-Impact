@@ -61,6 +61,15 @@ export async function pickProfilePhoto(): Promise<ImageResult | null> {
   return prepareProfilePhoto(result.assets[0]);
 }
 
+/** The camera version of pickProfilePhoto: null when the person closes it without taking one. */
+export async function takeProfilePhoto(): Promise<ImageResult | null> {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) throw new PhotoPermissionDenied();
+  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });
+  if (result.canceled || !result.assets[0]) return null;
+  return prepareProfilePhoto(result.assets[0]);
+}
+
 export async function uploadProfilePhoto(userId: string, uri: string): Promise<string> {
   const path = `${userId}/${randomUUID()}.jpg`;
   const response = await fetch(uri);

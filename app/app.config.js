@@ -20,7 +20,7 @@ module.exports = ({ config }) => {
       'expo-dev-client',
       ['expo-image-picker', {
         photosPermission: 'Allow Figo to choose a profile photo.',
-        cameraPermission: false,
+        cameraPermission: 'Allow Figo to take a group or profile photo.',
         microphonePermission: false,
       }],
       ['react-native-maps', mapsKey ? { androidGoogleMapsApiKey: mapsKey } : {}], // key is backlogged (TEC-103); Android map is blank without it

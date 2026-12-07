@@ -12,7 +12,7 @@ export type Preview = { groupName: string; ownerName: string; alreadyMember: boo
 
 // Spec copy (P0-01) for the first three; the rest follow the same voice.
 export const joinErrorMessage: Record<JoinError, string> = {
-  wrong_code: 'That code doesn’t match a group.',
+  wrong_code: 'That code doesn’t match a group. Check it and try again.',
   expired: 'This code has expired. Ask for a new one.',
   too_many_tries: 'Too many tries, wait a minute.',
   group_full: 'This group is full.',
