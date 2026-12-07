@@ -48,7 +48,7 @@ test('Ready: greeting, Up next card, Needs your input and Your groups, each open
   expect(screen.getByRole('header', { name: 'Hi, Hersh' })).toBeTruthy();
   expect(screen.getByText('Confirmed')).toBeTruthy();
   expect(screen.getByText('4 going')).toBeTruthy();
-  expect(screen.getByText(/CST|CDT/)).toBeTruthy();
+  expect(screen.queryByText(/CST|CDT/)).toBeNull();
 
   await act(async () => fireEvent.press(screen.getByRole('button', { name: /^Comedy Night at Cap City, .*, Friday Crew$/ })));
   expect(mockPush).toHaveBeenCalledWith('/plan/p1');

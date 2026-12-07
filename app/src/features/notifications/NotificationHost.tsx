@@ -55,7 +55,7 @@ export function NotificationHost({ userId }: { userId: string }) {
   }
 
   return <Sheet title="Get a heads-up?" visible={asking} onClose={() => setAsking(false)}>
-    <Label style={{ color: color.textSecondary }}>Sidequest can tell you when a plan is sent to you, a vote opens or closes, or a plan changes. You choose which ones in Settings.</Label>
+    <Label style={{ color: color.textSecondary }}>Figo can tell you when a plan is sent to you, a vote opens or closes, or a plan changes. You choose which ones in Settings.</Label>
     <Button label="Turn on notifications" errorMessage="Couldn’t ask for notifications. You can turn them on later in Settings." onPress={turnOn} />
     <Button label="Not now" variant="text" onPress={async () => { setAsking(false); }} />
   </Sheet>;

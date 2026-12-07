@@ -176,7 +176,7 @@ test('when access is denied the sheet says how to turn it on and the plan stays 
   await render(wrap(<AddToCalendarButton plan={plan()} userId="me" />));
   await screen.findByRole('button', { name: 'Add to calendar' });
   await press('Add to calendar');
-  expect(await screen.findByText('Calendar is off for Sidequest.')).toBeTruthy();
+  expect(await screen.findByText('Calendar is off for Figo.')).toBeTruthy();
   expect(screen.getByText(/The plan works without it/)).toBeTruthy();
   expect(mockCalendars).not.toHaveBeenCalled();
   await press('Open iPhone Settings');
@@ -268,7 +268,7 @@ test('updating after access was turned off opens the denied sheet', async () => 
   await render(wrap(<CalendarUpdateNotice plan={changed()} userId="me" />));
   await screen.findByText('Your calendar has the old time. Update it?');
   await press('Update');
-  expect(await screen.findByText('Calendar is off for Sidequest.')).toBeTruthy();
+  expect(await screen.findByText('Calendar is off for Figo.')).toBeTruthy();
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 

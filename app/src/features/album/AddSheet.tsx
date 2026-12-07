@@ -32,7 +32,7 @@ export function AddSheet({ visible, audience, have, onClose, onAdd }: {
       errorMessage="Couldn’t open your photos. Try again." onPress={pick} />
     <Label style={styles.muted}>{photos.length + have} of {MAX_PHOTOS} photos. JPEG, PNG, HEIC or WebP, up to 15 MB each.</Label>
     {denied && <>
-      <Label accessibilityRole="alert" style={styles.warn}>Photos are off for Sidequest. Turn them on in iPhone Settings. You can still add a note.</Label>
+      <Label accessibilityRole="alert" style={styles.warn}>Photos are off for Figo. Turn them on in iPhone Settings. You can still add a note.</Label>
       <Button label="Open iPhone Settings" variant="text" onPress={async () => { await Linking.openSettings(); }} />
     </>}
     <TextField label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={MAX_NOTE} style={styles.note} />

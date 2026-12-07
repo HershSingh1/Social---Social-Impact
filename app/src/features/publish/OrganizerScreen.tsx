@@ -78,7 +78,7 @@ export default function OrganizerScreen() {
     <NavBar title=""
       left={<NavIconButton label="Back" onPress={() => router.back()} icon={<Icon name="chevron-left" size={24} color={color.text} />} />}
       right={hostId && organizer.data ? <NavIconButton label="Share this host" icon={<Icon name="share" size={24} color={color.text} />}
-        onPress={() => { void Share.share({ message: `${organizer.data?.display_name?.trim() || 'Events'} on Sidequest: ${Linking.createURL(`/organizer/${hostId}`)}` }); }} /> : undefined} />
+        onPress={() => { void Share.share({ message: `${organizer.data?.display_name?.trim() || 'Events'} on Figo: ${Linking.createURL(`/organizer/${hostId}`)}` }); }} /> : undefined} />
     <ScrollView contentContainerStyle={styles.content}>{body}</ScrollView>
   </SafeAreaView>;
 }

@@ -1,9 +1,6 @@
-import { useAuth } from '@/features/auth';
-import { CalendarSettingsScreen } from '@/features/calendar/CalendarSettingsScreen';
+import { Redirect } from 'expo-router';
 
-// Settings, Calendar (P1-02, TEC-145). Opened from Settings.
+// The Calendar page became part of Calendar & notifications (4169:491).
 export default function CalendarSettingsRoute() {
-  const { session } = useAuth();
-  if (!session) return null;
-  return <CalendarSettingsScreen userId={session.user.id} />;
+  return <Redirect href="/notification-settings" />;
 }

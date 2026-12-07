@@ -156,7 +156,7 @@ test('a denied location permission still leaves the typed address usable', async
   await render(wrap(<PublishScreen />));
   await tap(/^Location, not set/);
   await tap('Use my current location');
-  expect(screen.getByText(/Location is off for Sidequest/)).toBeTruthy();
+  expect(screen.getByText(/Location is off for Figo/)).toBeTruthy();
   await type('Search places', '979 Springdale Rd');
   await tap(/^Use “979 Springdale Rd”/);
   expect(screen.getByLabelText('Location, 979 Springdale Rd')).toBeTruthy();
@@ -182,7 +182,7 @@ test('a photo permission that is off says so and leaves the form alone', async (
   await render(wrap(<PublishScreen />));
   await type('Event name', 'Climbing Club Intro Night');
   await tap('Add a cover photo'); await tap('Choose from library');
-  expect(screen.getByText(/Photos are off for Sidequest/)).toBeTruthy();
+  expect(screen.getByText(/Photos are off for Figo/)).toBeTruthy();
   expect(screen.getByLabelText('Event name').props.value).toBe('Climbing Club Intro Night');
 });
 

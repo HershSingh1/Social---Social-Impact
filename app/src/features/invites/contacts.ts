@@ -9,13 +9,17 @@ export type Picked =
   | { kind: 'person'; person: Person }
   | { kind: 'no-number'; name: string }
   | { kind: 'cancelled' }
-  | { kind: 'denied' };
+  | { kind: 'failed' };
 
-/** One contact from the iPhone's own picker. A contact with no phone number cannot be texted, so it is reported by name only. */
+/**
+ * One contact from the iPhone's own picker. A contact with no phone number cannot be texted, so it is reported by name only.
+ * The picker needs no Contacts permission, so a refusal means iOS couldn't show it (another sheet was still on screen, or
+ * a pick was already open), never that contacts are off.
+ */
 export async function pickContact(): Promise<Picked> {
   let contact: Contact | null;
   try { contact = await Contact.presentPicker(); }
-  catch { return { kind: 'denied' }; } // contacts are off for Sidequest in iPhone Settings
+  catch { return { kind: 'failed' }; }
   if (!contact) return { kind: 'cancelled' };
   const [name, phones] = await Promise.all([contact.getFullName().catch(() => ''), contact.getPhones().catch(() => [])]);
   const label = name.trim() || 'This contact';

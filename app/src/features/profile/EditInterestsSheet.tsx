@@ -30,7 +30,7 @@ export function EditInterestsSheet({ userId, old, chosen, onClose }: Props) {
       {selected.length < MIN_INTERESTS ? `${selected.length} selected. ${MIN_INTERESTS - selected.length} more to save.` : `${selected.length} selected.`}
     </Label>
     <View style={styles.chips}>
-      {INTEREST_OPTIONS.map(option => <Chip key={option.id} label={option.label} selected={selected.includes(option.id)}
+      {INTEREST_OPTIONS.map(option => <Chip key={option.id} variant="solid" label={option.label} selected={selected.includes(option.id)}
         onPress={() => toggle(option.id)} />)}
     </View>
     <Button label="Save" disabled={selected.length < MIN_INTERESTS} onPress={save}

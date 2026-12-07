@@ -154,7 +154,7 @@ test('photo access denied: says so, offers iPhone Settings, and the note still p
   await show();
   await fireEvent.press(await screen.findByLabelText('Add to the album'));
   await fireEvent.press(screen.getByLabelText('Choose photos'));
-  expect(await screen.findByText('Photos are off for Sidequest. Turn them on in iPhone Settings. You can still add a note.')).toBeTruthy();
+  expect(await screen.findByText('Photos are off for Figo. Turn them on in iPhone Settings. You can still add a note.')).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Open iPhone Settings'));
   await waitFor(() => expect(settings).toHaveBeenCalled());
   await fireEvent.changeText(screen.getByLabelText('Note (optional)'), 'Fun day');

@@ -43,8 +43,20 @@ test('an existing member sees Open group and is taken to the group', async () =>
   expect(onJoined).toHaveBeenCalledWith('g1');
 });
 
+test('wrong_code (4191:1701) keeps the code, says to check it, and Try again clears it', async () => {
+  mockRpc.mockResolvedValueOnce(failed('wrong_code'));
+  await render(<JoinScreen onBack={() => {}} onJoined={() => {}} />);
+  await typeCode('K7Q2MX');
+  expect(screen.getByText('That code doesn’t match a group. Check it and try again.')).toBeTruthy();
+  expect(screen.getByLabelText('Group code').props.value).toBe('K7Q2MX');
+  expect(screen.queryByRole('button', { name: 'Join group' })).toBeNull();
+  await tap('Try again');
+  expect(screen.getByLabelText('Group code').props.value).toBe('');
+  expect(screen.queryByText('That code doesn’t match a group. Check it and try again.')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Join group' })).toBeTruthy();
+});
+
 test.each([
-  ['wrong_code', 'That code doesn’t match a group.'],
   ['expired', 'This code has expired. Ask for a new one.'],
   ['too_many_tries', 'Too many tries, wait a minute.'],
 ])('%s shows the spec message and keeps the typed code', async (code, message) => {

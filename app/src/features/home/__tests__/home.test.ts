@@ -29,7 +29,7 @@ test('Up next is the soonest sent plan the viewer is going to, with the zone nam
     plan({ id: 'soonest' }),
   ], now);
   expect(next).toEqual({
-    id: 'soonest', title: 'Comedy Night at Cap City', when: 'Sat, Nov 14 · 8:00 PM CST', groupName: 'Friday Crew',
+    id: 'soonest', title: 'Comedy Night at Cap City', when: 'Sat, Nov 14 · 8:00 PM', groupName: 'Friday Crew',
   });
   expect(pickUpNext([], now)).toBeNull();
 });

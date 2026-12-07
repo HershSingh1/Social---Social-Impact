@@ -13,6 +13,6 @@ export default function GroupRoute() {
     <GroupHubScreen groupId={id} userId={session.user.id} onOpen={href => router.push(href as never)}
       initialTab={tab}
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-    <PinnedTabBar createHref={`/create?group=${id}`} />
+    <PinnedTabBar createHref={`/create?group=${id}`} current="Home" />
   </View>;
 }

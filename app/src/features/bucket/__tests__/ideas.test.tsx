@@ -163,7 +163,7 @@ test('Add: a field error stays under the field with the text kept; a retry resen
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Add idea to Saturday crew' })));
   expect(screen.getByText('Say what you want to do.')).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('What do you want to do?'), 'Learn to surf');
-  await act(async () => fireEvent.press(screen.getByRole('checkbox', { name: 'Cost' })));
+  await act(async () => fireEvent.press(screen.getByRole('radio', { name: 'Cost' })));
   await fireEvent.changeText(screen.getByLabelText('Cost in dollars'), 'lots');
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Add idea to Saturday crew' })));
   expect(screen.getByText('Enter a cost like 25 or 12.50.')).toBeTruthy();

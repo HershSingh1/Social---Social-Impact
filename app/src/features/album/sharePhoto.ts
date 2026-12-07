@@ -21,4 +21,4 @@ export async function shareAlbumPhoto(path: string): Promise<ShareResult> {
 }
 
 export const SHARE_FAILED = 'Couldn’t open sharing for this photo. Try again.';
-export const SHARE_NOTE = 'Sharing sends a copy of this photo outside Sidequest. It is separate from who in the group can see it here.';
+export const SHARE_NOTE = 'Sharing sends a copy of this photo outside Figo. It is separate from who in the group can see it here.';

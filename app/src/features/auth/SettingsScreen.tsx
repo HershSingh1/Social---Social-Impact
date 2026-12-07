@@ -1,5 +1,6 @@
-// Figma: Settings 4170:1141 (NavBar, 12 pt between blocks) and Confirm · Delete account 4170:1299 (file 2kbelG2zUMSgjLrSy0YLUF). Location sharing is in the frame
-// but its screen is not built yet (D3), so it is left out. Profile photo, budget, quiz and preferences keep their rows.
+// Figma: Settings 4170:1141 (NavBar, 12 pt between blocks) and Confirm · Delete account 4170:1299 (file 2kbelG2zUMSgjLrSy0YLUF).
+// Rows: Notifications, Calendar and Location sharing, each with its current value. Preferences, Budget, the activity quiz
+// and the bucket list left Settings (F17). The profile photo moved into a sheet opened from the account card's photo.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -13,25 +14,34 @@ import { loadOwnProfile, ownProfileKey, saveAvatarPath, type OwnProfile } from '
 import { useOptionalAuth } from './authContext';
 import { ProfilePhotoControl } from './ProfilePhotoControl';
 import { deleteProfilePhoto, uploadProfilePhoto, type ImageResult } from './photo';
+import { calendarAccessKey, getAccess as getCalendarAccess } from '../calendar/device';
+import { useMyLocationShares } from '../discovery/groupLocation';
+import { GroupLocationSheet } from '../discovery/GroupLocationSheet';
+import { getAccess as getNotificationAccess, notificationAccessKey } from '../notifications/device';
 import { Icon, type IconName } from '@/ui/Icon';
-
-type LinkRow = { icon: IconName; label: string; href: string };
-const PREFERENCES: LinkRow[] = [
-  { icon: 'bell', label: 'Notifications', href: '/notification-settings' },
-  { icon: 'calendar', label: 'Calendar', href: '/calendar-settings' },
-  { icon: 'sliders-horizontal', label: 'Preferences', href: '/preferences' },
-  { icon: 'dollar-sign', label: 'Budget and getting around', href: '/profile-defaults' },
-  { icon: 'circle-help', label: 'Activity quiz', href: '/quiz' },
-  { icon: 'list', label: 'Bucket list', href: '/bucket' },
-];
 
 export function SettingsScreen() {
   const [confirming, setConfirming] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const client = useQueryClient();
-  const email = useOptionalAuth()?.session?.user.email;
+  const session = useOptionalAuth()?.session;
+  const email = session?.user.email;
   const profile = useQuery({ queryKey: ownProfileKey, queryFn: loadOwnProfile });
+  const notifications = useQuery({ queryKey: notificationAccessKey, queryFn: getNotificationAccess, staleTime: 0 });
+  const calendar = useQuery({ queryKey: calendarAccessKey, queryFn: getCalendarAccess, staleTime: 0 });
+  const locations = useMyLocationShares(session?.user.id);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const sharing = locations.data?.length ?? 0;
+  const rows: { icon: IconName; label: string; value?: string; onPress: () => void }[] = [
+    { icon: 'bell', label: 'Notifications', value: notifications.data && (notifications.data === 'granted' ? 'On' : 'Off'),
+      onPress: () => router.push('/notification-settings') },
+    { icon: 'calendar', label: 'Calendar', value: calendar.data && (calendar.data === 'granted' ? 'Apple Calendar' : 'Off'),
+      onPress: () => router.push('/notification-settings') },
+    { icon: 'map-pin', label: 'Location sharing', value: locations.data && (sharing ? `${sharing} ${sharing === 1 ? 'group' : 'groups'}` : 'Off'),
+      onPress: () => setLocationOpen(true) },
+  ];
 
   async function replacePhoto(current: OwnProfile, photo: ImageResult) {
     const nextPath = await uploadProfilePhoto(current.userId, photo.uri);
@@ -65,7 +75,9 @@ export function SettingsScreen() {
   return <NavScreen nav={nav} gap={space.md}>
     <Card>
       <View style={styles.account}>
-        {profile.data && <Avatar name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)} size="md" />}
+        {profile.data && <Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" onPress={() => setPhotoOpen(true)}>
+          <Avatar name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)} size="md" />
+        </Pressable>}
         <View style={styles.accountText}>
           <Label style={type.bodyStrong}>{profile.data?.name ?? 'Your account'}</Label>
           <Label style={styles.caption}>{email ? `Signed in with Google · ${email}` : 'Signed in with Google'}</Label>
@@ -73,26 +85,15 @@ export function SettingsScreen() {
       </View>
     </Card>
 
-    <Card><View style={styles.photo}>
-      <Label style={type.headline}>Profile photo</Label>
-      {profile.isPending ? <Loading label="Loading your profile…" />
-        : profile.data ? <>
-          <ProfilePhotoControl name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)}
-            canRemove={Boolean(profile.data.avatarPath)} onChoose={photo => replacePhoto(profile.data!, photo)}
-            onRemove={() => removePhoto(profile.data!)} />
-          <Label style={styles.caption}>Friends and people in your plans will see this photo.</Label>
-        </>
-        : <ErrorState message="Couldn’t load your profile photo." onRetry={async () => { await profile.refetch(); }} />}
-    </View></Card>
-
     <View style={styles.group}>
       <Overline>Preferences</Overline>
       <Card style={styles.rows}>
-        {PREFERENCES.map((row, index) => <View key={row.label}>
+        {rows.map((row, index) => <View key={row.label}>
           {index > 0 && <View style={styles.divider} />}
-          <Pressable accessibilityRole="button" accessibilityLabel={row.label} onPress={() => router.push(row.href as never)} style={styles.row}>
+          <Pressable accessibilityRole="button" accessibilityLabel={row.value ? `${row.label}, ${row.value}` : row.label} onPress={row.onPress} style={styles.row}>
             <View style={styles.tile} importantForAccessibility="no-hide-descendants"><Icon name={row.icon} size={18} color={color.text} /></View>
             <Label style={[type.subhead, styles.rowLabel]}>{row.label}</Label>
+            {row.value && <Label style={[type.subhead, styles.value]}>{row.value}</Label>}
             <Icon name="chevron-right" size={18} color={color.text} accessibilityElementsHidden />
           </Pressable>
         </View>)}
@@ -109,6 +110,18 @@ export function SettingsScreen() {
         <Label style={[type.subhead, styles.rowLabel]}>Delete account</Label>
       </Pressable>
     </Card>
+
+    <Sheet title="Profile photo" visible={photoOpen} onClose={() => setPhotoOpen(false)}>
+      {profile.isPending ? <Loading label="Loading your profile…" />
+        : profile.data ? <View style={styles.photo}>
+          <ProfilePhotoControl name={profile.data.name} uri={avatarUrl(profile.data.avatarPath)}
+            canRemove={Boolean(profile.data.avatarPath)} onChoose={photo => replacePhoto(profile.data!, photo)}
+            onRemove={() => removePhoto(profile.data!)} />
+          <Label style={styles.caption}>Friends and people in your plans will see this photo.</Label>
+        </View>
+        : <ErrorState message="Couldn’t load your profile photo." onRetry={async () => { await profile.refetch(); }} />}
+    </Sheet>
+    {session && <GroupLocationSheet visible={locationOpen} onClose={() => setLocationOpen(false)} userId={session.user.id} />}
 
     <Sheet title="Delete your account?" visible={confirming} onClose={() => setConfirming(false)}>
       <View style={styles.bullets}>
@@ -133,6 +146,7 @@ const styles = StyleSheet.create({
   rows: { paddingVertical: space.xs, gap: 0 },
   row: { minHeight: minTap, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
   rowLabel: { flex: 1 },
+  value: { color: color.textSecondary },
   tile: { width: size.iconTile, height: size.iconTile, borderRadius: radius.sm, borderWidth: 1, borderColor: color.tileBorder,
     backgroundColor: color.tileFill, alignItems: 'center', justifyContent: 'center' },
   divider: { height: 1, backgroundColor: color.line },

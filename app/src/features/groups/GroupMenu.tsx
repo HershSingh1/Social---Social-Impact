@@ -63,31 +63,33 @@ export function GroupMenu({ groupId, userId, visible, onClose, onLeft, onNotice 
     await refresh();
   }
 
-  // Choosing a row closes the menu and opens the next sheet.
-  const choose = (next: () => void) => () => { onClose(); next(); };
   const leave = { key: 'leave', icon: 'x', label: 'Leave group',
-    onPress: choose(() => setAction({ kind: 'leave', groupName, isOwner, others: others.length })) } satisfies MenuAction;
+    onPress: () => setAction({ kind: 'leave', groupName, isOwner, others: others.length }) } satisfies MenuAction;
   const actions: MenuAction[] = isOwner ? [
-    { key: 'new-code', icon: 'repeat', label: 'New code', onPress: choose(() => setAction({ kind: 'regenerate', code: code?.code ?? null })) },
-    ...(code ? [{ key: 'revoke', icon: 'lock' as const, label: 'Revoke code', onPress: choose(() => setAction({ kind: 'revoke', code: code.code })) }] : []),
+    { key: 'new-code', icon: 'repeat', label: 'New code', onPress: () => setAction({ kind: 'regenerate', code: code?.code ?? null }) },
+    ...(code ? [{ key: 'revoke', icon: 'lock' as const, label: 'Revoke code', onPress: () => setAction({ kind: 'revoke', code: code.code }) }] : []),
     // Removed people are listed, with Allow back, in the Remove member sheet, so that row also shows when only they remain.
     ...(others.length > 0 || removedPeople.length > 0
-      ? [{ key: 'remove', icon: 'user' as const, label: 'Remove member', onPress: choose(() => setPicker('remove')) }] : []),
-    ...(others.length > 0 ? [{ key: 'transfer', icon: 'user' as const, label: 'Transfer ownership', onPress: choose(() => setPicker('transfer')) }] : []),
+      ? [{ key: 'remove', icon: 'user' as const, label: 'Remove member', onPress: () => setPicker('remove') }] : []),
+    ...(others.length > 0 ? [{ key: 'transfer', icon: 'user' as const, label: 'Transfer ownership', onPress: () => setPicker('transfer') }] : []),
     leave,
   ] : [leave];
 
   const pickable: Person[] = others.map(m => ({ userId: m.userId, name: m.name }));
   const avatars = new Map(members.map(m => [m.userId, avatarUrl(m.avatarPath)]));
+  // The confirmation opens once the picker has closed (see Sheet's onClosed).
+  const next = useRef<Action | null>(null);
   const pick = (person: Person) => {
+    next.current = { kind: picker === 'transfer' ? 'transfer' : 'remove', member: person };
     setPicker(null);
-    setAction({ kind: picker === 'transfer' ? 'transfer' : 'remove', member: person });
   };
-  const allow = (person: Person) => { setPicker(null); setAction({ kind: 'allow-back', member: person }); };
+  const allow = (person: Person) => { next.current = { kind: 'allow-back', member: person }; setPicker(null); };
+  const openNext = () => { if (next.current) setAction(next.current); next.current = null; };
 
   return <>
     <ActionMenu title={groupName} visible={visible} onClose={onClose} actions={actions} />
-    <Sheet title={picker ? PICKER_TITLE[picker] : ''} visible={picker !== null} onClose={() => setPicker(null)} closePlacement="bottom">
+    <Sheet title={picker ? PICKER_TITLE[picker] : ''} visible={picker !== null} onClose={() => setPicker(null)}
+      onClosed={openNext} closePlacement="bottom">
       <View>
         {pickable.map(person => <Pressable key={person.userId} accessibilityRole="button" accessibilityLabel={`${PICKER_TITLE[picker ?? 'remove']}: ${person.name}`}
           onPress={() => pick(person)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>

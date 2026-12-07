@@ -17,7 +17,7 @@ export function HostRow({ hostId }: { hostId: string }) {
       <Icon name="user" size={size.menuIcon} color={color.text} />
     </View>
     <View style={styles.text}>
-      <Label style={type.subhead}>{name ? `Hosted by ${name}` : 'Hosted by a Sidequest member'}</Label>
+      <Label style={type.subhead}>{name ? `Hosted by ${name}` : 'Hosted by a Figo member'}</Label>
       <Label style={styles.detail}>Personal event</Label>
     </View>
   </Pressable>;

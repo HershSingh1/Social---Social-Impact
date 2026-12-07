@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Sidequest",
+    "name": "Figo",
     "slug": "sidequest",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -33,20 +33,20 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Sidequest uses your contact list to help you invite friends. Contacts stay on your phone."
+          "contactsPermission": "Figo uses your contact list to help you invite friends. Contacts stay on your phone."
         }
       ],
       [
         "expo-calendar",
         {
-          "calendarPermission": "Sidequest adds plans you choose to your calendar, and checks when you are busy (never event details) if you let it.",
+          "calendarPermission": "Figo adds plans you choose to your calendar, and checks when you are busy (never event details) if you let it.",
           "remindersPermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Sidequest uses your location to center the map on activities near you. If you choose, it can also share an approximate area, about a kilometre wide, with a group you pick. Nothing is shared with a group unless you turn it on."
+          "locationWhenInUsePermission": "Figo uses your location to center the map on activities near you. If you choose, it can also share an approximate area, about a kilometre wide, with a group you pick. Nothing is shared with a group unless you turn it on."
         }
       ]
     ],

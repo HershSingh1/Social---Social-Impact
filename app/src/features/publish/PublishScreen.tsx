@@ -23,7 +23,7 @@ import { EMPTY_EVENT, EventSubmitError, draftFromEvent, eventPayload, newEventKe
 
 type Step = 'compose' | 'preview' | 'submitted';
 const TITLES: Record<Step, string> = { compose: 'Post an event', preview: 'Preview', submitted: 'Post an event' };
-const PHOTO_OFF = 'Photos are off for Sidequest. Turn them on in iPhone Settings. You can still post without a cover photo.';
+const PHOTO_OFF = 'Photos are off for Figo. Turn them on in iPhone Settings. You can still post without a cover photo.';
 
 /** Loads the poster's own name for "Hosted by". It reads only the signed-in person's own profile row. */
 function useMyName(userId: string) {

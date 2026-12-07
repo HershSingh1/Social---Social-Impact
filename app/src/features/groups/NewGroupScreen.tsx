@@ -1,15 +1,15 @@
-// Figma: 4322:7619 2.2 New group (parity), photo 4192:2269, contacts pre-prompt 4192:2481, contacts denied 4192:2622
-// (file 2kbelG2zUMSgjLrSy0YLUF). A full screen, not a sheet. The code is not drawn here: it only exists once the
+// Figma: 4322:7619 2.2 New group (parity), photo 4192:2269, contacts pre-prompt 4192:2481
+// (file 2kbelG2zUMSgjLrSy0YLUF). The contacts-denied state (4192:2622) can't happen: the iOS picker needs no permission. A full screen, not a sheet. The code is not drawn here: it only exists once the
 // server issues it on create. 2.2b Group created (4322:7669) is skipped; the new group opens on the hub's Lobby tab
 // (2.3), and only after the server's invite code has been read back.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Avatar, Button, Card, Label, Sheet, TextField } from '../../ui';
 import { Icon } from '@/ui/Icon';
 import { color, opacity, radius, shadow, space, type } from '../../ui/theme';
-import { PhotoPermissionDenied, pickProfilePhoto } from '../auth/photo';
+import { PhotoPermissionDenied, pickProfilePhoto, takeProfilePhoto } from '../auth/photo';
 import { inviteCandidates, inviteToGroup } from '../invites/candidates';
 import { canSendText, pickContact, sendText, type Person as Contact } from '../invites/contacts';
 import { inviteMessage } from '../invites/message';
@@ -55,7 +55,7 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
   const [photoMenu, setPhotoMenu] = useState(false);
   const [photoNote, setPhotoNote] = useState<string>();
   const [prompt, setPrompt] = useState(false);
-  const [contactsOff, setContactsOff] = useState(false);
+  const contactsNext = useRef(false);
   const [contactNote, setContactNote] = useState<string>();
   // One key per attempt at the same name: a retry after a dropped connection returns the same group instead of making
   // a second one (rule 3, G13). A different name is a different request. Invites keep one key per person.
@@ -107,32 +107,32 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
     throw new Error('code_not_ready');
   }
 
-  async function choosePhoto() {
-    setPhotoMenu(false);
+  async function choosePhoto(from: 'camera' | 'library') {
     setPhotoNote(undefined);
     try {
-      const picked = await pickProfilePhoto();
+      const picked = await (from === 'camera' ? takeProfilePhoto() : pickProfilePhoto());
       if (picked) setPhoto(picked.uri);
     } catch (error) {
-      setPhotoNote(error instanceof PhotoPermissionDenied ? 'Photos are off for Sidequest. Turn them on in iPhone Settings to add one.' : 'Couldn’t use that photo. Try another.');
+      const off = from === 'camera' ? 'The camera is off for Figo. Turn it on in iPhone Settings, or choose from your library.'
+        : 'Photos are off for Figo. Turn them on in iPhone Settings to add one.';
+      setPhotoNote(error instanceof PhotoPermissionDenied ? off : 'Couldn’t use that photo. Try another.');
     }
   }
 
-  // Asked when the person taps Continue on the pre-prompt: the iPhone's own contact picker, one person at a time.
+  // Asked when the person taps Continue on the pre-prompt: the iPhone's own contact picker, one person at a time. It opens
+  // once the pre-prompt has closed, because iOS won't present the picker while that sheet is still leaving (F14).
   async function addFromContacts() {
-    setPrompt(false);
     setContactNote(undefined);
     const picked = await pickContact();
-    if (picked.kind === 'denied') { setContactsOff(true); return; }
-    if (picked.kind === 'no-number') { setContactNote(`${picked.name} has no phone number, so Sidequest can’t text them.`); return; }
+    if (picked.kind === 'failed') { setContactNote('Couldn’t open your contacts. Try again.'); return; }
+    if (picked.kind === 'no-number') { setContactNote(`${picked.name} has no phone number, so Figo can’t text them.`); return; }
     if (picked.kind === 'person') {
-      setContactsOff(false);
       setTexted(current => current.some(p => p.key === picked.person.key) ? current : [...current, picked.person]);
     }
   }
 
   return <GroupFrame title="New group" left={<NavIcon icon="x" label="Close" onPress={onClose} />}
-    footer={<Button label={invited > 0 ? `Create group · ${invited} invited` : 'Create group'} onPress={create} errorMessage={failureMessage} />}>
+    footer={<Button label={invited > 0 ? `Create group · ${invited} invited` : 'Create group'} busyLabel="Creating group…" onPress={create} errorMessage={failureMessage} />}>
     <View style={styles.top}>
       <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change group photo' : 'Add a group photo'}
         onPress={() => setPhotoMenu(true)} style={({ pressed }) => [styles.photo, pressed && styles.pressed]}>
@@ -140,7 +140,7 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
           : <Icon name="camera" size={36} color={color.orangeInk} />}
       </Pressable>
       <View style={styles.flex}>
-        <TextField label="Group name" value={name} onChangeText={setName} error={fieldError}
+        <TextField label="Group name" value={name} onChangeText={next => { setName(next); setFieldError(undefined); }} error={fieldError}
           autoCapitalize="words" returnKeyType="done" placeholder="Friday Crew" />
       </View>
     </View>
@@ -166,30 +166,21 @@ export function NewGroupScreen({ userId, onClose, onViewGroup }: Props) {
       <Button label="Add from your phone’s contacts" variant="secondary" size="small" onPress={async () => setPrompt(true)} />
     </Card>
 
-    {contactsOff && <Card style={styles.denied}>
-      <View style={styles.deniedTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Icon name="lock" size={18} color={color.orangeInk} />
-      </View>
-      <View style={styles.text}>
-        <Label style={type.subhead}>Contacts are off</Label>
-        <Label style={styles.caption}>You can still invite with the code.</Label>
-      </View>
-      <Button label="Open Settings" variant="secondary" size="small" onPress={async () => { await Linking.openSettings(); }} />
-    </Card>}
 
     <ActionMenu title="Group photo" visible={photoMenu} onClose={() => setPhotoMenu(false)} actions={[
-      // "Take photo" (4192:2269) waits for the camera permission string, which lives in app.config.js.
-      { key: 'library', icon: 'upload', label: 'Choose from library', onPress: () => { void choosePhoto(); } },
-      ...(photo ? [{ key: 'remove', icon: 'x' as const, label: 'Remove photo', onPress: () => { setPhoto(undefined); setPhotoMenu(false); } }] : []),
+      { key: 'camera', icon: 'camera', label: 'Take photo', onPress: () => { void choosePhoto('camera'); } },
+      { key: 'library', icon: 'upload', label: 'Choose from library', onPress: () => { void choosePhoto('library'); } },
+      ...(photo ? [{ key: 'remove', icon: 'x' as const, label: 'Remove photo', onPress: () => setPhoto(undefined) }] : []),
     ]} />
 
-    <Sheet title="Find friends on Figo?" visible={prompt} onClose={() => setPrompt(false)} showClose={false}>
+    <Sheet title="Find friends on Figo?" visible={prompt} onClose={() => setPrompt(false)} showClose={false}
+      onClosed={() => { if (contactsNext.current) { contactsNext.current = false; void addFromContacts(); } }}>
       <View style={styles.promptTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Icon name="users" size={24} color={color.orangeInk} />
       </View>
       <Label style={styles.promptBody}>Pick people from your contacts to text them the group code. Contacts stay on your phone. Next, iOS shows its contact picker.</Label>
       <View>
-        <Button label="Continue" onPress={addFromContacts} errorMessage="Couldn’t open your contacts. Try again." />
+        <Button label="Continue" onPress={async () => { contactsNext.current = true; setPrompt(false); }} />
         <Button label="Not now" variant="text" onPress={async () => setPrompt(false)} />
       </View>
     </Sheet>
@@ -214,9 +205,6 @@ const styles = StyleSheet.create({
   checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: color.lineStrong, backgroundColor: color.bg,
     alignItems: 'center', justifyContent: 'center' },
   checkboxOn: { backgroundColor: color.primary, borderColor: color.primary },
-  denied: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  deniedTile: { width: 36, height: 36, borderRadius: 9, borderWidth: 1, borderColor: color.tileBorder, backgroundColor: color.tileFill,
-    alignItems: 'center', justifyContent: 'center' },
   promptTile: { width: 48, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.tileBorder, backgroundColor: color.tileFill,
     alignItems: 'center', justifyContent: 'center' },
   promptBody: { ...type.callout, color: color.textSecondary },

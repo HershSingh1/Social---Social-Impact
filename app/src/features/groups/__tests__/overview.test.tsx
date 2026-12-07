@@ -108,7 +108,7 @@ test('Group hub: member count, no plan going, and the invited plan as a 2.4 row'
   const onOpen = jest.fn();
   await render(wrap(<GroupHubScreen groupId="g1" userId="jordan" onOpen={onOpen} onBack={() => {}} />));
   expect(await screen.findByText('2 members')).toBeTruthy();
-  expect(screen.getByText('Nothing being planned')).toBeTruthy();
+  expect(screen.getByText('Nothing being planned yet')).toBeTruthy();
   expect(screen.queryByText('Plans you weren’t invited to stay hidden.')).toBeNull();
   expect(screen.getByText('Sun, Nov 15 · 10:00 AM · 2 going, 1 maybe')).toBeTruthy();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Barton Springs, Sun, Nov 15 · 10:00 AM · 2 going, 1 maybe' })));

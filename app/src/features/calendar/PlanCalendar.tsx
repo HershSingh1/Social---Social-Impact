@@ -25,7 +25,7 @@ const updateFailed = 'Couldn’t update your calendar. Try again.';
 function DeniedSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return <Sheet title="Add to calendar" visible={visible} onClose={onClose}>
     <View accessibilityRole="alert" style={styles.warn}>
-      <Label style={type.bodyStrong}>Calendar is off for Sidequest.</Label>
+      <Label style={type.bodyStrong}>Calendar is off for Figo.</Label>
       <Label>Turn it on in iPhone Settings to add this plan. The plan works without it.</Label>
     </View>
     <Button label="Open iPhone Settings" onPress={() => Linking.openSettings()} />

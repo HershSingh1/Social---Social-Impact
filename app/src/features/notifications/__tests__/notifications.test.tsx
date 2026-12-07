@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { Linking } from 'react-native';
 import { offerNotifications } from '../ask';
 import { NotificationHost } from '../NotificationHost';
-import { NotificationSettingsScreen } from '../NotificationSettingsScreen';
+import { CalendarNotificationsScreen } from '../CalendarNotificationsScreen';
 import { NudgePanel } from '../NudgePanel';
 import { loadNudges, refusedMessage } from '../nudge';
 import { unregisterPhone } from '../register';
@@ -47,6 +47,9 @@ jest.mock('expo-notifications', () => ({
 let mockLast: unknown = null;
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+jest.mock('../../calendar/CalendarCard', () => ({ CalendarCard: () => null }));
+jest.mock('../../discovery/GroupLocationSheet', () => ({ GroupLocationSheet: () => null }));
+jest.mock('../../discovery/groupLocation', () => ({ useMyLocationShares: () => ({ data: [] }) }));
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), back: () => mockBack() } }));
 
 const UNDETERMINED: Perm = { granted: false, canAskAgain: true, status: 'undetermined' };
@@ -94,7 +97,7 @@ test('quiet hours read as a time range, or Off', () => {
 
 test('settings shows the saved quiet hours and saves a new window with the phone’s zone', async () => {
   mockQuiet = [{ enabled: true, start_time: '22:00:00', end_time: '08:00:00', time_zone: 'America/Chicago' }];
-  await wrap(<NotificationSettingsScreen />);
+  await wrap(<CalendarNotificationsScreen userId="me" />);
   await fireEvent.press(await screen.findByLabelText('Quiet hours, 10 PM to 8 AM'));
   expect(await screen.findByText(/Voting deadlines still arrive after it ends/)).toBeTruthy();
   expect(screen.getByLabelText('From 10 PM')).toBeTruthy();
@@ -107,7 +110,7 @@ test('settings shows the saved quiet hours and saves a new window with the phone
 });
 
 test('quiet hours start off with 10 PM to 8 AM ready, and a failed save keeps the sheet and the times', async () => {
-  await wrap(<NotificationSettingsScreen />);
+  await wrap(<CalendarNotificationsScreen userId="me" />);
   await fireEvent.press(await screen.findByLabelText('Quiet hours, Off'));
   await fireEvent(await screen.findByLabelText('Quiet hours', { exact: true }), 'valueChange', true);
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
@@ -120,41 +123,40 @@ test('quiet hours start off with 10 PM to 8 AM ready, and a failed save keeps th
     { enabled: true, start_time: '22:00', end_time: '08:00', time_zone: expect.any(String) }));
 });
 
-test('the nav bar has a Back button, and the rows carry no On or Off text beside the switches', async () => {
-  await wrap(<NotificationSettingsScreen />);
-  expect(await screen.findByLabelText('Plan sent to you')).toBeTruthy();
-  // The quiet hours row still reads "Off" when no window is set; the seven switch rows have no such text.
-  expect(screen.queryByText('On')).toBeNull();
-  expect(screen.getAllByText('Off')).toHaveLength(1);
+test('the nav bar has a Back button, and Location reads Off when no group sees it', async () => {
+  await wrap(<CalendarNotificationsScreen userId="me" />);
+  expect(await screen.findByLabelText('Plan invites')).toBeTruthy();
+  expect(screen.getByLabelText('Share my location, off')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-test('settings shows seven switches, on unless the person turned one off, and saves a change', async () => {
-  mockPrefs = [{ kind: 'pick_result', enabled: false }];
-  await wrap(<NotificationSettingsScreen />);
-  expect(await screen.findByLabelText('Plan sent to you')).toBeTruthy();
-  expect(screen.getAllByRole('switch')).toHaveLength(7);
-  expect(screen.getByLabelText('Pick result').props.accessibilityState.checked).toBe(false);
-  expect(screen.getByLabelText('Pick opened').props.accessibilityState.checked).toBe(true);
-  await fireEvent(screen.getByLabelText('Pick opened'), 'valueChange', false);
-  await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('set_notification_pref', { kind: 'pick_opened', enabled: false }));
+test('five switches as in Figma; one that covers two kinds saves both', async () => {
+  mockPrefs = [{ kind: 'pick_closing', enabled: false }];
+  await wrap(<CalendarNotificationsScreen userId="me" />);
+  expect(await screen.findByLabelText('Plan invites')).toBeTruthy();
+  expect(screen.getAllByRole('switch')).toHaveLength(5);
+  expect(screen.getByLabelText('Voting deadlines').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByLabelText('Plan confirmations').props.accessibilityState.checked).toBe(true);
+  await fireEvent(screen.getByLabelText('Voting deadlines'), 'valueChange', true);
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('set_notification_pref', { kind: 'pick_closing', enabled: true }));
+  expect(mockRpc).toHaveBeenCalledWith('set_notification_pref', { kind: 'pick_opened', enabled: true });
 });
 
 test('a switch that fails to save stays where it was and says so under the row', async () => {
-  await wrap(<NotificationSettingsScreen />);
-  await screen.findByLabelText('Plan cancelled');
+  await wrap(<CalendarNotificationsScreen userId="me" />);
+  await screen.findByLabelText('Plan changes and cancellations');
   mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
-  await fireEvent(screen.getByLabelText('Plan cancelled'), 'valueChange', false);
+  await fireEvent(screen.getByLabelText('Plan changes and cancellations'), 'valueChange', false);
   expect(await screen.findByText('Couldn’t save. Try again.')).toBeTruthy();
-  expect(screen.getByLabelText('Plan cancelled').props.accessibilityState.checked).toBe(true);
+  expect(screen.getByLabelText('Plan changes and cancellations').props.accessibilityState.checked).toBe(true);
 });
 
 test('denied in iPhone Settings: the switches are read-only and a button opens iPhone Settings', async () => {
   mockPerm = DENIED;
   const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
-  await wrap(<NotificationSettingsScreen />);
-  expect(await screen.findByText(/Notifications are off for Sidequest/)).toBeTruthy();
+  await wrap(<CalendarNotificationsScreen userId="me" />);
+  expect(await screen.findByText(/Notifications are off for Figo/)).toBeTruthy();
   for (const s of screen.getAllByRole('switch')) expect(s.props.accessibilityState?.disabled ?? s.props.disabled).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Open iPhone Settings'));
   await waitFor(() => expect(open).toHaveBeenCalled());
@@ -162,14 +164,14 @@ test('denied in iPhone Settings: the switches are read-only and a button opens i
 
 test('not asked yet: the switches work, and Turn on notifications asks and registers this phone', async () => {
   mockPerm = UNDETERMINED;
-  await wrap(<NotificationSettingsScreen />);
+  await wrap(<CalendarNotificationsScreen userId="me" />);
   await fireEvent.press(await screen.findByLabelText('Turn on notifications'));
   await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('register_push_token', { token: 'ExponentPushToken[secret-token]', platform: 'ios' }));
   expect(mockRequest).toHaveBeenCalledTimes(1);
 });
 
 test('signing out removes this phone’s token, and a failure does not get in the way', async () => {
-  await wrap(<NotificationSettingsScreen />);
+  await wrap(<CalendarNotificationsScreen userId="me" />);
   await AsyncStorage.setItem('sidequest.notifications.token', 'ExponentPushToken[secret-token]');
   await unregisterPhone();
   expect(mockRpc).toHaveBeenCalledWith('remove_push_token', { token: 'ExponentPushToken[secret-token]' });
@@ -184,12 +186,12 @@ test('the ask appears once after the first join or send, never otherwise, and No
   await render(<NotificationHost userId="u1" />);
   expect(screen.queryByText('Get a heads-up?')).toBeNull();
   await act(async () => offerNotifications());
-  expect(await screen.findByText(/Sidequest can tell you when a plan is sent to you/)).toBeTruthy();
+  expect(await screen.findByText(/Figo can tell you when a plan is sent to you/)).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Not now'));
   expect(mockRequest).not.toHaveBeenCalled();
   expect(await AsyncStorage.getItem('sidequest.notifications.offered.u1')).toBe('1');
   await act(async () => offerNotifications());
-  await waitFor(() => expect(screen.queryByText(/Sidequest can tell you when a plan is sent to you/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/Figo can tell you when a plan is sent to you/)).toBeNull());
 });
 
 test('the ask is skipped when the person already chose in iPhone Settings, and an allowed phone is registered quietly', async () => {
