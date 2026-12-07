@@ -1,7 +1,8 @@
-// Figma: 4223:5688 3.7 Plan Details & RSVP (Drafts · Claude): photo with Back and Share, the vote badge, icon rows for
-// when, where and tickets, About, "Are you going?", the who's-going row and reviews. A plan sent from a pick or the
-// catalog answers Going or Can't go only (respond); Maybe is for plans a round made (D22, RoundPlanScreen).
-// The organizer's tools aren't on 3.7, so they sit under "Manage plan" below the who's-going row.
+// Figma: 4223:5688 3.7 Plan Details & RSVP and 4371:22433 (a proposed plan) (Drafts · Claude): photo with Back, Share
+// and •••, the vote or Proposed tag, icon rows for when, where and tickets, About, "Are you going?" with Yes / Maybe / No,
+// the who's-going row and reviews. Every plan opens here, whether a round's vote, a pick or the catalog made it (F06).
+// ••• (4387:9667) holds Add to calendar, Edit plan (4387:9791) and Cancel plan (4387:9904, 4387:10010). The organizer's
+// other tools aren't on 3.7, so they sit under "Manage plan" below the who's-going row.
 import { useQueryClient } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
 import { router, type Href } from 'expo-router';
@@ -16,7 +17,8 @@ import { formatClock, formatWhen, zoneLabel } from '../../lib/time';
 import { bookingText, countRsvps, planKey, PlanUnavailable, priceText, respond, RespondRefused, statusLabel, type RsvpStatus } from './plan';
 import { CancelPlanSheet } from './CancelPlanSheet';
 import { cancelledLine } from './cancel';
-import { AddToCalendarButton, CalendarUpdateNotice } from '../calendar/PlanCalendar';
+import { CalendarAdded, CalendarUpdateNotice, useSaved as useCalendarSaved } from '../calendar/PlanCalendar';
+import { PlanMenu } from './PlanMenu';
 import { BookingNotice } from '../discovery/BookingNotice';
 import { discardDraft } from './draft';
 import { EditPlanSheet } from './EditPlanSheet';
@@ -33,14 +35,16 @@ import { ReconfirmBanner } from './ReconfirmBanner';
 import { priceChangeLine, usePlanUpdated } from './updated';
 import { usePlan } from './usePlan';
 
-type Props = { planId: string; viewerId: string; justSent?: boolean };
-type Answer = 'going' | 'cant_go';
+/** `fromVote`: a round's vote confirmed this plan, which the tag says. */
+type Props = { planId: string; viewerId: string; justSent?: boolean; fromVote?: boolean; onBack?: () => void };
+type Answer = 'going' | 'maybe' | 'cant_go';
+const ANSWERS: { value: Answer; label: string }[] = [{ value: 'going', label: 'Yes' }, { value: 'maybe', label: 'Maybe' }, { value: 'cant_go', label: 'No' }];
 
 const saveFailed = (error: unknown) => error instanceof RespondRefused ? error.message
   : 'Couldn’t save your answer. Your previous answer still stands. Tap again to retry.';
 
 const ROSTER: { label: string; status: RsvpStatus }[] = [
-  { label: 'Going', status: 'going' }, { label: 'Can’t go', status: 'cant_go' },
+  { label: 'Going', status: 'going' }, { label: 'Maybe', status: 'maybe' }, { label: 'Can’t go', status: 'cant_go' },
   { label: 'No reply', status: 'awaiting' }, { label: 'Needs reconfirmation', status: 'needs_reconfirm' },
 ];
 
@@ -59,12 +63,13 @@ function Shell({ children }: { children: ReactNode }) {
   </SafeAreaView>;
 }
 
-export function PlanScreen({ planId, viewerId, justSent }: Props) {
+export function PlanScreen({ planId, viewerId, justSent, fromVote, onBack }: Props) {
   const query = usePlan(planId);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [pending, setPending] = useState<Answer | null>(null);
   const [answerError, setAnswerError] = useState<string | null>(null);
@@ -72,6 +77,7 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: planKey(planId) });
   const updated = usePlanUpdated(query.data, viewerId);
   const listing = usePlanListing(query.data?.experienceId).data;
+  const calendarCopy = useCalendarSaved(viewerId, planId);
   // An invitee opening the plan counts as viewing the invite; the organizer opening their own plan does not.
   const organizerId = query.data?.organizerId;
   useEffect(() => {
@@ -97,14 +103,21 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
   const cancelled = plan.state === 'cancelled';
   // Adding to a calendar is for anyone invited who hasn't declined; it never changes the answer (P1-03).
   const calendarOk = me !== undefined && me.status !== 'cant_go';
+  const canAddToCalendar = calendarOk && sent && !ended && calendarCopy.ready && !calendarCopy.saved;
+  const canEdit = sent && isOrganizer && !started;
+  const canCancel = sent && isOrganizer && !ended;
+  const leave = () => onBack ? onBack() : goBack(justSent);
   const ticketUrl = safeTicketUrl(listing?.bookingUrl);
   const address = listing?.address ?? null;
   const about = listing?.description?.trim();
-  const tags = [plan.pickId && !cancelled && 'Confirmed by group vote', updated && sent && 'Updated', ended && sent && 'Ended',
+  // 4371:22433: a plan nobody voted on says who proposed it.
+  const origin = fromVote || plan.pickId ? 'Confirmed by group vote'
+    : isOrganizer ? 'Proposed by you' : organizerName ? `Proposed by ${organizerName}` : null;
+  const tags = [!cancelled && origin, updated && sent && 'Updated', ended && sent && 'Ended',
     cancelled && 'Cancelled'].filter((t): t is string => typeof t === 'string');
-  const summary = joinMeta([`${counts.going} going`, counts.awaiting > 0 && `${counts.awaiting} no reply`,
+  const summary = joinMeta([`${counts.going} going`, counts.maybe > 0 && `${counts.maybe} maybe`, counts.awaiting > 0 && `${counts.awaiting} no reply`,
     counts.cant_go > 0 && `${counts.cant_go} can’t go`, counts.needs_reconfirm > 0 && `${counts.needs_reconfirm} need to reconfirm`]);
-  const countsLabel = `${counts.going} going, ${counts.awaiting} awaiting reply, ${counts.cant_go} can’t go, ${counts.needs_reconfirm} need to reconfirm`;
+  const countsLabel = `${counts.going} going, ${counts.maybe} maybe, ${counts.awaiting} awaiting reply, ${counts.cant_go} can’t go, ${counts.needs_reconfirm} need to reconfirm`;
 
   // Throws, so the reconfirm banner can say what went wrong under its own buttons.
   async function save(status: Answer) {
@@ -124,7 +137,8 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
 
   return <SafeAreaView style={styles.screen} edges={['bottom']}>
     <ScrollView contentContainerStyle={styles.content}>
-      <PlanHero name={plan.name} imageUrl={listing?.imageUrl} onBack={() => goBack(justSent)} onShare={() => { void sharePlan(plan, isOrganizer); }} />
+      <PlanHero name={plan.name} imageUrl={listing?.imageUrl} onBack={leave} onShare={() => { void sharePlan(plan, isOrganizer); }}
+        onMore={canAddToCalendar || canEdit || canCancel ? () => setMenuOpen(true) : undefined} />
       <View style={planStyles.body}>
         {justSent && <Label accessibilityRole="alert" style={styles.banner}>Invitations sent</Label>}
         {query.isError && <ErrorState message="Couldn’t refresh this plan. Showing what we loaded last." onRetry={retry} />}
@@ -163,10 +177,8 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
         {sent && me && <View style={styles.section}>
           <Overline accessibilityRole="header">Are you going?</Overline>
           {started ? <Label>This plan has started, so answers are closed.</Label> : <>
-            <Segmented selected={me.status as Answer} busy={pending} onSelect={value => { void answer(value); }} options={[
-              { value: 'going', label: 'Yes' },
-              isOrganizer ? { value: 'cant_go', label: 'No', disabled: true, hint: 'The organizer stays Going' } : { value: 'cant_go', label: 'No' },
-            ]} />
+            <Segmented selected={me.status as Answer} busy={pending} onSelect={value => { void answer(value); }}
+              options={ANSWERS.map(a => isOrganizer && a.value !== 'going' ? { ...a, disabled: true, hint: 'The organizer stays Going' } : a)} />
             {isOrganizer && <Label style={planStyles.caption}>You’re organizing, so you’re going.</Label>}
           </>}
           {answerError && <Label accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{answerError}</Label>}
@@ -174,10 +186,9 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
         {cancelled && me && !isOrganizer && <View style={styles.section}>
           <Overline accessibilityRole="header">Are you going?</Overline>
           <Label>Answers are closed because this plan was cancelled. Your answer: {statusLabel[me.status]}</Label>
-          <Segmented disabled selected={me.status as Answer} onSelect={() => {}}
-            options={[{ value: 'going', label: 'Yes' }, { value: 'cant_go', label: 'No' }]} />
+          <Segmented disabled selected={me.status as Answer} onSelect={() => {}} options={ANSWERS} />
         </View>}
-        {calendarOk && sent && !ended && <AddToCalendarButton plan={plan} userId={viewerId} />}
+        {calendarCopy.saved && sent && !ended && <CalendarAdded calendarTitle={calendarCopy.saved.calendarTitle} />}
 
         {sent && ended && plan.groupId && <>
           <Button label="Plan again" onPress={() => router.push(`/plan/again?plan=${plan.id}` as never)} />
@@ -195,12 +206,10 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
           people={plan.invitees.map(i => ({ id: i.userId, name: i.name, uri: i.avatar }))} />
 
         {sent && isOrganizer && <DisclosureRow icon="sliders-horizontal" title="Manage plan" open={managing} onToggle={() => setManaging(m => !m)}>
-          {!started && <Button label="Edit plan" variant="secondary" onPress={() => setEditing(true)} />}
           <RepeatControl planId={plan.id} rule={plan.repeatRule ?? null} onSaved={() => { void refresh(); }} />
           <InviteesPanel plan={plan} readAt={query.dataUpdatedAt} />
           {!started && <NudgePanel planId={plan.id} organizerName={organizerName ?? 'The organizer'}
             awaiting={plan.invitees.filter(i => i.status === 'awaiting' && !i.isOrganizer).map(i => ({ userId: i.userId, name: i.name, avatar: i.avatar }))} />}
-          {!ended && <Button label="Cancel plan" variant="secondary" onPress={() => setCancelling(true)} />}
         </DisclosureRow>}
 
         {plan.experienceId && <PublicReviews experienceId={plan.experienceId} />}
@@ -209,9 +218,11 @@ export function PlanScreen({ planId, viewerId, justSent }: Props) {
       </View>
     </ScrollView>
 
-    {editing && sent && isOrganizer && !started && <EditPlanSheet plan={plan} visible onClose={() => setEditing(false)}
+    <PlanMenu plan={plan} userId={viewerId} visible={menuOpen} onClose={() => setMenuOpen(false)} canAddToCalendar={canAddToCalendar}
+      onEdit={canEdit ? () => setEditing(true) : undefined} onCancel={canCancel ? () => setCancelling(true) : undefined} />
+    {editing && canEdit && <EditPlanSheet plan={plan} visible onClose={() => setEditing(false)}
       onSaved={() => { setEditing(false); void refresh(); }} />}
-    {cancelling && sent && isOrganizer && !ended && <CancelPlanSheet planId={plan.id} organizerName={organizerName ?? 'You'}
+    {cancelling && canCancel && <CancelPlanSheet planId={plan.id} organizerName={organizerName ?? 'You'}
       invited={plan.invitees.length} visible onClose={() => setCancelling(false)}
       onCancelled={() => { setCancelling(false); void refresh(); }} />}
     <Sheet title="Who’s going" visible={rosterOpen} onClose={() => setRosterOpen(false)}>

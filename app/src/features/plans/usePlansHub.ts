@@ -1,3 +1,4 @@
+import { activityKey } from '../activity/api';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
@@ -101,7 +102,11 @@ export function usePlansHubRealtime(userId: string | undefined, data: HubData | 
   const pickIds = (data?.picks ?? []).map(pick => pick.id).sort().join(',');
   useEffect(() => {
     if (!userId) return;
-    const refresh = () => { void queryClient.invalidateQueries({ queryKey: plansHubQueryKey }); };
+    // A plan or vote change also lands in Activity, so its New count (the tab badge) is reread with the hub.
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: plansHubQueryKey });
+      void queryClient.invalidateQueries({ queryKey: activityKey });
+    };
     const channel = supabase.channel(uniqueChannel('plans-hub-live'));
     for (const target of plansHubRealtimeTargets(userId, planIds ? planIds.split(',') : [], pickIds ? pickIds.split(',') : [])) {
       channel.on('postgres_changes', { event: '*', schema: 'public', ...target }, refresh);

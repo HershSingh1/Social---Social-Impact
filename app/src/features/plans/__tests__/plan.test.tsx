@@ -39,7 +39,7 @@ const mockBack = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (href: string) => mockPush(href), back: () => mockBack(), canGoBack: () => true } }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {
   from: (table: string) => mockBuilder(table),
-  rpc: (fn: string, args: Record<string, unknown>) => fn === 'respond' ? mockRespond(args)
+  rpc: (fn: string, args: Record<string, unknown>) => fn === 'respond_v2' ? mockRespond(args)
     : fn === 'list_public_reviews' ? Promise.resolve({ data: { average: null, count: 0, items: [], next_cursor: null }, error: null })
     : Promise.resolve({ data: people.map(id => ({ user_id: id, display_name: id[0].toUpperCase() + id.slice(1) })), error: null }),
   channel: () => {
@@ -75,7 +75,7 @@ const tap = (name: string | RegExp) => act(async () => fireEvent.press(screen.ge
 const pick = (name: string) => act(async () => fireEvent.press(screen.getByRole('radio', { name })));
 const checked = (name: string) => screen.getByRole('radio', { name }).props.accessibilityState;
 const countsLabel = (g: number, a: number, c: number, r: number) =>
-  `Who’s going: ${g} going, ${a} awaiting reply, ${c} can’t go, ${r} need to reconfirm`;
+  `Who’s going: ${g} going, 0 maybe, ${a} awaiting reply, ${c} can’t go, ${r} need to reconfirm`;
 
 test('the P0-13 count sequence always adds up to six, and updates live', async () => {
   await show('maya');
@@ -145,19 +145,23 @@ test('after the start time, answers are locked', async () => {
   expect(screen.queryByRole('radio', { name: 'Yes' })).toBeNull();
 });
 
-test('the organizer of a sent plan can cancel it from Manage plan', async () => {
+test('the organizer of a sent plan can cancel it from the ••• menu (4387:9667)', async () => {
   await show('maya');
   await screen.findByText('Barton Springs');
   expect(screen.queryByRole('button', { name: 'Cancel plan' })).toBeNull();
-  await tap('Manage plan');
+  await tap('More options');
+  expect(screen.getByRole('button', { name: 'Edit plan' })).toBeTruthy();
   await tap('Cancel plan');
   expect(await screen.findByRole('button', { name: 'Continue' })).toBeTruthy();
 });
 
-test('an invitee cannot cancel a plan', async () => {
+test('an invitee cannot edit or cancel a plan; their ••• menu only adds it to a calendar', async () => {
   await show('jordan');
   await screen.findByText('Barton Springs');
   expect(screen.queryByRole('button', { name: 'Manage plan' })).toBeNull();
+  await tap('More options');
+  expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Edit plan' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Cancel plan' })).toBeNull();
 });
 
@@ -284,24 +288,46 @@ test('the organizer of a plan sees its Repeat setting, which reads "Doesn’t re
 });
 
 // P1-03: one button and one notice on the plan, and neither changes an RSVP.
-test('an invitee sees Add to calendar, and nothing is answered for them', async () => {
+test('an invitee finds Add to calendar under •••, and nothing is answered for them', async () => {
   await show('jordan');
+  await screen.findByText('Barton Springs');
+  await tap('More options');
   expect(await screen.findByRole('button', { name: 'Add to calendar' })).toBeTruthy();
   expect(mockRespond).not.toHaveBeenCalled();
 });
 
-test('no Add to calendar for someone who said Can’t go', async () => {
+test('no ••• for someone who said Can’t go, since there is nothing in it for them', async () => {
   setCounts(1, 4, 1, 0);
   await show('jordan');
   await screen.findByText('Barton Springs');
-  expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
 });
 
-test('no Add to calendar once the plan has ended', async () => {
+test('no ••• for an invitee once the plan has ended', async () => {
   mockStart = '2020-11-14T16:00:00Z'; mockEnd = '2020-11-14T18:00:00Z';
   await show('jordan');
   await screen.findByText('Barton Springs');
-  expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
+});
+
+test('Maybe goes through respond_v2 against the current revision, and the organizer stays Going (F06)', async () => {
+  await show('jordan');
+  await screen.findByText('Barton Springs');
+  await act(async () => fireEvent.press(screen.getByRole('radio', { name: 'Maybe' })));
+  expect(mockRespond).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 'p1', status: 'maybe' }));
+});
+
+test('the organizer’s Maybe and No are disabled', async () => {
+  await show('maya');
+  await screen.findByText('Barton Springs');
+  expect(checked('Maybe').disabled).toBe(true);
+  expect(checked('No').disabled).toBe(true);
+});
+
+test('a plan nobody voted on says who proposed it (4371:22433)', async () => {
+  await show('jordan');
+  expect(await screen.findByText('Proposed by Maya')).toBeTruthy();
+  expect(screen.queryByText('Confirmed by group vote')).toBeNull();
 });
 
 test('a cancelled plan that was added to the calendar offers the update', async () => {

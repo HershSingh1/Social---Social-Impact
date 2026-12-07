@@ -1,6 +1,6 @@
-// Figma: 4223:5688 3.7 Plan Details & RSVP. The pieces both plan screens draw: the photo with round Back and Share
+// Figma: 4223:5688 3.7 Plan Details & RSVP. The pieces of the plan page: the photo with round Back, Share and •••
 // buttons, the icon rows for when, where and tickets, the reply control and the "who's going" row. PlanScreen shows
-// a plan sent from a pick or the catalog; RoundPlanScreen shows the plan a round's vote confirmed.
+// every plan, whether a round's vote, a pick or the catalog made it.
 import { useState, type ReactNode } from 'react';
 import { Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,18 +12,22 @@ import type { Plan } from './plan';
 import { Icon, type IconName } from '@/ui/Icon';
 
 
-/** `top` is where the 44 pt hit area starts. */
-export function HeroButton({ icon, label, onPress, right = false, top = space.xxl }: {
-  icon: IconName; label: string; onPress: () => void; right?: boolean; top?: number;
+/** `top` is where the 44 pt hit area starts; `slot` counts buttons in from the edge, so a second one sits beside the first. */
+export function HeroButton({ icon, label, onPress, right = false, top = space.xxl, slot = 0 }: {
+  icon: IconName; label: string; onPress: () => void; right?: boolean; top?: number; slot?: number;
 }) {
+  const edge = space.lg + slot * (minTap + space.sm);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    style={[styles.circleHit, right ? styles.right : styles.left, { top }]}>
+    style={[styles.circleHit, right ? { right: edge } : { left: edge }, { top }]}>
     <View style={styles.circle}><Icon name={icon} size={size.mapIcon} color={color.text} /></View>
   </Pressable>;
 }
 
-/** The listing's photo, or a plain tile when there is none or it fails to load, under Back and Share. */
-export function PlanHero({ name, imageUrl, onBack, onShare }: { name: string; imageUrl: string | null | undefined; onBack: () => void; onShare: () => void }) {
+/** The listing's photo, or a plain tile when there is none or it fails to load, under Back, Share and, when the person
+ * has something to do with the plan, ••• (4387:9667). */
+export function PlanHero({ name, imageUrl, onBack, onShare, onMore }: {
+  name: string; imageUrl: string | null | undefined; onBack: () => void; onShare: () => void; onMore?: () => void;
+}) {
   const [failed, setFailed] = useState(false);
   return <View style={styles.hero}>
     {imageUrl && !failed
@@ -32,7 +36,8 @@ export function PlanHero({ name, imageUrl, onBack, onShare }: { name: string; im
     <SafeAreaView edges={['top']} style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View style={styles.heroButtons} pointerEvents="box-none">
         <HeroButton icon="chevron-left" label="Back" onPress={onBack} top={space.xs} />
-        <HeroButton icon="share" label="Share plan" onPress={onShare} right top={space.xs} />
+        <HeroButton icon="share" label="Share plan" onPress={onShare} right top={space.xs} slot={onMore ? 1 : 0} />
+        {onMore && <HeroButton icon="ellipsis" label="More options" onPress={onMore} right top={space.xs} />}
       </View>
     </SafeAreaView>
   </View>;
@@ -125,8 +130,6 @@ const styles = StyleSheet.create({
   placeholder: { backgroundColor: color.orangeSoft },
   heroButtons: { flex: 1 },
   circleHit: { position: 'absolute', minWidth: minTap, minHeight: minTap, alignItems: 'center', justifyContent: 'center' },
-  left: { left: space.lg },
-  right: { right: space.lg },
   circle: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, backgroundColor: color.bg, alignItems: 'center',
     justifyContent: 'center', boxShadow: [...shadow.card] },
   flex: { flex: 1, gap: space.xxs },
