@@ -4,9 +4,8 @@ import { supabase } from '../../lib/supabase';
 export type OutingStatus = 'happened' | 'didnt_happen' | 'not_sure';
 export type Attended = 'yes' | 'no';
 
-/** The server only accepts an answer once the plan's current end time is this far past. */
-export const PROMPT_DELAY_MS = 2 * 60 * 60 * 1000;
-export const promptOpen = (endAt: string, now: number) => new Date(endAt).getTime() + PROMPT_DELAY_MS <= now;
+/** The server accepts an answer from the plan's current end time on (P3-2; it used to wait two hours). */
+export const promptOpen = (endAt: string, now: number) => new Date(endAt).getTime() <= now;
 
 export const OUTING_CHOICES: { status: OutingStatus; label: string }[] = [
   { status: 'happened', label: 'Happened' },
@@ -21,7 +20,7 @@ export const outingSaid: Record<OutingStatus, string> = {
 export const attendedSaid: Record<Attended, string> = { yes: 'You went', no: 'You didn’t go' };
 
 const SERVER_ERRORS: Record<string, string> = {
-  too_early: 'It’s too early to answer. You can answer 2 hours after the plan ends.',
+  too_early: 'It’s too early to answer. You can answer once the plan ends.',
   plan_cancelled: 'This plan was cancelled, so it can’t be reported.',
   not_organizer: 'Only the person who made this plan can say whether it happened.',
   not_going: 'Only people who said Going can say whether they went.',

@@ -37,22 +37,22 @@ beforeEach(() => {
   mockReport = null; mockAttended = null; mockHistory = { data: [], error: null };
 });
 
-test('prompts open two hours after the end, not before', () => {
-  expect(promptOpen(END, Date.parse('2026-11-14T23:59:59Z'))).toBe(false);
-  expect(promptOpen(END, Date.parse('2026-11-15T00:00:00Z'))).toBe(true);
+test('prompts open when the plan ends, not before (P3-2)', () => {
+  expect(promptOpen(END, Date.parse('2026-11-14T21:59:59Z'))).toBe(false);
+  expect(promptOpen(END, Date.parse(END))).toBe(true);
 });
 
 test('server refusals are put in words and anything else gets the generic line', () => {
-  expect(saveFailed(new Error('too_early'))).toMatch(/2 hours after the plan ends/);
+  expect(saveFailed(new Error('too_early'))).toMatch(/once the plan ends/);
   expect(saveFailed(new Error('not_going'))).toMatch(/said Going/);
-  expect(saveFailed({ message: 'too_early' })).toMatch(/2 hours/);
+  expect(saveFailed({ message: 'too_early' })).toMatch(/too early/);
   expect(saveFailed(new Error('Network request failed'))).toBe('Couldn’t save your answer. Try again.');
 });
 
 test('before the prompt window opens nothing is shown and nothing is read', async () => {
-  await showPrompts({ now: Date.parse('2026-11-14T23:00:00Z') });
+  await showPrompts({ now: Date.parse('2026-11-14T21:00:00Z') });
   expect(screen.queryByText(/Did .* happen\?/)).toBeNull();
-  expect(screen.queryByText('Did you go?')).toBeNull();
+  expect(screen.queryByText('How was it?')).toBeNull();
 });
 
 test('the organizer is asked, and Happened sends report_outing once', async () => {
@@ -92,30 +92,26 @@ test('an organizer who already answered sees it in words with Change, and can sw
   expect(reports()).toEqual([['report_outing', { plan_id: 'p1', status: 'didnt_happen' }]]);
 });
 
-test('a person who said Going is asked Did you go?; Yes and No send report_attendance', async () => {
-  await showPrompts({ isOrganizer: false });
-  expect(await screen.findByText('Did you go?')).toBeTruthy();
+test('a person who said Going can rate it the moment it ends, without being asked Did you go? (F39)', async () => {
+  await showPrompts({ isOrganizer: false, now: Date.parse(END) });
+  expect(await screen.findByText('How was it?')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Rate this outing' })).toBeTruthy();
+  expect(screen.queryByText('Did you go?')).toBeNull();
   expect(screen.queryByText(/Did .* happen\?/)).toBeNull();
-  await press('Yes');
-  await press('No');
-  expect(reports()).toEqual([
-    ['report_attendance', { plan_id: 'p1', attended: 'yes' }],
-    ['report_attendance', { plan_id: 'p1', attended: 'no' }],
-  ]);
+  expect(reports()).toHaveLength(0);
 });
 
-test('Skip stores nothing and puts the prompt away', async () => {
+test('someone who answered No to the old Did you go? is not offered a rating', async () => {
+  mockAttended = 'no';
   await showPrompts({ isOrganizer: false });
-  await screen.findByText('Did you go?');
-  await press(/Skip/);
-  expect(reports()).toHaveLength(0);
-  expect(screen.queryByText('Did you go?')).toBeNull();
+  expect(await screen.findByText('✓ You didn’t go')).toBeTruthy();
+  expect(screen.queryByText('How was it?')).toBeNull();
 });
 
 test('someone who did not say Going is not asked', async () => {
   await showPrompts({ isOrganizer: false, isGoing: false });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); // let the answers load
-  expect(screen.queryByText('Did you go?')).toBeNull();
+  expect(screen.queryByText('How was it?')).toBeNull();
 });
 
 test('after answering, the prompt is a status in words with Change', async () => {

@@ -1,5 +1,6 @@
-// Figma 4145:25677, boards A to C: the prompts on a plan that has ended. Two hours after the end the organizer is
-// asked "Did it happen?" and each person who said Going is asked "Did you go?". Going never counts as attending.
+// Figma 4145:25677, boards A to C: the prompts on a plan that has ended. Once it ends the organizer is asked "Did it
+// happen?" and each person who said Going can rate it straight away (P3-2, F39): rating records that they went, so
+// "Did you go?" is no longer asked. Someone who answered it earlier still sees that answer and can change it.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -17,7 +18,6 @@ export function OutingPrompts({ planId, planName, userId, endAt, now, isOrganize
   const open = promptOpen(endAt, now);
   const answers = useQuery({ queryKey: answersKey(planId, userId), queryFn: () => fetchMyAnswers(planId, userId, isOrganizer), enabled: open });
   const [changing, setChanging] = useState<'outing' | 'attended' | null>(null);
-  const [skipped, setSkipped] = useState(false);
   const [rating, setRating] = useState(false);
   if (!open || !answers.data) return null;
 
@@ -59,17 +59,7 @@ export function OutingPrompts({ planId, planName, userId, endAt, now, isOrganize
         </>}
       </Card>)}
 
-    {isGoing && !skipped && (attended === null
-      ? <Card>
-        <Label accessibilityRole="header" style={type.title2}>Did you go?</Label>
-        <Label style={styles.caption}>Only counts for you. Saying Going earlier didn’t count as going.</Label>
-        <View style={styles.row}>
-          <View style={styles.flex}><Button label="Yes" errorMessage={saveFailed} onPress={() => saveAttended('yes')} /></View>
-          <View style={styles.flex}><Button label="No" variant="secondary" errorMessage={saveFailed} onPress={() => saveAttended('no')} /></View>
-          <View style={styles.flex}><Button label="Skip" variant="text" accessibilityLabel="Skip, don’t answer" onPress={() => setSkipped(true)} /></View>
-        </View>
-      </Card>
-      : <Card>
+    {isGoing && attended !== null && <Card>
         <View style={styles.row}>
           <View style={styles.flex}>
             <Label style={styles.overline}>YOUR ATTENDANCE</Label>
@@ -80,9 +70,9 @@ export function OutingPrompts({ planId, planName, userId, endAt, now, isOrganize
         </View>
         {changing === 'attended' && <ChoiceChips choices={[{ value: 'yes', label: 'Yes, I went' }, { value: 'no', label: 'No, I didn’t go' }]}
           selected={attended} onChoose={saveAttended} />}
-      </Card>)}
+      </Card>}
 
-    {attended === 'yes' && <OutingFeedback planId={planId} planName={planName} userId={userId} open={rating} onOpen={setRating} />}
+    {isGoing && attended !== 'no' && <OutingFeedback planId={planId} planName={planName} userId={userId} open={rating} onOpen={setRating} />}
     <SummaryLine planId={planId} />
   </>;
 }
