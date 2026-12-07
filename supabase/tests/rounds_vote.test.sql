@@ -9,6 +9,11 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 select no_plan();
 
+-- PGlite cannot load Supabase's safeupdate hook. Guard the function body against the
+-- unconditional DELETE that the hook rejects when called through the API.
+select ok(pg_get_functiondef('private.close_round_now(uuid)'::regprocedure) not like
+  '%delete from round_close_rank;%', 'Round close works with the API safeupdate guard');
+
 create function pg_temp.fx(n integer) returns uuid language sql immutable as
   $$ select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.as_user(n integer) returns void language sql as $$
@@ -268,11 +273,15 @@ select pg_temp.as_user(5);
 select public.submit_round_ballot(pg_temp.fx(21), array[pg_temp.fx(104), pg_temp.fx(101)], pg_temp.time_id(21, 1), 0, pg_temp.fx(88));
 select pg_temp.as_user(6);
 select public.submit_round_ballot(pg_temp.fx(21), array[pg_temp.fx(104), pg_temp.fx(101)], pg_temp.time_id(21, 2), 0, pg_temp.fx(89));
-select pg_temp.as_user(5);
-select is((select jsonb_build_array(o -> 'winner' ->> 'experience_id' = pg_temp.fx(101)::text,
-    o -> 'winner' ->> 'time_id' = pg_temp.time_id(21, 2)::text, o ->> 'tie_reason')
-  from (select public.close_round_vote(pg_temp.fx(21)) o) x), '[true, true, "earliest_start"]'::jsonb,
-  'A 2-2 tie goes to the earliest compatible start, and the show stays on Friday');
+reset role;
+update picks set deadline = now() - interval '1 minute' where id = pg_temp.fx(31);
+update planning_rounds set collect_by = now() - interval '1 hour', vote_by = now() - interval '1 minute'
+  where id = pg_temp.fx(21);
+select public.close_due_picks();
+select is((select jsonb_build_array(stage, close_result -> 'winner' ->> 'experience_id' = pg_temp.fx(101)::text,
+    close_result -> 'winner' ->> 'time_id' = pg_temp.time_id(21, 2)::text, close_result ->> 'tie_reason')
+  from planning_rounds where id = pg_temp.fx(21)), '["confirmed", true, true, "earliest_start"]'::jsonb,
+  'Scheduled close confirms the earliest compatible start in a 2-2 tie');
 
 -- Round 22: nobody voted when the cron closes it.
 reset role;
@@ -295,6 +304,19 @@ select is((select jsonb_build_array(stage, plan_id, close_result -> 'outcome', c
 select is((select count(*) from plans where group_id = pg_temp.fx(13)), 0::bigint, 'Zero ballots make no plan');
 select is((select jsonb_build_array(state, winner_option_id, tie_rule) from picks where id = pg_temp.fx(34)),
   '["closed", null, "no_votes"]'::jsonb, 'The linked pick closes by the round rule, not legacy scoring');
+
+-- The organizer can also close immediately when their new vote has no ballots.
+insert into planning_rounds (id, group_id, organizer_id, mode, title, start_date, end_date, time_zone, collect_by, vote_by,
+  client_key, request_hash, stage, vote_rules_version) values
+  (pg_temp.fx(23), pg_temp.fx(13), pg_temp.fx(7), 'find_time', 'Early close', '2026-12-11', '2026-12-12', 'America/Chicago',
+   now() + interval '1 hour', now() + interval '2 hours', pg_temp.fx(44), 'early-close', 'voting', 2);
+insert into round_members (round_id, user_id) values (pg_temp.fx(23), pg_temp.fx(7));
+insert into picks (id, group_id, organizer_id, client_key, deadline) values
+  (pg_temp.fx(37), pg_temp.fx(13), pg_temp.fx(7), pg_temp.fx(37), now() + interval '2 hours');
+update planning_rounds set pick_id = pg_temp.fx(37) where id = pg_temp.fx(23);
+set local role authenticated;
+select pg_temp.as_user(7);
+select is(public.close_round_vote(pg_temp.fx(23)) ->> 'outcome', 'no_votes', 'The organizer can close a vote with no ballots early');
 
 select * from finish();
 rollback;
