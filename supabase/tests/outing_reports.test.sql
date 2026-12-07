@@ -70,8 +70,9 @@ select is((select going_count from group_history(pg_temp.id('g')) where plan_id 
   'Maya, a, b, c and d are Going (5), e and f are not');
 select is((select attended_count from group_history(pg_temp.id('g')) where plan_id = pg_temp.id('past')), 0,
   'Going with no reports shows 0 attended');
-select is((select you_went from group_history(pg_temp.id('g')) where plan_id = pg_temp.id('past')), null,
-  'Silence is not stored as yes or no');
+select is((select you_went from group_history(pg_temp.id('g')) where plan_id = pg_temp.id('past')), true,
+  'Going with no attendance answer reads as went once the plan ended');
+select is((select count(*) from attendance), 0::bigint, 'but nothing is stored for it');
 select is(pg_temp.outings('g'), 0::bigint, 'No outing counts before the organizer reports');
 
 -- Who may report the outing
@@ -83,7 +84,6 @@ select throws_ok($$select report_outing(pg_temp.id('past'), 'happened')$$, 'P000
 select pg_temp.as_user('maya');
 select throws_ok($$select report_outing(pg_temp.id('draft'), 'happened')$$, '42501', 'not_organizer', 'A draft cannot be reported');
 select throws_ok($$select report_outing(pg_temp.id('future'), 'happened')$$, 'P0001', 'too_early', 'Before the plan ends the call is refused');
-select throws_ok($$select report_outing(pg_temp.id('recent'), 'happened')$$, 'P0001', 'too_early', 'Less than 2 hours after the end the call is refused');
 select throws_ok($$select report_outing(pg_temp.id('cancelled'), 'happened')$$, 'P0001', 'plan_cancelled', 'A cancelled plan cannot be reported');
 select throws_ok($$select report_outing(pg_temp.id('past'), 'maybe')$$, 'P0001', 'invalid_status', 'Unknown status is refused');
 select throws_ok($$select report_outing(pg_temp.id('past'), null)$$, 'P0001', 'invalid_status', 'Null status is refused');
@@ -116,7 +116,6 @@ select pg_temp.as_user('nameless');
 select throws_ok($$select report_attendance(pg_temp.id('past'), 'yes')$$, 'P0001', 'profile_required', 'A finished profile is required');
 select pg_temp.as_user('a');
 select throws_ok($$select report_attendance(pg_temp.id('future'), 'yes')$$, 'P0001', 'too_early', 'Before the plan ends the call is refused');
-select throws_ok($$select report_attendance(pg_temp.id('recent'), 'yes')$$, 'P0001', 'too_early', 'Less than 2 hours after the end the call is refused');
 select throws_ok($$select report_attendance(pg_temp.id('cancelled'), 'yes')$$, 'P0001', 'plan_cancelled', 'A cancelled plan takes no attendance');
 select throws_ok($$select report_attendance(pg_temp.id('draft'), 'yes')$$, '42501', 'not_going', 'A draft takes no attendance');
 select throws_ok($$select report_attendance(pg_temp.id('past'), 'skip')$$, 'P0001', 'invalid_attended', 'Skip is not stored');
@@ -141,7 +140,10 @@ select is((select attended_count from group_history(pg_temp.id('g')) where plan_
 select is((select you_went from group_history(pg_temp.id('g')) where plan_id = pg_temp.id('past')), false, 'b sees their own answer');
 select pg_temp.as_user('c');
 select is((select count(*) from attendance), 0::bigint, 'c reads nobody else''s attendance');
-select is((select you_went from group_history(pg_temp.id('g')) where plan_id = pg_temp.id('past')), null, 'c has not answered');
+select is((select you_went from group_history(pg_temp.id('g')) where plan_id = pg_temp.id('past')), true, 'c answered Going and has not said otherwise');
+select pg_temp.as_user('e');
+select is((select you_went from group_history(pg_temp.id('g')) where plan_id = pg_temp.id('past')), null, 'e never answered Going, so nothing is assumed');
+select pg_temp.as_user('c');
 select is((select count(*) from outing_reports), 0::bigint, 'An invitee cannot read the organizer''s report row');
 select pg_temp.as_user('maya');
 select is((select count(*) from attendance), 0::bigint, 'The organizer cannot read anyone''s attendance');
@@ -190,6 +192,14 @@ select lives_ok($$select delete_account()$$, 'a deletes their account');
 reset role;
 select is((select count(*) from attendance where user_id = pg_temp.id('a')), 0::bigint, 'Their attendance is gone');
 select is((select count(*) from attendance), 1::bigint, 'Others stay');
+
+-- No wait after the end (decision P3-2): an hour after the end both answers are accepted.
+set local role authenticated;
+select pg_temp.as_user('maya');
+select lives_ok($$select report_outing(pg_temp.id('recent'), 'happened')$$, 'The organizer can answer an hour after the end');
+select pg_temp.as_user('c');
+select lives_ok($$select report_attendance(pg_temp.id('recent'), 'yes')$$, 'An invitee can answer an hour after the end');
+reset role;
 
 select * from finish();
 rollback;

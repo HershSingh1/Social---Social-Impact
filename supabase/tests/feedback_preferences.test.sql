@@ -86,8 +86,6 @@ select lives_ok($$select set_feedback(pg_temp.id('past'), 'would_do_again', arra
   'Someone who reported they went can rate');
 select pg_temp.as_user('e');
 select throws_ok($$select set_feedback(pg_temp.id('past'), 'maybe', '{}', null, true)$$, '42501', 'not_attended', 'Someone who said they did not go cannot rate');
-select pg_temp.as_user('f');
-select throws_ok($$select set_feedback(pg_temp.id('past'), 'maybe', '{}', null, true)$$, '42501', 'not_attended', 'Going without reporting attendance cannot rate');
 select pg_temp.as_user('h');
 select throws_ok($$select set_feedback(pg_temp.id('past'), 'maybe', '{}', null, true)$$, '42501', 'not_attended', 'Someone who can''t go cannot rate');
 select pg_temp.as_user('outsider');
@@ -328,6 +326,16 @@ reset role;
 select is((select count(*) from feedback where user_id = pg_temp.id('b')), 0::bigint, 'Their feedback is gone');
 select is((select count(*) from preferences where user_id = pg_temp.id('b')), 0::bigint, 'Their preferences are gone');
 select is((select count(*) from feedback where plan_id = pg_temp.id('past')), 2::bigint, 'Others'' feedback stays');
+
+-- Decision P3-2: Going is enough once the plan ended, and rating records that the person went.
+set local role authenticated;
+select pg_temp.as_user('f');
+select is((select count(*) from attendance), 0::bigint, 'f answered Going and never reported attendance');
+select lives_ok($$select set_feedback(pg_temp.id('past'), null, null, null, false, 4::smallint)$$, 'Going without an attendance answer can rate');
+select is((select attended from attendance), 'yes', 'and rating records that they went');
+select lives_ok($$select set_feedback(pg_temp.id('past'), null, null, null, false, 5::smallint)$$, 'Rating again changes nothing else');
+select is((select count(*) from attendance), 1::bigint, 'still one attendance row');
+reset role;
 
 select * from finish();
 rollback;

@@ -97,6 +97,13 @@ set local role anon;
 select throws_ok($$select * from respond(pg_temp.id('p'), 2, 'going')$$, '42501', null, 'Signed-out cannot call respond');
 reset role;
 
+-- Maybe through respond_v2 on a plan no round made (decision P3-1); respond still takes Going and Can't go only.
+set local role authenticated;
+select pg_temp.as_user('b');
+select is(public.respond_v2(pg_temp.id('p'), 2, 'maybe') #>> '{counts,maybe}', '1', 'respond_v2 takes Maybe on a plan sent without a vote');
+select lives_ok($$select public.respond_v2(pg_temp.id('p'), 2, 'cant_go')$$, 'and back to Can''t go');
+reset role;
+
 -- Locked once the current revision starts
 update plan_revisions set start_at = now() - interval '1 minute', end_at = now() + interval '1 hour'
   where plan_id = pg_temp.id('p') and revision = 2;
