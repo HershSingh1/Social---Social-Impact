@@ -8,6 +8,7 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvatarStack, Button, Card, ErrorState, Label, Loading, Tag } from '@/ui';
 import { color, screenGradient, inset, minTap, radius, space, type } from '@/ui/theme';
+import { useActivityUnread } from '../activity/useActivity';
 import { useMyGroups } from '../groups/useMyGroups';
 import { usePlansHubQuery } from '../plans/usePlansHub';
 import { goingLabel, greeting, groupState, needsInput, pickUpNext, roundNeedsInput, todayLine, type NeedsInputItem } from './home';
@@ -82,6 +83,8 @@ export default function HomeScreen({ userId }: { userId: string }) {
 
   const now = new Date();
   const upNext = useMemo(() => (hub.data ? pickUpNext(hub.data.plans) : null), [hub.data]);
+  // The dot follows Activity's New rows, like the tab badge (F19).
+  const unread = useActivityUnread();
   const needs = [...roundNeedsInput(groups.data ?? [], userId), ...(hub.data ? needsInput(hub.data) : [])];
 
   async function refresh() {
@@ -102,9 +105,9 @@ export default function HomeScreen({ userId }: { userId: string }) {
           <Label accessibilityRole="header" style={type.title1}>{greeting(name.data)}</Label>
         </View>
         <Pressable accessibilityRole="button" onPress={() => router.navigate('/activity')} style={styles.iconButton}
-          accessibilityLabel={needs.length ? `Activity, ${needs.length} waiting on you` : 'Activity'}>
+          accessibilityLabel={unread ? `Activity, ${unread} new` : 'Activity'}>
           <Icon name="bell" size={24} color={color.text} />
-          {needs.length > 0 && <View style={styles.dot} />}
+          {unread > 0 && <View style={styles.dot} />}
         </Pressable>
       </View>
 

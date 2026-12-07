@@ -5,7 +5,7 @@ import type { BottomTabBarButtonProps } from 'expo-router/tabs';
 import { Easing, Pressable, StyleSheet, View } from 'react-native';
 import { FiltersProvider } from '@/features/discovery';
 import { color, opacity, radius, size, space, type } from '@/ui/theme';
-import { buildPlansHub } from '@/features/plans/hub';
+import { useActivityUnread } from '@/features/activity/useActivity';
 import { usePlansHubQuery, usePlansHubRealtime } from '@/features/plans/usePlansHub';
 import { useAuth } from '@/features/auth';
 import { Icon, type IconName } from '@/ui/Icon';
@@ -38,15 +38,15 @@ const { lineHeight: _fixed, ...tabLabel } = type.tab;
 // With no badge, React Navigation's own label is used ("Activity, tab, 4 of 5").
 function activityAccessibilityLabel(badgeCount: number) {
   if (!badgeCount) return undefined;
-  return `Activity, ${badgeCount} ${badgeCount === 1 ? 'item needs' : 'items need'} your response`;
+  return `Activity, ${badgeCount} new`;
 }
 
 export default function TabsLayout() {
   const { session } = useAuth();
   const query = usePlansHubQuery();
   usePlansHubRealtime(session?.user.id, query.data);
-  // Votes and RSVPs waiting on you are listed in Activity, so the count sits on that item.
-  const badgeCount = query.data ? buildPlansHub(query.data).badgeCount : 0;
+  // The same count as Activity's New section (F19).
+  const badgeCount = useActivityUnread(Boolean(session));
   const reduceMotion = useReducedMotion();
   return (
     // One set of Activity and Price filters for the Map and List.
