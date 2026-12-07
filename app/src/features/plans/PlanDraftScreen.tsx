@@ -1,299 +1,190 @@
-import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Button, Card, Chip, ErrorState, Label, Loading, Screen, Tag, TextField } from '../../ui';
+import { color, minTap, radius, space, type } from '../../ui/theme';
+import { logEvent } from '../../lib/analytics';
+import { formatClock, formatWhen, zoneLabel } from '../../lib/time';
+import { BookingNotice } from '../discovery/BookingNotice';
+import { bookingText } from './plan';
+import { PlanBackBar } from './PlanBackBar';
+import { AgainBanner } from './AgainBanner';
+import { repeatPhrase, setRepeat } from './again';
+import { TimeField } from './TimeField';
 import {
-  Button, EmptyState, Notice, OptionSheet, Screen, SkeletonList, Tag, Text, TextField, WhenPicker, MIN_TAP, radius, space, useColors,
-} from '@/shared/ui';
-import { href, signInHref } from '@/shared/lib/nav';
-import { messageForError } from '@/shared/lib/errors';
-import { chicagoWallToDate, formatDay, formatTimeRange, parseYmdHm, timeOptions } from '@/shared/lib/time';
-import { useAuth } from '@/features/auth/AuthProvider';
-import { useGroup, useMembers } from '@/features/groups/hooks';
-import { useExperience } from '@/features/discovery/hooks';
-import { BookingNotice } from '@/features/discovery/BookingNotice';
-import { priceLabel } from '@/features/discovery/format';
-import { usePickDetail } from '@/features/picks/hooks';
-import { chosenOptionId } from '@/features/picks/ranking';
-import type { Experience } from '@/types/database';
-import { sendPlan } from './api';
-import { buildSendArgs, defaultEnd, fieldsFromInstant, validateDraft, type PlanDraft } from './draft';
-import { usePlanDraft } from './PlanDraftStore';
+  acknowledgeLabel, discardDraft, fetchPlanContext, loadDraft, newDraft, saveDraft, sendPlan, SendRefused, validateDraft,
+  type DraftErrors, type DraftSource, type PlanContext, type PlanDraft,
+} from './draft';
 
-const TIMES = timeOptions();
+type Props = { source: DraftSource; organizerId: string; proposedStart?: string; repeatRule?: PlanDraft['repeatRule'];
+  /** The description typed on 3.1 New plan for an own idea, as the starting note. */
+  initialNote?: string;
+  onSent: (planId: string) => void };
 
-/**
- * Entry point. A plan starts from a closed group pick ("Plan this": the winner's experience and proposed time, every
- * member invited) or from an experience ("Start a plan"). Either way the person reviews everything before sending.
- */
-export function PlanDraftScreen({ pickId, experienceId, groupId }: { pickId?: string; experienceId?: string; groupId?: string }) {
-  const router = useRouter();
-  const { isAccount } = useAuth();
+const DEFAULT_DURATION_MIN = 120;
+const tomorrowAtTen = () => { const d = new Date(Date.now() + 86_400_000); d.setUTCHours(16, 0, 0, 0); return d; }; // 10 AM CST
 
-  if (!isAccount) {
-    const back = pickId ? `/plan/new?pickId=${pickId}` : `/plan/new?experienceId=${experienceId}&groupId=${groupId}`;
-    return (
-      <Screen edges={[]}>
-        <EmptyState title="Sign in to plan this" body="Planning and sending invitations needs an account." actionLabel="Sign in" onAction={() => router.push(signInHref(back))} />
-      </Screen>
-    );
-  }
-  if (pickId) return <FromPick pickId={pickId} />;
-  if (experienceId && groupId) return <DraftForm groupId={groupId} experienceId={experienceId} pickId={null} proposedStart={null} />;
-  return (
-    <Screen edges={[]}>
-      <EmptyState title="Nothing to plan yet" body="Choose an experience, or close a group pick, to start a draft." actionLabel="Browse experiences" onAction={() => router.replace(href('/'))} />
-    </Screen>
-  );
+function Review({ draft, context }: { draft: PlanDraft; context: PlanContext }) {
+  const who = context.members.filter(m => draft.recipients.includes(m.userId)).map(m => m.name);
+  const rows: [string, string][] = [
+    ['What', context.experience.name],
+    ['When', `${formatWhen(draft.start)} to ${formatClock(draft.end)}, ${zoneLabel(new Date(draft.start))}`],
+    ['Where', draft.meetingPoint.trim()],
+    ['Who', who.length ? `You, ${who.join(', ')}` : 'You. No other invitees yet.'],
+    // An own idea has no listing, so there is no price or booking to show.
+    ...(draft.idea ? [] : [['Cost', context.experience.priceLabel], ['Booking', bookingText(context.experience.bookingRequired)]] as [string, string][]),
+  ];
+  return <Card>
+    {rows.map(([label, value]) => <View key={label} style={styles.reviewRow} accessible>
+      <Label style={styles.fieldLabel}>{label}</Label><Label>{value}</Label>
+    </View>)}
+    {draft.note.trim() ? <View style={styles.reviewRow} accessible><Label style={styles.fieldLabel}>Note</Label><Label>{draft.note.trim()}</Label></View> : null}
+  </Card>;
 }
 
-function FromPick({ pickId }: { pickId: string }) {
-  const router = useRouter();
-  const { userId } = useAuth();
-  const q = usePickDetail(pickId);
-  const d = q.data;
-
-  if (d === undefined) {
-    return <Screen edges={[]}>{q.isError ? <EmptyState title="Couldn't load the pick" actionLabel="Try again" onAction={() => q.refetch()} /> : <SkeletonList rows={4} />}</Screen>;
-  }
-  const chosen = d ? d.options.find((o) => o.id === chosenOptionId(d.pick)) : null;
-  if (!d || d.pick.state !== 'closed' || d.pick.organizer_id !== userId || !chosen) {
-    return (
-      <Screen edges={[]}>
-        <EmptyState
-          title="This pick can't be planned right now"
-          body="Only the organizer can plan a pick, after voting has closed and an option has been chosen."
-          actionLabel="Back to the pick"
-          onAction={() => router.replace(href(`/pick/${pickId}`))}
-        />
-      </Screen>
-    );
-  }
-  return <DraftForm groupId={d.pick.group_id} experienceId={chosen.experience_id} pickId={pickId} proposedStart={chosen.proposed_start} />;
-}
-
-function DraftForm({ groupId, experienceId, pickId, proposedStart }: { groupId: string; experienceId: string; pickId: string | null; proposedStart: string | null }) {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const c = useColors();
-  const { userId } = useAuth();
-  const experience = useExperience(experienceId);
-  const members = useMembers(groupId);
-  const group = useGroup(groupId);
-  const store = usePlanDraft();
-  const { draft, loaded, begin, dispatch, clear } = store;
-
-  const [attempted, setAttempted] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [endSheet, setEndSheet] = useState(false);
-  const [sentOk, setSentOk] = useState(false); // once sent, never create a new draft for this plan
-
-  const key = pickId ?? `${groupId}:${experienceId}`;
-  const exp = experience.data && experience.data.status === 'active' ? experience.data : null;
-  const others = useMemo(() => (members.data ?? []).filter((m) => m.user_id !== userId), [members.data, userId]);
-
-  // create (or resume) the draft once everything it is prefilled from has loaded
-  useEffect(() => {
-    if (sentOk || !loaded || !exp || !members.data || draft?.key === key) return;
-    const prefill = proposedStart && new Date(proposedStart).getTime() > Date.now() ? fieldsFromInstant(proposedStart) : null;
-    begin({
-      key, groupId, experienceId, pickId,
-      date: prefill?.date ?? null, start: prefill?.start ?? null,
-      end: prefill ? defaultEnd(prefill.start, exp.duration_min) : null,
-      endTouched: false,
-      meetingPoint: exp.meeting_point, note: '',
-      recipients: others.map((m) => m.user_id),
-    });
-  }, [sentOk, loaded, exp, members.data, draft?.key, key, begin, groupId, experienceId, pickId, proposedStart, others]);
-
-  if (experience.data === undefined || members.data === undefined || !loaded) {
-    if (experience.isError || members.isError) {
-      return <Screen edges={[]}><EmptyState title="Couldn't load your draft." actionLabel="Try again" onAction={() => { experience.refetch(); members.refetch(); }} /></Screen>;
-    }
-    return <Screen edges={[]}><SkeletonList rows={5} rowHeight={80} /></Screen>;
-  }
-  if (!exp) {
-    return <Screen edges={[]}><EmptyState title="This listing was removed" body="Pick another experience to plan." actionLabel="Back to map" onAction={() => router.replace(href('/'))} /></Screen>;
-  }
-  if (!draft || draft.key !== key) return <Screen edges={[]}><SkeletonList rows={5} rowHeight={80} /></Screen>;
-
-  return (
-    <Form
-      draft={draft} exp={exp} groupName={group.data?.name ?? 'Your group'} members={others}
-      attempted={attempted} sending={sending} failure={failure} endSheet={endSheet} setEndSheet={setEndSheet}
-      onStart={(iso) => { const f = fieldsFromInstant(iso); dispatch({ type: 'setStart', date: f.date, start: f.start, durationMin: exp.duration_min }); }}
-      dispatch={dispatch}
-      onSend={async () => {
-        setFailure(null);
-        const check = validateDraft(draft, exp);
-        if (!check.ok) { setAttempted(true); return; }
-        setSending(true);
-        try {
-          const planId = await sendPlan(buildSendArgs(draft));
-          setSentOk(true);
-          clear(); // the plan exists on the server: the draft has done its job
-          await Promise.all([qc.invalidateQueries({ queryKey: ['plans'] }), qc.invalidateQueries({ queryKey: ['pick'] })]);
-          router.replace(href(`/plan/${planId}?sent=1`));
-        } catch (e) {
-          // the draft (and its request id) is kept, so Retry can never create a second plan
-          setFailure(messageForError(e));
-        } finally {
-          setSending(false);
-        }
-      }}
-      c={c}
-    />
-  );
-}
-
-function Form({ draft, exp, groupName, members, attempted, sending, failure, endSheet, setEndSheet, onStart, dispatch, onSend, c }: {
-  draft: PlanDraft; exp: Experience; groupName: string; members: { user_id: string; profiles: { display_name: string; is_guest: boolean } | null }[];
-  attempted: boolean; sending: boolean; failure: string | null; endSheet: boolean; setEndSheet: (v: boolean) => void;
-  onStart: (iso: string) => void; dispatch: ReturnType<typeof usePlanDraft>['dispatch']; onSend: () => Promise<void>; c: ReturnType<typeof useColors>;
-}) {
-  const check = validateDraft(draft, exp);
-  const hide = (msg?: string) => (msg && !attempted && /^Choose /.test(msg) ? undefined : msg); // don't scold an untouched form
-  const startIso = draft.date && draft.start ? chicagoWallToDate(parseYmdHm(draft.date, draft.start))?.toISOString() ?? null : null;
-  const invited = members.filter((m) => draft.recipients.includes(m.user_id));
-  const endLabel = TIMES.find((t) => t.value === draft.end)?.label ?? 'Choose an end time';
-  const whenText = check.startAt && check.endAt
-    ? `${formatDay(check.startAt)}, ${formatTimeRange(check.startAt.toISOString(), check.endAt.toISOString())} (Austin time, America/Chicago)`
-    : 'Choose a date and time';
-
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen edges={[]}>
-        <View style={{ gap: space.xs }}>
-          <Tag label={draft.pickId ? 'Winner of the group pick' : 'Draft'} tone={draft.pickId ? 'success' : 'neutral'} />
-          <Text variant="title" accessibilityRole="header">{exp.name}</Text>
-          <Text muted>Saved on this phone as you go. Nobody sees it until you send it.</Text>
-        </View>
-
-        {failure ? (
-          <Notice tone="error" title="Invitation not sent.">
-            {`${failure} Your draft is saved, and Retry won't send it twice.`}
-          </Notice>
-        ) : null}
-        {check.errors.general ? <Notice tone="error">{check.errors.general}</Notice> : null}
-        {exp.timing_kind === 'unknown' ? <Notice title="Hours unverified">We don't know this experience's hours. You can still plan it; check the source first.</Notice> : null}
-
-        <View pointerEvents={sending ? 'none' : 'auto'} style={{ gap: space.lg, opacity: sending ? 0.6 : 1 }}>
-          <Section title="Group"><Tag label={`${groupName}, ${members.length + 1} joined`} tone="info" /></Section>
-
-          <Section title="Who gets the invitation" aside={`${invited.length} of ${members.length}`}>
-            <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border, paddingVertical: space.xs }]}>
-              <View style={styles.person} accessible accessibilityLabel="You, the organizer, always going">
-                <Text style={{ flex: 1 }}>You</Text><Tag label="Going, organizer" tone="success" />
-              </View>
-              {members.map((m) => {
-                const on = draft.recipients.includes(m.user_id);
-                const name = m.profiles?.display_name ?? 'Someone';
-                return (
-                  <Pressable
-                    key={m.user_id}
-                    onPress={() => dispatch({ type: 'toggleRecipient', userId: m.user_id })}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={`Invite ${name}${m.profiles?.is_guest ? ', guest' : ''}`}
-                    style={[styles.person, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
-                  >
-                    <Text variant="bodyStrong" style={{ width: 28 }}>{on ? '✓' : '○'}</Text>
-                    <Text style={{ flex: 1 }}>{name}</Text>
-                    {m.profiles?.is_guest ? <Tag label="guest" /> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-            {invited.length === 0 ? <Text variant="small" muted>No other invitees yet</Text> : null}
-          </Section>
-
-          <Section title="When" aside="Austin time">
-            <WhenPicker label="Starts" valueIso={startIso} days={60} error={hide(check.errors.start)} onChange={(iso) => iso && onStart(iso)} />
-            <View style={{ gap: space.xs }}>
-              <Text variant="small" style={{ fontWeight: '600' }}>Ends</Text>
-              <Button label={endLabel} variant="secondary" onPress={() => setEndSheet(true)} accessibilityHint="Choose the end time" />
-              {hide(check.errors.end) ? <Text variant="small" color={c.danger} accessibilityRole="alert">Error: {check.errors.end}</Text> : null}
-            </View>
-            {exp.timing_kind === 'flexible' && exp.hours_text ? <Text variant="small" muted>Open hours: {exp.hours_text}</Text> : null}
-          </Section>
-
-          <TextField
-            label="Meeting point"
-            value={draft.meetingPoint}
-            onChangeText={(t) => dispatch({ type: 'patch', patch: { meetingPoint: t } })}
-            maxLength={220}
-            error={check.errors.meetingPoint}
-            hint={exp.area}
-          />
-          <TextField
-            label="Note (optional)"
-            value={draft.note}
-            onChangeText={(t) => dispatch({ type: 'patch', patch: { note: t } })}
-            multiline
-            error={check.errors.note}
-            hint={`${draft.note.trim().length}/500`}
-          />
-
-          <Section title="Price and booking">
-            <Text variant="bodyStrong">{priceLabel(exp)}</Text>
-            <BookingNotice required={exp.booking_required} url={exp.booking_url} />
-          </Section>
-
-          <Section title="Review" aside="What invitees will see">
-            <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]} accessibilityLabel="Plan summary">
-              <Row k="What" v={exp.name} />
-              <Row k="When" v={whenText} />
-              <Row k="Where" v={draft.meetingPoint.trim() || 'Add a meeting point'} />
-              <Row k="Who" v={`${groupName}: You${invited.length ? `, ${invited.map((m) => m.profiles?.display_name ?? 'Someone').join(', ')}` : ''}`} />
-              <Row k="Cost" v={priceLabel(exp)} />
-              <Row k="Booking" v={exp.booking_required ? 'Required. Going here does not reserve a spot.' : 'Not needed'} />
-            </View>
-          </Section>
-        </View>
-
-        <Button
-          label={sending ? 'Sending invitation…' : failure ? 'Retry' : invited.length ? `Send invitation to ${invited.length}` : 'Send invitation'}
-          onPress={onSend}
-          loading={sending}
-        />
-        <OptionSheet
-          visible={endSheet}
-          title="Ends at"
-          value={draft.end ?? ''}
-          options={TIMES.map((t) => ({ id: t.value, label: t.label }))}
-          onSelect={(v) => dispatch({ type: 'setEnd', end: v })}
-          onClose={() => setEndSheet(false)}
-        />
-      </Screen>
-    </KeyboardAvoidingView>
-  );
-}
-
-function Section({ title, aside, children }: { title: string; aside?: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: space.sm }}>
-      <View style={styles.rowBetween}>
-        <Text variant="bodyStrong" accessibilityRole="header">{title}</Text>
-        {aside ? <Text variant="small" muted>{aside}</Text> : null}
+// No Figma frame for this checkbox: a UI-kit style row with a 24 pt box inside a 44 pt tap target.
+function Acknowledge({ label, checked, error, onToggle }: { label: string; checked: boolean; error?: string; onToggle: () => void }) {
+  return <View style={styles.field}>
+    <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked }}
+      accessibilityHint={error ? `Error: ${error}` : undefined} onPress={onToggle} style={styles.checkRow}>
+      <View style={[styles.box, checked && styles.boxChecked]}>
+        {checked && <Label style={[type.subhead, { color: color.onPrimary }]}>✓</Label>}
       </View>
-      {children}
-    </View>
-  );
+      <Label style={styles.flex}>{label}</Label>
+    </Pressable>
+    {error && <Label accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Label>}
+  </View>;
 }
 
-function Row({ k, v }: { k: string; v: string }) {
-  return (
-    <View style={styles.summaryRow} accessible accessibilityLabel={`${k}: ${v}`}>
-      <Text variant="small" muted style={{ width: 64, fontWeight: '600' }}>{k}</Text>
-      <Text style={{ flex: 1 }}>{v}</Text>
+// Plan draft and review (P0-11) and Send (P0-12). Figma: 4145:17963 P0-10 to P0-12 · Plan draft, Plan draft · errors and
+// Review your plan (drawn Nov 18, D17). Built from the UI kit before the frame existed; follow the frame on the next change.
+export function PlanDraftScreen({ source, organizerId, proposedStart, repeatRule, initialNote, onSent }: Props) {
+  const context = useQuery({ queryKey: ['plan-context', source.groupId, source.experienceId, source.idea],
+    queryFn: () => fetchPlanContext(source, organizerId) });
+  const [draft, setDraft] = useState<PlanDraft>();
+  const [errors, setErrors] = useState<DraftErrors>({});
+  const [step, setStep] = useState<'edit' | 'review'>('edit');
+  const [failed, setFailed] = useState(false);
+
+  // Reopen the saved draft (same client_key) or start one with every member ticked.
+  useEffect(() => {
+    if (!context.data || draft) return;
+    const ctx = context.data;
+    void loadDraft(source).then(saved => {
+      if (!saved) logEvent('plan_drafted', { group_id: source.groupId, experience_id: source.experienceId, pick_id: source.pickId });
+      setDraft(saved ? { ...saved, ...(repeatRule ? { repeatRule } : {}) } : { ...newDraft(source, {
+        start: proposedStart && new Date(proposedStart).getTime() > Date.now() ? new Date(proposedStart) : tomorrowAtTen(),
+        durationMin: ctx.experience.durationMin ?? DEFAULT_DURATION_MIN,
+        meetingPoint: ctx.experience.meetingPoint ?? '', recipients: ctx.members.map(m => m.userId),
+      }), ...(initialNote ? { note: initialNote } : {}), ...(repeatRule ? { repeatRule } : {}) });
+    });
+  }, [context.data, draft, initialNote, proposedStart, repeatRule, source]);
+
+  if (context.isPending || (context.data && !draft)) return <Screen><Loading label="Opening your plan…" /></Screen>;
+  if (!context.data || !draft) return <Screen><ErrorState message="Couldn’t load this activity and group." onRetry={() => { void context.refetch(); }} /></Screen>;
+  const ctx = context.data;
+
+  function update(change: Partial<PlanDraft>) {
+    const next = { ...draft!, ...change };
+    setDraft(next);
+    void saveDraft(next);
+  }
+  function moveStart(start: Date) {
+    // Moving the start keeps the length of the plan.
+    const length = new Date(draft!.end).getTime() - new Date(draft!.start).getTime();
+    update({ start: start.toISOString(), end: new Date(start.getTime() + Math.max(length, 15 * 60_000)).toISOString() });
+  }
+  function toReview() {
+    const found = validateDraft(draft!);
+    setErrors(found);
+    if (Object.keys(found).length === 0) setStep('review');
+  }
+  async function send() {
+    try {
+      const planId = await sendPlan(draft!);
+      // A retry resends the same client_key, gets the same plan back and sets the rule again; both are idempotent.
+      if (draft!.repeatRule) await setRepeat(planId, draft!.repeatRule);
+      await discardDraft(source);
+      onSent(planId);
+    } catch (error) {
+      if (error instanceof SendRefused) {
+        setErrors({ [error.field]: error.message });
+        // The listing lost its price or booking since this screen loaded: reload it and ask on Review.
+        if (error.field === 'acknowledged') { update({ acknowledged: false }); void context.refetch(); return; }
+        setStep('edit');
+        return;
+      }
+      setFailed(true);
+      throw error; // the button shows the message; the draft and its key stay for Retry
+    }
+  }
+
+  const needsAck = ctx.experience.unconfirmed.length > 0 || errors.acknowledged !== undefined;
+  const acked = draft.acknowledged === true;
+  if (step === 'review') {
+    return <Screen>
+      <PlanBackBar />
+      <Label accessibilityRole="header" style={type.title1}>Review your plan</Label>
+      <Review draft={draft} context={ctx} />
+      {ctx.experience.bookingRequired === true && <BookingNotice required providerName={ctx.experience.providerName} url={ctx.experience.bookingUrl} />}
+      {needsAck && <Acknowledge label={acknowledgeLabel(ctx.experience.unconfirmed.length ? ctx.experience.unconfirmed : ['price', 'booking'])}
+        checked={acked} error={errors.acknowledged}
+        onToggle={() => { setErrors(e => ({ ...e, acknowledged: undefined })); update({ acknowledged: !acked }); }} />}
+      {needsAck && !acked && <Label style={styles.caption}>Tick the box above to send.</Label>}
+      <Button label={failed ? 'Retry' : 'Send invitation'} onPress={send} disabled={needsAck && !acked}
+        errorMessage="Couldn’t send. Your draft is saved on this phone. Check your connection and retry." />
+      <Button label="Edit" variant="secondary" onPress={() => setStep('edit')} />
+    </Screen>;
+  }
+
+  const fixed = ctx.experience.timingKind === 'fixed';
+  return <Screen>
+    <PlanBackBar />
+    <Label accessibilityRole="header" style={type.title1}>{ctx.experience.name}</Label>
+    {draft.again && <AgainBanner again={draft.again} onStop={async () => {
+      await setRepeat(draft.again!.planId, null);
+      update({ again: { ...draft.again!, reminderRule: undefined } });
+    }} />}
+    <Label style={styles.caption}>Saved on this phone</Label>
+    {draft.repeatRule && <Label style={styles.caption}>Repeats {repeatPhrase(draft.repeatRule)} once you send it</Label>}
+    {errors.form && <Label accessibilityRole="alert">{errors.form}</Label>}
+    <TimeField label="Starts" value={draft.start} error={errors.start} onChange={moveStart} />
+    <TimeField label="Ends" value={draft.end} error={errors.end} onChange={d => update({ end: d.toISOString() })} />
+    {fixed ? <View style={styles.field}>
+      <Label style={styles.fieldLabel}>Listed sessions</Label>
+      {ctx.experience.sessions.length
+        ? <View style={styles.chips}>{ctx.experience.sessions.map(s => <Tag key={s} label={s} />)}</View>
+        : <Label style={styles.caption}>{ctx.experience.hoursText ?? 'Session times being checked'}</Label>}
+      <Label style={styles.caption}>Pick any time for your plan.</Label>
     </View>
-  );
+      : source.idea ? null
+      : <Label style={styles.caption}>{ctx.experience.hoursText ? `Listed hours: ${ctx.experience.hoursText}` : 'Hours unverified'}</Label>}
+    <TextField label="Meeting point" value={draft.meetingPoint} error={errors.meetingPoint} onChangeText={v => update({ meetingPoint: v })} />
+    <TextField label="Note (optional)" value={draft.note} error={errors.note} onChangeText={v => update({ note: v })} multiline />
+    <View style={styles.field}>
+      <Label style={styles.fieldLabel}>Who’s invited</Label>
+      <Label>You (organizer)</Label>
+      <View style={styles.chips}>
+        {ctx.members.map(m => <Chip key={m.userId} label={m.name} selected={draft.recipients.includes(m.userId)}
+          onPress={() => update({ recipients: draft.recipients.includes(m.userId)
+            ? draft.recipients.filter(id => id !== m.userId) : [...draft.recipients, m.userId] })} />)}
+      </View>
+      {draft.recipients.length === 0 && <Label style={styles.caption}>No other invitees yet</Label>}
+      {errors.recipients && <Label accessibilityRole="alert">{errors.recipients}</Label>}
+    </View>
+    <Button label="Review" onPress={toReview} />
+  </Screen>;
 }
 
 const styles = StyleSheet.create({
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  card: { borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: space.sm },
-  person: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: MIN_TAP + 4, paddingHorizontal: space.sm },
-  summaryRow: { flexDirection: 'row', gap: space.sm, paddingVertical: 2 },
+  caption: { ...type.caption, color: color.textSecondary },
+  field: { gap: space.xs },
+  fieldLabel: { ...type.subhead, color: color.textSecondary },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  reviewRow: { gap: space.xxs },
+  flex: { flex: 1 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minTap },
+  box: { width: space.xl, height: space.xl, borderRadius: radius.xs, borderWidth: 2, borderColor: color.primary,
+    alignItems: 'center', justifyContent: 'center' },
+  boxChecked: { backgroundColor: color.primary },
 });

@@ -1,118 +1,108 @@
-import { Platform } from 'react-native';
-import * as AppleAuthentication from 'expo-apple-authentication';
-import * as Crypto from 'expo-crypto';
-import { supabase } from '@/shared/lib/supabase';
-import type { Profile } from '@/types/database';
+import * as WebBrowser from 'expo-web-browser';
+import { supabase } from '../../lib/supabase';
+import { unregisterPhone } from '../notifications/register';
 
-// ------------------------------------------------------------------ profile
-export async function fetchProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase
-    .from('profiles').select('id, display_name, is_guest, avatar_path').eq('id', userId).maybeSingle();
+// Listed in supabase/config.toml `additional_redirect_urls`.
+export const AUTH_REDIRECT = 'sidequest://auth/callback';
+export const NAME_MAX = 60;
+export const CITY_MAX = 60;
+
+/** Google is the only sign-in (handoff decision "Design and access"). Each method is one function, so another can be added without touching the screens. */
+export async function signInWithGoogle(): Promise<'signed-in' | 'cancelled'> {
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google', options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true },
+  });
   if (error) throw error;
-  return data as Profile | null;
+  const result = await WebBrowser.openAuthSessionAsync(data.url, AUTH_REDIRECT);
+  if (result.type !== 'success') return 'cancelled';
+  const code = new URL(result.url).searchParams.get('code');
+  if (!code) throw new Error('missing_code');
+  const exchange = await supabase.auth.exchangeCodeForSession(code);
+  if (exchange.error) throw exchange.error;
+  return 'signed-in';
 }
 
-/** Guests call this before joining a group; accounts after sign-in. Creates or updates the profile. */
-export async function setProfile(displayName: string): Promise<void> {
-  const { error } = await supabase.rpc('set_profile', { p_display_name: displayName });
-  if (error) throw error;
+export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
+export type ProfileInput = { name: string; username: string; city: string; age: string };
+export type ProfileErrors = Partial<Record<keyof ProfileInput, string>>;
+
+/** People type "@Hershey" or "Hershey"; the server stores it without the @. */
+export const cleanUsername = (raw: string) => raw.trim().replace(/^@/, '');
+
+export function validateUsername(raw: string): string | undefined {
+  const username = cleanUsername(raw);
+  if (!username) return 'Choose a username.';
+  if (!USERNAME_RE.test(username)) return 'Use 3 to 20 letters, numbers or underscores.';
 }
 
-/** Does this guest have anything to lose by switching to another account? (any active group membership) */
-export async function guestHasActivity(userId: string): Promise<boolean> {
-  const { count, error } = await supabase
-    .from('group_members').select('group_id', { count: 'exact', head: true })
-    .eq('user_id', userId).is('removed_at', null);
-  if (error) throw error;
-  return (count ?? 0) > 0;
-}
-
-export async function currentUserIsAnonymous(): Promise<boolean> {
-  const { data } = await supabase.auth.getSession();
-  return !!data.session?.user.is_anonymous;
-}
-
-// ------------------------------------------------------------------ Sign in with Apple
-export type AppleResult =
-  | { status: 'done'; fullName: string | null }
-  /** This Apple ID already belongs to another account: ask before switching. */
-  | { status: 'exists'; token: string; nonce: string; fullName: string | null }
-  | { status: 'cancelled' };
-
-export async function isAppleSignInAvailable(): Promise<boolean> {
-  if (Platform.OS !== 'ios') return false;
-  try { return await AppleAuthentication.isAvailableAsync(); } catch { return false; }
-}
-
-function joinName(n: AppleAuthentication.AppleAuthenticationFullName | null): string | null {
-  const v = [n?.givenName, n?.familyName].filter(Boolean).join(' ').trim();
-  return v.length > 0 ? v : null;
-}
-
-const isIdentityTaken = (e: { code?: string; message?: string } | null) =>
-  !!e && (e.code === 'identity_already_exists' || /already (been )?linked|already exists/i.test(e.message ?? ''));
-
-/**
- * A guest who signs in keeps the same user id: the Apple identity is LINKED to the anonymous user
- * (supabase.auth.linkIdentity with the native id token), so memberships, votes and RSVPs stay.
- * Apple gets the SHA-256 of the nonce; Supabase gets the raw nonce.
- */
-export async function signInWithApple(): Promise<AppleResult> {
-  const nonce = Crypto.randomUUID();
-  const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce);
-
-  let credential: AppleAuthentication.AppleAuthenticationCredential;
-  try {
-    credential = await AppleAuthentication.signInAsync({
-      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
-      nonce: hashed,
-    });
-  } catch (e) {
-    if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') return { status: 'cancelled' };
-    throw e;
+export function validateProfile({ name, username, city, age }: ProfileInput): ProfileErrors {
+  const errors: ProfileErrors = {};
+  const cleanName = name.trim();
+  if (!cleanName) errors.name = 'Enter your name.';
+  else if (Array.from(cleanName).length > NAME_MAX) errors.name = `Use ${NAME_MAX} characters or fewer.`;
+  const usernameError = validateUsername(username);
+  if (usernameError) errors.username = usernameError;
+  if (Array.from(city.trim()).length > CITY_MAX) errors.city = `Use ${CITY_MAX} characters or fewer.`;
+  const cleanAge = age.trim();
+  if (cleanAge && (!/^\d+$/.test(cleanAge) || Number(cleanAge) < 13 || Number(cleanAge) > 120)) {
+    errors.age = 'Enter an age from 13 to 120.';
   }
-  if (!credential.identityToken) throw new Error('apple_no_token');
-  const fullName = joinName(credential.fullName);
-  const token = credential.identityToken;
-
-  if (await currentUserIsAnonymous()) {
-    const { error } = await supabase.auth.linkIdentity({ provider: 'apple', token, nonce });
-    if (!error) return { status: 'done', fullName };
-    if (isIdentityTaken(error)) return { status: 'exists', token, nonce, fullName };
-    throw error;
-  }
-  const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token, nonce });
-  if (error) throw error;
-  return { status: 'done', fullName };
+  return errors;
 }
 
-/** The person confirmed: leave the guest session and sign in to the account that owns this Apple ID. */
-export async function switchToExistingApple(token: string, nonce: string): Promise<void> {
-  const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token, nonce });
-  if (error) throw error;
+/** The two errors `set_profile` raises for the username, as text for under the field; null for anything else. */
+export function usernameErrorFrom(error: unknown): string | null {
+  const message = (error as { message?: string } | null)?.message;
+  if (message === 'username_taken') return 'That username is taken. Try another.';
+  if (message === 'invalid_username') return 'That username isn’t available. Try another.';
+  return null;
 }
 
-// ------------------------------------------------------------------ email one-time code
-export type EmailStart = { mode: 'upgrade' } | { mode: 'exists' };
+type ProfileRow = { display_name: string; avatar_path: string | null; city: string | null; age: number | null; username?: string | null };
+export type OwnProfile = { userId: string; name: string; username: string; avatarPath: string | null; city: string; age: string };
+export const ownProfileKey = ['own-profile'] as const;
 
-const isEmailTaken = (e: { code?: string; message?: string }) =>
-  e.code === 'email_exists' || /already (been )?registered|already exists/i.test(e.message ?? '');
-
-/** Guest -> account: attach the email to the guest user (same user id) and email a 6-digit code. */
-export async function startEmailUpgrade(email: string): Promise<EmailStart> {
-  const { error } = await supabase.auth.updateUser({ email });
-  if (!error) return { mode: 'upgrade' };
-  if (isEmailTaken(error)) return { mode: 'exists' };
-  throw error;
-}
-
-/** The email already has an account and the person agreed to switch: email a code for that account. */
-export async function sendExistingAccountCode(email: string): Promise<void> {
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+export async function saveProfile({ name, username, city, age }: ProfileInput, avatarPath: string | null = null) {
+  const { error } = await supabase.rpc('set_profile', {
+    display_name: name.trim(), avatar_path: avatarPath, city: city.trim() || null, age: age.trim() ? Number(age.trim()) : null,
+    username: cleanUsername(username),
+  });
   if (error) throw error;
 }
 
-export async function verifyEmailCode(email: string, token: string, mode: EmailStart['mode']): Promise<void> {
-  const { error } = await supabase.auth.verifyOtp({ email, token, type: mode === 'upgrade' ? 'email_change' : 'email' });
+/** For people who signed up before usernames: `set_profile` clears what it is not sent, so send the rest back as it is. */
+export async function saveUsername(userId: string, username: string) {
+  const { data, error } = await supabase.from('profiles').select('display_name, avatar_path, city, age').eq('id', userId).single();
   if (error) throw error;
+  const row = data as ProfileRow;
+  await saveProfile({ name: row.display_name, username, city: row.city ?? '', age: row.age === null ? '' : String(row.age) }, row.avatar_path);
+}
+
+export async function loadOwnProfile(): Promise<OwnProfile> {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error('not_authenticated');
+  const { data, error } = await supabase.from('profiles').select('display_name, username, avatar_path, city, age')
+    .eq('id', auth.user.id).single();
+  if (error) throw error;
+  const row = data as ProfileRow;
+  return { userId: auth.user.id, name: row.display_name, username: row.username ?? '', avatarPath: row.avatar_path,
+    city: row.city ?? '', age: row.age === null ? '' : String(row.age) };
+}
+
+/** Keeps the rest of the profile unchanged; a blank username tells the RPC to preserve it. */
+export async function saveAvatarPath(profile: OwnProfile, avatarPath: string | null): Promise<void> {
+  await saveProfile({ name: profile.name, username: '', city: profile.city, age: profile.age }, avatarPath);
+}
+
+export async function signOut() {
+  await unregisterPhone(); // while still signed in; best effort, never blocks sign-out
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) throw error;
+}
+
+export async function deleteAccount() {
+  const result = await supabase.rpc('delete_account');
+  if (result.error) throw result.error;
+  await signOut();
 }

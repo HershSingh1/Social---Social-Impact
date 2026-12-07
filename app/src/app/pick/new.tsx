@@ -1,3 +1,1 @@
-import { PickBuilderScreen } from '@/features/picks/PickBuilderScreen';
-
-export default PickBuilderScreen;
+export { PickBuilderScreen as default } from '@/features/picks/PickBuilderScreen';

@@ -1,106 +1,55 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from '@/shared/lib/supabase';
-import type { Profile } from '@/types/database';
-import { fetchProfile } from './api';
+import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { supabase } from '../../lib/supabase';
+import { AuthContext, type AuthStatus } from './authContext';
+import { loadOnboarding, type OnboardingState } from './onboarding';
 
-type Status = 'loading' | 'ready' | 'error';
+export { useOptionalAuth } from './authContext';
+export type { AuthStatus } from './authContext';
 
-type AuthValue = {
-  status: Status;
-  session: Session | null;
-  userId: string | null;
-  /** Signed in with Apple or an email code (not an anonymous guest). */
-  isAccount: boolean;
-  profile: Profile | null | undefined; // undefined while loading, null when the person has no profile yet
-  retry: () => void;
-  /** Fetch the profile fresh (after sign-in / set_profile). */
-  loadProfile: () => Promise<Profile | null>;
-};
-
-const AuthContext = createContext<AuthValue | null>(null);
-
-/**
- * Every device always has a session: on first launch we create an anonymous (guest) user so the catalog and RPCs
- * work without a sign-in wall. Signing in later upgrades that same user (see api.ts), so nothing is lost.
- */
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const qc = useQueryClient();
-  const [session, setSession] = useState<Session | null>(null);
-  const [status, setStatus] = useState<Status>('loading');
-  const [attempt, setAttempt] = useState(0);
-  const lastUser = useRef<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
-      if (!alive) return;
-      const id = next?.user.id ?? null;
-      // a different person on this device: never show the previous user's cached data
-      if (lastUser.current && id !== lastUser.current) qc.clear();
-      if (id) lastUser.current = id;
-      setSession(next);
-      if (event === 'SIGNED_OUT') setAttempt((a) => a + 1); // get a fresh guest session
-    });
-
-    (async () => {
-      setStatus('loading');
-      try {
-        const { data: { session: existing } } = await supabase.auth.getSession();
-        if (!alive) return;
-        if (existing) { setSession(existing); setStatus('ready'); return; }
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (!alive) return;
-        if (error || !data.session) { setStatus('error'); return; }
-        setSession(data.session);
-        setStatus('ready');
-      } catch {
-        if (alive) setStatus('error');
-      }
-    })();
-
-    return () => { alive = false; subscription.unsubscribe(); };
-  }, [attempt, qc]);
-
-  // Supabase RN guidance: refresh tokens only while the app is in the foreground
-  useEffect(() => {
-    supabase.auth.startAutoRefresh();
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') supabase.auth.startAutoRefresh();
-      else supabase.auth.stopAutoRefresh();
-    });
-    return () => { sub.remove(); supabase.auth.stopAutoRefresh(); };
-  }, []);
-
-  const userId = session?.user.id ?? null;
-  const profileQuery = useQuery({
-    queryKey: ['profile', userId],
-    queryFn: () => fetchProfile(userId as string),
-    enabled: !!userId,
-  });
-
-  const loadProfile = useCallback(
-    () => qc.fetchQuery({ queryKey: ['profile', userId], queryFn: () => fetchProfile(userId as string), staleTime: 0 }),
-    [qc, userId],
-  );
-
-  const value = useMemo<AuthValue>(() => ({
-    status,
-    session,
-    userId,
-    isAccount: !!session && !session.user.is_anonymous,
-    profile: profileQuery.isPending ? undefined : (profileQuery.data ?? null),
-    retry: () => setAttempt((a) => a + 1),
-    loadProfile,
-  }), [status, session, userId, profileQuery.isPending, profileQuery.data, loadProfile]);
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+export function useAuth() {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth needs <AuthProvider>');
+  return value;
 }
 
-export function useAuth(): AuthValue {
-  const v = useContext(AuthContext);
-  if (!v) throw new Error('useAuth must be used inside <AuthProvider>');
-  return v;
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [status, setStatus] = useState<AuthStatus>('loading');
+  const [onboarding, setOnboarding] = useState<OnboardingState>({ step: 1, needsUsername: false });
+
+  const check = useCallback(async (next: Session | null) => {
+    setSession(next);
+    if (!next) { setStatus('signed-out'); return; }
+    try {
+      const found = await loadOnboarding(next.user.id);
+      setOnboarding(found);
+      setStatus(found.step === 'done' ? 'ready' : 'needs-profile');
+    } catch { setStatus('error'); }
+  }, []);
+
+  useEffect(() => {
+    // supabase-js keeps the session in AsyncStorage, so it survives restarts.
+    void supabase.auth.getSession().then(({ data }) => check(data.session));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') void check(next);
+      else if (next) setSession(next);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [check]);
+
+  const refresh = useCallback(() => check(session), [check, session]);
+  return <AuthContext.Provider value={{ status, session, onboarding, refresh }}>{children}</AuthContext.Provider>;
+}
+
+// A join code or link opened before sign-in is kept here and opened right after (D1).
+const PENDING_KEY = 'sidequest.pendingLink';
+export const savePendingLink = (path: string) => AsyncStorage.setItem(PENDING_KEY, path);
+/** Whether a kept link is waiting, without using it up: it decides whether onboarding offers the join step. */
+export const hasPendingLink = async () => (await AsyncStorage.getItem(PENDING_KEY)) !== null;
+export async function takePendingLink(): Promise<string | null> {
+  const path = await AsyncStorage.getItem(PENDING_KEY);
+  if (path) await AsyncStorage.removeItem(PENDING_KEY);
+  return path;
 }
