@@ -46,7 +46,7 @@ export function GroupLobbyPanel({ groupId, userId, groupName, members, code, isO
           </View>
           <Button label="Copy" accessibilityLabel="Copy group code" variant="secondary" size="small"
             onPress={async () => { await Clipboard.setStringAsync(code.code); onNotice('Code copied'); }} />
-          <Button label="Share link" accessibilityLabel="Share group code" size="small"
+          <Button label="Share link" accessibilityLabel="Share group link" size="small"
             onPress={async () => { await Share.share({ message: shareText(groupName, code.code) }); }} />
         </View>
         <Label style={styles.caption}>Valid until {formatWhen(code.expiresAt)}</Label>

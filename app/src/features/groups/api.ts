@@ -1,3 +1,4 @@
+import * as Linking from 'expo-linking';
 import { supabase } from '../../lib/supabase';
 
 export const GROUP_NAME_MAX = 50;
@@ -65,7 +66,10 @@ export async function fetchRoster(groupId: string): Promise<Roster> {
 /** "K7Q2MX" is shown as "K7Q 2MX" (Figma). Screen readers get it letter by letter. */
 export const formatCode = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
 export const spokenCode = (code: string) => code.split('').join(' ');
-export const shareText = (groupName: string, code: string) => `Join ${groupName} on Figo with code ${code}`;
+/** Share link (4192:2878). The link opens the group's join preview in the app; web links that also work without the
+ *  app are on hold, so it uses the app's own scheme for now (F15). The code is in the text for anyone without the app. */
+export const shareText = (groupName: string, code: string) =>
+  `Join ${groupName} on Figo: ${Linking.createURL(`/join/${code}`)}\nOr open Figo, tap Join with code and enter ${code}.`;
 
 // Opt-in group location (D3, TEC-176). Phone access to location is separate from sharing with a group: this file only
 // talks to the server about the second one. Sharing is off until a person turns it on for one named group, and the
