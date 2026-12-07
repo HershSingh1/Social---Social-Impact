@@ -128,18 +128,16 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack, initialTab }: 
         : round.data
         ? <RoundStepsCard card={roundCard(round.data.round, round.data.quizSubmitted, round.data.availabilitySubmitted, round.data.round.organizer_id === userId)} onOpen={onOpen} />
         : <Card style={styles.roundCard}>
-          <Label accessibilityRole="header" style={type.title2}>Nothing being planned</Label>
-          <Label style={styles.secondary}>Start a plan and the group picks what to do and when.</Label>
+          <Label accessibilityRole="header" style={type.title2}>Nothing being planned yet</Label>
+          <Label style={styles.secondary}>Start a plan when you’re ready to pick what to do together.</Label>
           <Button label="Start a plan" onPress={() => onOpen(`/round/new?group=${groupId}`)} />
         </Card>}
       {openPick && openPick.id !== round.data?.round.pick_id && <Card variant="dense">
         <LinkRow title={openPick.title} detail={`Vote open · ${closesIn(openPick.deadline)}`} onPress={() => onOpen(`/pick/${openPick.id}`)} />
       </Card>}
       <View style={styles.section}>
-        <Label accessibilityRole="header" style={styles.overline}>Upcoming</Label>
-        {plans.length === 0
-          ? <Card variant="dense"><Label style={styles.secondary}>No upcoming plans you’re invited to.</Label></Card>
-          : plans.map(plan => <PlanCard key={plan.id} plan={plan} onPress={() => onOpen(`/plan/${plan.id}`)} />)}
+        {plans.length > 0 && <Label accessibilityRole="header" style={styles.overline}>Upcoming</Label>}
+        {plans.map(plan => <PlanCard key={plan.id} plan={plan} onPress={() => onOpen(`/plan/${plan.id}`)} />)}
         <RepeatingPlans groupId={groupId} userId={userId} />
       </View>
       <RateLastPlan groupId={groupId} userId={userId} />

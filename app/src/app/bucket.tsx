@@ -12,6 +12,6 @@ export default function BucketRoute() {
   if (!session) return null;
   return <View style={{ flex: 1 }}>
     <BucketListScreen userId={session.user.id} initialGroupId={group || undefined} />
-    <PinnedTabBar />
+    <PinnedTabBar current="Profile" />
   </View>;
 }

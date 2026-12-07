@@ -1,7 +1,9 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ErrorState, Loading, Screen } from '../../ui';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ErrorState, Label, Screen } from '../../ui';
+import { color, screenGradient, space, type } from '../../ui/theme';
 import { savePendingLink, takePendingLink, useAuth, type AuthStatus } from './AuthProvider';
 import { takeQuizOffer } from '../quiz/offer';
 import { takeUsernamePrompt } from './onboarding';
@@ -63,9 +65,24 @@ export function AuthGate({ children }: Props) {
     void takeQuizOffer(userId).then(first => { if (first) router.push('/quiz' as never); });
   }, [userId, offerQuiz]);
 
-  if (status === 'loading') return <Loading label="Loading your account…" />;
+  if (status === 'loading') return <Launch />;
   if (status === 'error') {
     return <Screen><ErrorState message="Couldn’t load your account. Check your connection and try again." onRetry={refresh} /></Screen>;
   }
   return children(status);
 }
+
+/** While the session loads: the Figo wordmark on the app background, not a line of status text (F37). Screen readers
+ * still hear what is happening. There is no launch frame in Figma yet, so this keeps to the type and color tokens. */
+function Launch() {
+  return <View style={styles.launch} accessible accessibilityLabel="Loading your account" accessibilityState={{ busy: true }}>
+    <Label style={styles.wordmark}>Figo</Label>
+    <ActivityIndicator color={color.primary} />
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  launch: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, backgroundColor: color.bg,
+    experimental_backgroundImage: screenGradient },
+  wordmark: { ...type.display, color: color.primary },
+});

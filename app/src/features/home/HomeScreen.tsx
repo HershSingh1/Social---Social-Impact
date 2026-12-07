@@ -92,7 +92,8 @@ export default function HomeScreen({ userId }: { userId: string }) {
   const retryHub = async () => { await hub.refetch(); };
   const retryGroups = async () => { await groups.refetch(); };
 
-  return <SafeAreaView style={styles.screen}>
+  // The tab bar already sits above the home indicator, so the screen leaves out the bottom inset (F37's blank band).
+  return <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
     <ScrollView testID="home-scroll" contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={color.primary} />}>
       <View style={styles.heading}>

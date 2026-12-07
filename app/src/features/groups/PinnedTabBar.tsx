@@ -2,7 +2,7 @@
 // (4223:6286). The hub and /bucket are root stack screens, so they sit above the tabs and cannot show the real bar.
 // Nesting them inside the tab navigator pushed a second tab navigator onto the stack, which doubled the screens' realtime
 // subscriptions. This bar draws the same five items (same icons, labels and sizes as `(tabs)/_layout.tsx`) and takes the
-// person back to a tab; no tab is selected, as in the frames.
+// person back to a tab. The tab the screen belongs to is highlighted: Home on the hub (4332:8029), Profile on the bucket list.
 import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +31,7 @@ const ITEMS: { label: string; icon: IconName; href: string }[] = [
 ];
 
 /** `createHref` is where + goes; on a group's hub it names the group so the Create sheet starts with it. */
-export function PinnedTabBar({ createHref = '/create' }: { createHref?: string }) {
+export function PinnedTabBar({ createHref = '/create', current }: { createHref?: string; current?: 'Home' | 'Profile' }) {
   const insets = useSafeAreaInsets();
   const tall = insets.bottom > 0;
   const { session } = useAuth();
@@ -41,13 +41,15 @@ export function PinnedTabBar({ createHref = '/create' }: { createHref?: string }
   const item = ({ label, icon, href }: (typeof ITEMS)[number]) => {
     const spoken = label === 'Activity' && badge
       ? `Activity, ${badge} ${badge === 1 ? 'item needs' : 'items need'} your response` : label;
-    return <Pressable key={label} accessibilityRole="button" accessibilityLabel={spoken} onPress={open(href)}
+    const tint = label === current ? color.primary : color.textTertiary;
+    return <Pressable key={label} accessibilityRole="button" accessibilityLabel={spoken} accessibilityState={{ selected: label === current }}
+      onPress={open(href)}
       style={({ pressed }) => [styles.item, { paddingTop: tall ? ICON_TOP : COMPACT_ICON_TOP }, pressed && styles.pressed]}>
       <View style={styles.iconBox}>
-        <Icon name={icon} size={size.tabBarIcon} color={color.textTertiary} />
+        <Icon name={icon} size={size.tabBarIcon} color={tint} />
         {label === 'Activity' && badge > 0 && <View style={styles.badge}><Label style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Label></View>}
       </View>
-      <Label style={styles.label} maxFontSizeMultiplier={1.3}>{label}</Label>
+      <Label style={[styles.label, { color: tint }]} maxFontSizeMultiplier={1.3}>{label}</Label>
     </Pressable>;
   };
   return <View style={[styles.bar, { height: TABBAR_HEIGHT + insets.bottom }]}>

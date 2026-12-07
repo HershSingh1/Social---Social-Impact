@@ -1,5 +1,5 @@
 // Pure helpers for the Home screen (Figma 2.1, node 28:3386).
-import { closesIn, formatWhen, PLAN_TIME_ZONE, zoneAbbr } from '../../lib/time';
+import { closesIn, formatWhen, PLAN_TIME_ZONE } from '../../lib/time';
 import type { GroupSummary } from '../groups/overview';
 import { roundState, roundStepHref } from '../rounds/steps';
 import { buildPlansHub, type HubPick, type HubPlan } from '../plans/hub';
@@ -38,7 +38,7 @@ export function pickUpNext(plans: HubPlan[], now = new Date()): UpNext | null {
   return {
     id: next.id,
     title: next.experienceName,
-    when: `${formatWhen(next.startAt)} ${zoneAbbr(new Date(next.startAt))}`,
+    when: formatWhen(next.startAt),
     groupName: next.groupName,
   };
 }
