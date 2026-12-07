@@ -114,11 +114,10 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack, initialTab }: 
   const { openPick, plans, code } = extras.data;
   const isOwner = members.some(m => m.userId === userId && m.isOwner);
 
-  return <GroupFrame title={groupName || 'Group'} subtitle={members.length === 1 ? '1 member' : `${members.length} members`} gap={14}
+  return <><GroupFrame title={groupName || 'Group'} subtitle={members.length === 1 ? '1 member' : `${members.length} members`} gap={14}
     edges={['top']} onTitlePress={() => setTab('Lobby')} titleHint="Opens the Lobby tab with the members and group code"
     left={<NavIcon icon="chevron-left" label="Back" onPress={onBack} />}
     right={<NavIcon icon="ellipsis" label="Group menu" onPress={() => setMenu(true)} />}>
-    <Toast message={toast.message} icon={<Icon name="check" size={18} color={color.onPrimary} />} />
     {(roster.isError || extras.isError) && <ErrorState message="Couldn’t refresh this group. Showing what we loaded last." onRetry={retry} />}
 
     <Segmented options={TAB_OPTIONS} value={tab} onChange={setTab} />
@@ -162,10 +161,15 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack, initialTab }: 
 
     <GroupMenu groupId={groupId} userId={userId} visible={menu} onClose={() => setMenu(false)} onLeft={onBack}
       onNotice={toast.show} />
-  </GroupFrame>;
+  </GroupFrame>
+  <View pointerEvents="box-none" style={styles.toastDock}>
+    <Toast message={toast.message} icon={<Icon name="check" size={18} color={color.onPrimary} />} />
+  </View></>;
 }
 
 const styles = StyleSheet.create({
+  // Floats the toast above the tab bar, over the content, so it never moves the page.
+  toastDock: { position: 'absolute', left: 0, right: 0, bottom: space.lg },
   caption: { ...type.caption, color: color.textSecondary },
   secondary: { color: color.textSecondary },
   flex: { flex: 1 },

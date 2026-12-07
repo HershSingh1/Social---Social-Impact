@@ -1,6 +1,7 @@
 // Figma: Overlay/Toast in Lobby → Remind Sam (4192:3149): 12 x 16 padding, 10 pt gap, 14 pt corners, #431d2d fill,
 // an 18 pt check and Inter Medium 13 white text. It fades in and rises 8 pt (Reduce Motion: it just appears).
-// Screen readers hear it as a polite alert.
+// Screen readers hear it as a polite alert. It floats just above its container (a footer bar, or a dock at the bottom of
+// the screen) so showing it never moves the page under the person's finger (F33).
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, Text } from 'react-native';
 import { useReducedMotion } from './motion';
@@ -40,7 +41,7 @@ export function Toast({ message, icon }: { message: string | null; icon?: ReactN
 }
 
 const styles = StyleSheet.create({
-  toast: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: space.lg, paddingVertical: space.md,
+  toast: { position: 'absolute', bottom: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: space.lg, paddingVertical: space.md,
     borderRadius: 14, backgroundColor: color.primary, maxWidth: '100%', marginBottom: space.sm,
     boxShadow: [{ offsetX: 0, offsetY: 8, blurRadius: 24, color: 'rgba(66,28,46,0.09)' }, { offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(66,28,46,0.05)' }] },
   text: { ...type.subhead, color: color.onPrimary, flexShrink: 1 },

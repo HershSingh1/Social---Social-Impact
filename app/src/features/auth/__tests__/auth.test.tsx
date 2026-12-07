@@ -121,7 +121,7 @@ test('a plan link opened signed out is kept, so it opens after sign-in (D1)', ()
 });
 
 const typeInto = (label: string, text: string) => act(async () => { fireEvent.changeText(screen.getByLabelText(label), text); });
-const tap = (name: string) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
+const tap = (name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
 
 const fillProfile = async (over: Partial<Record<'Full name' | 'Username' | 'Age' | 'City', string>> = {}) => {
   const values = { 'Full name': 'Maya', Username: 'maya_k', Age: '', City: '', ...over };

@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
-jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+import { BUDGET_ERROR, budgetText, parseBudget } from '../defaults';
 
-import { BUDGET_ERROR, budgetText, parseBudget, SAVE_FAILED } from '../defaults';
+jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 
 test('the budget field takes dollars and cents, tolerates $ and commas, and refuses anything else', () => {
   expect(parseBudget('')).toEqual({ value: null });

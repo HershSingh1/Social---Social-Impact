@@ -12,10 +12,7 @@ import { formatCode, shareText, spokenCode, type Member } from './api';
 import { GroupFrame, NavIcon } from './GroupFrame';
 import { GroupMenu } from './GroupMenu';
 import { MemberRow, NO_LONGER_IN_GROUP } from './GroupRosterScreen';
-import { InviteFromContacts } from '../invites/InviteFromContacts';
-import { InviteMembers } from '../invites/InviteMembers';
 import { NotJoinedCard } from '../invites/NotJoinedCard';
-import { inviteMessage } from '../invites/message';
 import { fetchGroupExtras, groupExtrasKey, type GroupExtras } from './overview';
 import { useGroupRoster } from './useGroupRoster';
 import { Icon } from '@/ui/Icon';
@@ -34,7 +31,7 @@ type PanelProps = {
   onNotice: (message: string) => void;
 };
 
-/** 2.3 Group lobby's content: code, invites, who joined, who hasn't. The lobby screen and the hub's Lobby tab both render it. */
+/** 2.3 Group lobby's content (4332:8092): code with Copy and Share link, who joined, who hasn't. The lobby screen and the hub's Lobby tab both render it. */
 export function GroupLobbyPanel({ groupId, userId, groupName, members, code, isOwner, onNotice }: PanelProps) {
   return <>
     <Card>
@@ -50,9 +47,7 @@ export function GroupLobbyPanel({ groupId, userId, groupName, members, code, isO
             onPress={async () => { await Share.share({ message: shareText(groupName, code.code) }); }} />
         </View>
         <Label style={styles.caption}>Valid until {formatWhen(code.expiresAt)}</Label>
-        <InviteFromContacts message={inviteMessage(groupName, code.code)} />
       </> : <Label style={styles.secondary}>{isOwner ? 'No active code. Make a new one from the ⋯ menu when you want more people to join.' : 'No active code. The owner can make a new one.'}</Label>}
-      <InviteMembers groupId={groupId} userId={userId} />
     </Card>
 
     <Card style={styles.list}>
