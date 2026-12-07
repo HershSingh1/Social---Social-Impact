@@ -82,6 +82,10 @@ select is((select jsonb_agg(a -> 'approvals') from tally, jsonb_array_elements(t
   'Approvals still count the same people');
 select is((select t -> 'times' -> 0 -> 'free_count' from tally), '2'::jsonb,
   'Two of three are free for all of Friday 6-10 PM (Cy is busy at 6)');
+select is((select t -> 'times' -> 0 -> 'partial_free_count' from tally), '1'::jsonb,
+  'Cy is free for part of the time and is counted separately');
+select is((select t -> 'pending_reminders' from tally), '1'::jsonb,
+  'The organizer and the member who voted are both excluded from reminders');
 select is((select t -> 'times' -> 0 -> 'sessions' from tally), jsonb_build_array(jsonb_build_object(
     'experience_id', pg_temp.fx(101), 'start_at', '2026-12-12T01:00:00Z', 'end_at', '2026-12-12T03:00:00Z')),
   'Friday carries the show''s 7-9 PM session; the flexible pottery has none');
