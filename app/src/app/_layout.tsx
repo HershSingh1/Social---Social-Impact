@@ -42,7 +42,6 @@ export default function RootLayout() {
                 <Stack.Screen name="organizer/[id]" />
                 <Stack.Screen name="plan-link" />
                 <Stack.Screen name="round" />
-                <Stack.Screen name="pick/new" />
                 <Stack.Screen name="pick/[id]" />
                 <Stack.Screen name="suggest" />
                 <Stack.Screen name="settings" />

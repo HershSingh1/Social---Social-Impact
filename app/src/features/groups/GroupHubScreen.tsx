@@ -99,7 +99,7 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack, initialTab }: 
   const toast = useToast();
   const roster = useGroupRoster(groupId);
   const extras = useQuery({ queryKey: groupExtrasKey(groupId), queryFn: () => fetchGroupExtras(groupId), refetchInterval: 30_000 });
-  const round = useQuery({ queryKey: activeRoundKey(userId, groupId), queryFn: () => fetchActiveRound(groupId, userId) });
+  const round = useQuery({ queryKey: activeRoundKey(userId, groupId), queryFn: () => fetchActiveRound(groupId, userId), refetchInterval: 30_000 });
   const retry = async () => { await Promise.all([roster.refetch(), extras.refetch(), round.refetch()]); };
 
   if (roster.isPending || extras.isPending || round.isPending) return <Screen><Loading label="Loading this group…" /></Screen>;
@@ -127,13 +127,13 @@ export function GroupHubScreen({ groupId, userId, onOpen, onBack, initialTab }: 
       {round.data === undefined
         ? <ErrorState message="Couldn’t load what this group is planning." onRetry={async () => { await round.refetch(); }} />
         : round.data
-        ? <RoundStepsCard card={roundCard(round.data.round, round.data.quizSubmitted)} onOpen={onOpen} />
+        ? <RoundStepsCard card={roundCard(round.data.round, round.data.quizSubmitted, round.data.availabilitySubmitted, round.data.round.organizer_id === userId)} onOpen={onOpen} />
         : <Card style={styles.roundCard}>
           <Label accessibilityRole="header" style={type.title2}>Nothing being planned</Label>
           <Label style={styles.secondary}>Start a plan and the group picks what to do and when.</Label>
           <Button label="Start a plan" onPress={() => onOpen(`/round/new?group=${groupId}`)} />
         </Card>}
-      {openPick && <Card variant="dense">
+      {openPick && openPick.id !== round.data?.round.pick_id && <Card variant="dense">
         <LinkRow title={openPick.title} detail={`Vote open · ${closesIn(openPick.deadline)}`} onPress={() => onOpen(`/pick/${openPick.id}`)} />
       </Card>}
       <View style={styles.section}>

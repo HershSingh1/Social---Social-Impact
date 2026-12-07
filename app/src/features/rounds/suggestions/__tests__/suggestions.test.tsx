@@ -64,7 +64,7 @@ const flush = () => act(async () => { await new Promise(resolve => setTimeout(re
 const tap = async (name: string) => { await act(async () => { fireEvent.press(screen.getByRole('checkbox', { name })); }); await flush(); await flush(); };
 const filtersSent = () => mockRpc.mock.calls.filter(([fn]) => fn === 'list_round_suggestions').at(-1)?.[1].filters;
 const press = async (name: string | RegExp) => { await act(async () => { fireEvent.press(screen.getByRole('button', { name })); }); await flush(); await flush(); await flush(); };
-const handlers = () => ({ onBack: jest.fn(), onOpenExperience: jest.fn(), onChangeTime: jest.fn(), onVoteOpened: jest.fn() });
+const handlers = () => ({ onBack: jest.fn(), onChangeTime: jest.fn(), onVoteOpened: jest.fn() });
 
 async function show(viewerId = ORGANIZER, h = handlers()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -97,12 +97,12 @@ describe('3.5 Group suggestions', () => {
     expect(mockRequest).not.toHaveBeenCalled();
   });
 
-  test('a match chip shows only when the server has a percentage; a Community experience says Premium', async () => {
+  test('a match chip shows only when the server has a percentage; Community stays free', async () => {
     listItems = [{ ...COMEDY, match_pct: 94 }, { ...MARKET, kind: 'experience', area: null }];
     await show();
     expect(screen.getByText('94% match')).toBeTruthy();
     expect(screen.getAllByText(/% match/)).toHaveLength(1);
-    expect(screen.getByText('Premium')).toBeTruthy();
+    expect(screen.queryByText('Premium')).toBeNull();
     expect(screen.getByText('Free–$10 · Austin · Outdoors')).toBeTruthy();
   });
 
@@ -115,15 +115,13 @@ describe('3.5 Group suggestions', () => {
     expect(mockRequest).not.toHaveBeenCalled();
   });
 
-  test('kind and price chips combine, and All clears both', async () => {
+  test('kind chips filter suggestions, and All clears the filter', async () => {
     await show();
     expect(filtersSent()).toEqual({});
     await tap('Events');
     expect(filtersSent()).toEqual({ kind: 'event' });
-    await tap('Free');
-    expect(filtersSent()).toEqual({ kind: 'event', price: 'free' });
     await tap('Experiences');
-    expect(filtersSent()).toEqual({ kind: 'experience', price: 'free' });
+    expect(filtersSent()).toEqual({ kind: 'experience' });
     await tap('All');
     expect(filtersSent()).toEqual({});
   });
@@ -131,12 +129,14 @@ describe('3.5 Group suggestions', () => {
   test('a card opens the experience; Add to vote is its own control', async () => {
     const h = await show();
     await press(/^Cap City Comedy/);
-    expect(h.onOpenExperience).toHaveBeenCalledWith('exp-comedy');
+    expect(screen.getByRole('button', { name: 'Remove from vote' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Plan this' })).toBeNull();
+    await press('Back');
     await press('Add Farmers market + picnic to vote');
     expect(mockRpc).toHaveBeenCalledWith('set_round_shortlist',
       { round_id: 'round-1', experience_id: 'exp-market', selected: true, expected_version: 4 });
     expect(screen.getByRole('button', { name: 'Added to vote: Farmers market + picnic. Tap to remove' })).toBeTruthy();
-    expect(h.onOpenExperience).toHaveBeenCalledTimes(1);
+    expect(h.onBack).not.toHaveBeenCalled();
   });
 
   test('start vote retries a lost reply with the same client_key and the latest version', async () => {

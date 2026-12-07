@@ -1,17 +1,20 @@
 // Figma: 4223:5388 3.1 New Plan · 4171:1194 own idea · 4216:5053 own idea, find a time · 4171:1348 saved ideas ·
 // 4193:2533 voting deadline · 4193:2721 repeat · 4193:2864 sending (file 2kbelG2zUMSgjLrSy0YLUF).
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { Button, Card, ErrorState, Label, Loading, Overline, Screen, Segmented, Sheet, Tag, TextField } from '@/ui';
 import { color, minTap, radius, shadow, size, space, type } from '@/ui/theme';
 import { formatDateRange } from '@/lib/format';
+import { activeRoundKey } from '../../groups/hub';
+import { myGroupsKey } from '../../groups/overview';
+import { TimeField } from '../../plans/TimeField';
 import { detailLine, fetchIdeasPage, ideasKey, type IdeaCursor, type IdeaScope } from '../../bucket/ideas';
 import { fetchActiveRoundId, RoundError, roundErrorMessage } from '../api';
 import type { RepeatRule, StartRoundResult } from '../contract';
 import { fetchNewPlanContext, newPlanKey } from './context';
 import {
-  DEADLINE_LABEL, discardPlanDraft, loadPlanDraft, newPlanDraft, planAction, RANGE_LABEL, rangeDates, REPEAT_LABEL, savePlanDraft,
+  DEADLINE_LABEL, DEFAULT_PLAN_TITLE, deadlineInstant, deadlineLabel, discardPlanDraft, loadPlanDraft, newPlanDraft, planAction, RANGE_LABEL, rangeDates, REPEAT_LABEL, savePlanDraft, validCustomDeadline,
   type DeadlinePreset, type NewPlanDraft, type NewPlanMode, type RangePreset,
 } from './draft';
 import { sendRound } from './send';
@@ -25,7 +28,7 @@ type Props = {
   onClose: () => void; onStarted: (round: StartRoundResult) => void; onOpen: (href: string) => void;
 };
 type View3 = 'choose' | 'idea' | 'saved';
-type Picker = 'range' | 'deadline' | 'repeat' | null;
+type Picker = 'range' | 'deadline' | 'custom' | 'repeat' | null;
 const TIMING = [{ key: 'fixed', label: 'Pick a time' }, { key: 'find_time', label: 'Find a time' }] as const;
 
 const MODES: { mode: NewPlanMode; icon: IconName; title: string; line: string }[] = [
@@ -35,10 +38,12 @@ const MODES: { mode: NewPlanMode; icon: IconName; title: string; line: string }[
 ];
 
 export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClose, onStarted, onOpen }: Props) {
+  const client = useQueryClient();
   const context = useQuery({ queryKey: newPlanKey(userId, groupId), queryFn: () => fetchNewPlanContext(groupId, userId) });
   const [draft, setDraft] = useState<NewPlanDraft | null>(null);
   const [view, setView] = useState<View3>('choose');
   const [picker, setPicker] = useState<Picker>(null);
+  const [custom, setCustom] = useState<Date | null>(null);
   const [tab, setTab] = useState<'group' | 'mine'>('group');
   const [error, setError] = useState<{ field: string; message: string; activeRoundId?: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -77,10 +82,16 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
     const action = planAction(draft, groupIdeas.map(i => i.experienceId));
     if (action.kind === 'invalid') { setError({ field: action.field, message: action.message }); return; }
     if (action.kind === 'send_plan') { onOpen(action.href); return; }
+    if (draft.deadline === 'custom' && !validCustomDeadline(deadlineInstant('custom', now, draft.customDeadline), new Date())) {
+      setError({ field: 'form', message: 'Pick a voting deadline between 2 minutes and 30 days from now.' });
+      return;
+    }
     setSending(true);
     try {
       const round = await sendRound(userId, draft, action, new Date(), setDraft);
       await discardPlanDraft(userId, groupId); // again, in case the autosave of the sending state landed after
+      void client.invalidateQueries({ queryKey: myGroupsKey });
+      void client.invalidateQueries({ queryKey: activeRoundKey(userId, groupId) });
       onStarted(round);
     }
     catch (e) {
@@ -97,12 +108,28 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
   </View>;
   const frame = (title: string, back: boolean, body: ReactNode) => <RoundFrame title={title} subtitle={groupName} close={!back}
     onBack={back ? () => setView('choose') : onClose} footer={footer}>{body}</RoundFrame>;
-  const deadlineRow = <Row icon="clock" title="Voting deadline" line={DEADLINE_LABEL[draft.deadline]} onPress={() => setPicker('deadline')} />;
+  const deadlineRow = <Row icon="clock" title="Voting deadline" line={deadlineLabel(draft.deadline, now, draft.customDeadline)} onPress={() => setPicker('deadline')} />;
   const sheets = <>
     {picker === 'range' && <Choice title="Dates" value={draft.range} labels={RANGE_LABEL}
       onDone={range => { edit({ range: range as RangePreset }); setPicker(null); }} onClose={() => setPicker(null)} />}
-    {picker === 'deadline' && <Choice title="Voting deadline" value={draft.deadline} labels={DEADLINE_LABEL}
-      onDone={deadline => { edit({ deadline: deadline as DeadlinePreset }); setPicker(null); }} onClose={() => setPicker(null)} />}
+    {picker === 'deadline' && <Choice title="Voting deadline" value={draft.deadline} labels={{ ...DEADLINE_LABEL, tonight: deadlineLabel('tonight', now) }}
+      onDone={deadline => {
+        if (deadline === 'custom') {
+          setCustom(draft.customDeadline ? new Date(draft.customDeadline) : deadlineInstant('in_3_hours', now));
+          setPicker('custom');
+        } else {
+          edit({ deadline: deadline as DeadlinePreset });
+          setPicker(null);
+        }
+      }} onClose={() => setPicker(null)} />}
+    {picker === 'custom' && custom && <Sheet title="Custom voting deadline" visible onClose={() => setPicker(null)}>
+      <TimeField label="Deadline in Austin" value={custom.toISOString()} onChange={setCustom}
+        error={validCustomDeadline(custom, now) ? undefined : 'Choose a time between 2 minutes and 30 days from now.'} />
+      <Button label="Done" revised disabled={!validCustomDeadline(custom, now)} onPress={() => {
+        edit({ deadline: 'custom', customDeadline: custom.toISOString() });
+        setPicker(null);
+      }} />
+    </Sheet>}
     {picker === 'repeat' && <Choice title="Repeat" value={draft.repeat ?? 'none'} labels={REPEAT_LABEL}
       onDone={r => { edit({ repeat: r === 'none' ? null : r as RepeatRule }); setPicker(null); }} onClose={() => setPicker(null)} />}
   </>;
@@ -186,7 +213,7 @@ export function NewPlanScreen({ userId, groupId, experienceId, ideaTitle, onClos
     </Pressable>)}
     {draft.mode === 'decide' && <View style={styles.details}>
       <Overline>Details</Overline>
-      <TextField label="Plan name" revised value={draft.title} maxLength={80} placeholder="Saturday hangout" onChangeText={title => edit({ title })} />
+      <TextField label="Plan name" revised value={draft.title} maxLength={80} placeholder={DEFAULT_PLAN_TITLE} onChangeText={title => edit({ title })} />
       <Row icon="calendar" title="Find a time from calendars" line={rangeLine} onPress={() => setPicker('range')}
         trailing={<Switch accessibilityLabel="Find a time from calendars" value={draft.useCalendars !== false}
           onValueChange={useCalendars => edit({ useCalendars })} trackColor={{ true: color.primary, false: color.muted }} />} />

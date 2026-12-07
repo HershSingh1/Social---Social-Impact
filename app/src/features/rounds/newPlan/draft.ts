@@ -3,13 +3,14 @@
 // reused by every send and retry, so a lost reply never makes a second round (rule 3).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
+import { formatDate, formatTime } from '@/lib/format';
 import { fromChicagoLocal, PLAN_TIME_ZONE, toChicagoLocal } from '../../../lib/time';
 import { ROUND_LIMITS, type Id, type LocalDate, type RepeatRule, type StartRoundArgs } from '../contract';
 
 /** decide: Help us decide (quiz). idea: I already have an idea. saved: Pick from saved ideas. */
 export type NewPlanMode = 'decide' | 'idea' | 'saved';
 export type IdeaTiming = 'fixed' | 'find_time';
-export type DeadlinePreset = 'in_3_hours' | 'tonight' | 'tomorrow_noon';
+export type DeadlinePreset = 'in_3_hours' | 'tonight' | 'tomorrow_noon' | 'custom';
 export type RangePreset = 'this_weekend' | 'next_weekend' | 'next_7_days';
 
 export type NewPlanDraft = {
@@ -25,11 +26,13 @@ export type NewPlanDraft = {
   experienceIds: Id[];
   range: RangePreset;
   deadline: DeadlinePreset;
+  customDeadline?: string;
   repeat: RepeatRule | null;
   /** The exact request last sent with clientKey. A retry of the same form resends it byte for byte. */
   sent?: { fingerprint: string; args: StartRoundArgs };
 };
 
+export const DEFAULT_PLAN_TITLE = 'Saturday hangout';
 export const ROUND_DRAFT_PREFIX = 'sidequest.roundDraft:';
 const storageKey = (userId: string, groupId: string) => `${ROUND_DRAFT_PREFIX}${userId}:${groupId}`;
 
@@ -55,18 +58,22 @@ const addDays = (day: LocalDate, n: number): LocalDate => {
 };
 const weekday = (day: LocalDate) => new Date(`${day}T00:00:00Z`).getUTCDay();
 
-/** Austin calendar dates for a range choice. "This weekend" on a Sunday is just today. */
+/** Austin calendar dates for a range choice. Roll the current weekend when it can no longer fit a plan. */
 export function rangeDates(range: RangePreset, now: Date): { start: LocalDate; end: LocalDate } {
   const today = toChicagoLocal(now).slice(0, 10);
   if (range === 'next_7_days') return { start: today, end: addDays(today, 6) };
   const dow = weekday(today);
   const saturday = dow === 0 ? addDays(today, -1) : addDays(today, 6 - dow);
-  const start = range === 'next_weekend' ? addDays(saturday, 7) : saturday < today ? today : saturday;
-  return { start, end: range === 'next_weekend' ? addDays(saturday, 8) : addDays(saturday, 1) };
+  const sunday = addDays(saturday, 1);
+  const lastStartHour = ROUND_LIMITS.defaultDayEndHour - ROUND_LIMITS.defaultDurationMin / 60;
+  const lastStart = fromChicagoLocal(`${sunday}T${String(lastStartHour).padStart(2, '0')}:00`)!;
+  if (range === 'next_weekend' || now >= lastStart) return { start: addDays(saturday, 7), end: addDays(saturday, 8) };
+  return { start: saturday < today ? today : saturday, end: sunday };
 }
 
 /** The voting deadline as an instant. "Tonight" after 9 PM rolls to tomorrow night. */
-export function deadlineInstant(deadline: DeadlinePreset, now: Date): Date {
+export function deadlineInstant(deadline: DeadlinePreset, now: Date, customDeadline?: string): Date {
+  if (deadline === 'custom') return new Date(customDeadline ?? NaN);
   if (deadline === 'in_3_hours') return new Date(Math.ceil((now.getTime() + 3 * 3_600_000) / 60_000) * 60_000);
   const today = toChicagoLocal(now).slice(0, 10);
   if (deadline === 'tomorrow_noon') return fromChicagoLocal(`${addDays(today, 1)}T12:00`)!;
@@ -75,8 +82,23 @@ export function deadlineInstant(deadline: DeadlinePreset, now: Date): Date {
 }
 
 export const DEADLINE_LABEL: Record<DeadlinePreset, string> = {
-  in_3_hours: 'In 3 hours', tonight: 'Tonight at 9:00 PM', tomorrow_noon: 'Tomorrow at noon',
+  in_3_hours: 'In 3 hours', tonight: 'Tonight at 9:00 PM', tomorrow_noon: 'Tomorrow at noon', custom: 'Custom…',
 };
+export function deadlineLabel(preset: DeadlinePreset, now: Date, custom?: string): string {
+  if (preset === 'custom' && custom) {
+    const zone = { timeZone: PLAN_TIME_ZONE };
+    return `${formatDate(custom, zone)} at ${formatTime(custom, { ...zone, style: 'full' })}`;
+  }
+  if (preset === 'tonight' && toChicagoLocal(deadlineInstant(preset, now)).slice(0, 10) !== toChicagoLocal(now).slice(0, 10))
+    return 'Tomorrow at 9:00 PM';
+  return DEADLINE_LABEL[preset];
+}
+
+export function validCustomDeadline(deadline: Date, now: Date): boolean {
+  const lead = deadline.getTime() - now.getTime();
+  return lead >= 120_000 && lead <= 30 * 86_400_000;
+}
+
 export const REPEAT_LABEL: Record<RepeatRule | 'none', string> = {
   none: 'Does not repeat', weekly: 'Every week', every_2_weeks: 'Every other week', monthly: 'Every month',
 };
@@ -118,12 +140,12 @@ export function planAction(draft: NewPlanDraft, suggested: Id[] = []): NewPlanAc
 /** The start_round request. Answers are collected until halfway to the voting deadline (collect_by < vote_by). */
 export function startRoundArgs(draft: NewPlanDraft, action: Extract<NewPlanAction, { kind: 'start_round' }>, now: Date): StartRoundArgs {
   const { start, end } = rangeDates(draft.range, now);
-  const voteBy = deadlineInstant(draft.deadline, now);
-  const collectBy = new Date(Math.floor((now.getTime() + voteBy.getTime()) / 2 / 60_000) * 60_000);
+  const voteBy = deadlineInstant(draft.deadline, now, draft.customDeadline);
+  const collectBy = new Date(Math.floor((now.getTime() + voteBy.getTime()) / 2 / 1000) * 1000);
   const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
   return {
     client_key: draft.clientKey, group_id: draft.groupId, mode: action.mode,
-    title: draft.title.trim() || 'Group plan', description: draft.description.trim() || null,
+    title: draft.title.trim() || DEFAULT_PLAN_TITLE, description: draft.description.trim() || null,
     experience_ids: action.experienceIds, start_date: start, end_date: end, duration_min: ROUND_LIMITS.defaultDurationMin,
     time_zone: PLAN_TIME_ZONE, collect_by: iso(collectBy), vote_by: iso(voteBy), repeat_rule: draft.repeat,
     ...(draft.mode === 'decide' && draft.useCalendars === false && { use_calendars: false }),

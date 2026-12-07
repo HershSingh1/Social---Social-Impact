@@ -7,8 +7,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function routeFor(data: unknown): string {
   const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
   if (typeof d.plan_id === 'string' && UUID.test(d.plan_id)) return `/plan/${d.plan_id}`;
+  if (typeof d.round_id === 'string' && UUID.test(d.round_id)) {
+    return typeof d.pick_id === 'string' && UUID.test(d.pick_id) ? `/round/${d.round_id}/vote` : `/round/${d.round_id}`;
+  }
   if (typeof d.pick_id === 'string' && UUID.test(d.pick_id)) return `/pick/${d.pick_id}`;
-  if (typeof d.round_id === 'string' && UUID.test(d.round_id)) return `/round/${d.round_id}`;
   if (typeof d.group_id === 'string' && UUID.test(d.group_id)) return `/groups/${d.group_id}`;
   return '/';
 }

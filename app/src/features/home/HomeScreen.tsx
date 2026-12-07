@@ -1,5 +1,5 @@
 // Figma: 4322:7392 2.1 Home · revised · parity (file 2kbelG2zUMSgjLrSy0YLUF), which wins over 4208:4869.
-// The bell opens Activity. Left out: the "Add your availability" row (round progress on Home is not wired yet).
+// The bell opens Activity.
 // The parity frame draws no "All plans", no "View plan" button (the whole Up next card opens the plan), no + on Your groups
 // and no Join with code or Manage groups: "See all" opens the group list and Join with code lives in the + menu.
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -10,7 +10,7 @@ import { AvatarStack, Button, Card, ErrorState, Label, Loading, Tag } from '@/ui
 import { color, screenGradient, inset, minTap, radius, space, type } from '@/ui/theme';
 import { useMyGroups } from '../groups/useMyGroups';
 import { usePlansHubQuery } from '../plans/usePlansHub';
-import { goingLabel, greeting, groupState, needsInput, pickUpNext, todayLine, type NeedsInputItem } from './home';
+import { goingLabel, greeting, groupState, needsInput, pickUpNext, roundNeedsInput, todayLine, type NeedsInputItem } from './home';
 import { useDisplayName, useHomeRealtime, useUpNextDetails } from './useHome';
 import { Icon, type IconName } from '@/ui/Icon';
 
@@ -77,11 +77,12 @@ export default function HomeScreen({ userId }: { userId: string }) {
   // Home stays mounted behind the other tabs, so a group added somewhere else (another device, an admin seed)
   // showed up on Profile and Manage groups but not here. Look again whenever the tab comes back.
   const { refetch: refetchGroups } = groups;
-  useFocusEffect(useCallback(() => { void refetchGroups(); }, [refetchGroups]));
+  const { refetch: refetchHub } = hub;
+  useFocusEffect(useCallback(() => { void refetchGroups(); void refetchHub(); }, [refetchGroups, refetchHub]));
 
   const now = new Date();
   const upNext = useMemo(() => (hub.data ? pickUpNext(hub.data.plans) : null), [hub.data]);
-  const needs = useMemo(() => (hub.data ? needsInput(hub.data) : []), [hub.data]);
+  const needs = [...roundNeedsInput(groups.data ?? [], userId), ...(hub.data ? needsInput(hub.data) : [])];
 
   async function refresh() {
     setRefreshing(true);
@@ -122,10 +123,12 @@ export default function HomeScreen({ userId }: { userId: string }) {
           </>}
       </View>
 
-      {hub.data && <View style={styles.needsSection}>
+      {(hub.data || !!needs.length) && <View style={styles.needsSection}>
         <Heading title="Needs your input" aside={<Label accessibilityLabel={`${needs.length} waiting`} style={[type.subhead, styles.secondary]}>{needs.length}</Label>} />
         <Card style={styles.needsCard}>
-          {needs.length === 0
+          {needs.length === 0 && groups.isPending ? <Loading label="Checking what needs your input…" />
+            : needs.length === 0 && !groups.data ? <ErrorState message="Couldn’t check your group plans." onRetry={retryGroups} />
+            : needs.length === 0
             ? <Label style={[type.callout, styles.secondary, styles.needsEmpty]}>You’re all caught up. Nothing is waiting on you.</Label>
             : needs.map((item, index) => <NeedsRow key={item.key} item={item} divider={index > 0}
               onPress={() => router.push(item.href as never)} />)}
@@ -150,7 +153,7 @@ export default function HomeScreen({ userId }: { userId: string }) {
                 <Button label="New group" size="small" onPress={() => router.push('/groups/new')} />
               </View>
               : groups.data.map(group => {
-                const state = groupState(group);
+                const state = groupState(group, now.getTime(), userId);
                 return <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`${group.name}, ${state}`}
                   onPress={() => router.push(`/groups/${group.id}`)} style={styles.groupRow}>
                   <IconTile name="users" tile={44} corner={radius.md} />

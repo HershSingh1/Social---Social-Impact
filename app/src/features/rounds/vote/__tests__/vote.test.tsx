@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -74,7 +74,10 @@ async function pickAndSubmit() {
   await press('Submit vote');
 }
 
+afterEach(() => { jest.restoreAllMocks(); });
+
 beforeEach(() => {
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-13T18:00:00Z'));
   mockRpc.mockReset(); mockKey = 0; mockFailing.clear();
   tally = { stage: 'voting', vote_by: inMinutes(5 * 60 + 12), eligible: 6, voted: 4, totals_version: 2, version: 6, result: null,
     activities: [{ experience_id: 'exp-comedy', approvals: 4, voter_ids: ['user-maya', 'user-jo', 'user-ana', 'user-hal'] },
@@ -188,6 +191,7 @@ describe('3.6 Vote', () => {
     await press('Built-in tie-breaker');
     expect(screen.getByText(/Most votes wins/)).toBeTruthy();
     await press('Got it');
+    await press('Vote menu');
     await press('Close vote');
     expect(mockRpc).not.toHaveBeenCalledWith('close_round_vote', expect.anything());
     await press('Close vote now');

@@ -10,6 +10,7 @@ import { Button, Card, Empty, ErrorState, Loading, RefreshNotice } from '@/ui';
 import { color, radius, size, space, type } from '@/ui/theme';
 import type { AvailabilityStatus, Id } from '../contract';
 import { roundSubtitle, RoundCommandError, useOwnAnswers, useRoundMeta, useRoundSlots, useSaveAvailability } from './api';
+import { useClock } from '../useClock';
 import { AvailabilityGrid } from './AvailabilityGrid';
 import { MineGroupSwitch, RoundFrame } from './RoundFrame';
 import { Icon } from '@/ui/Icon';
@@ -26,8 +27,8 @@ export function saveErrorMessage(error: unknown): string {
   }
 }
 
-export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup }: {
-  viewerId: Id; roundId: Id; onBack: () => void; onShowGroup: () => void;
+export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup, onSaved }: {
+  viewerId: Id; roundId: Id; onBack: () => void; onShowGroup: () => void; onSaved?: () => void;
 }) {
   const meta = useRoundMeta(viewerId, roundId);
   const slots = useRoundSlots(viewerId, roundId);
@@ -51,10 +52,13 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
     setSaved(false);
   }
 
+  const now = useClock();
+  const futureSlots = slots.data?.filter(slot => Date.parse(slot.start_at) > now);
+
   async function submit() {
     if (!mine.data) return;
     try {
-      await save.mutateAsync({ changes, expectedVersion: mine.data.answerVersion, mutationId });
+      await save.mutateAsync({ changes: changes.filter(change => slots.data?.some(slot => slot.id === change.slot_id && Date.parse(slot.start_at) > Date.now())), expectedVersion: mine.data.answerVersion, mutationId });
     } catch (error) {
       // The draft is untouched. A stale version is refetched so the next tap sends the current one.
       if (error instanceof RoundCommandError && error.command.code === 'stale_answer') await mine.refetch();
@@ -63,6 +67,7 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
     setDraft({});
     setMutationId(randomUUID());
     setSaved(true);
+    onSaved?.();
   }
 
   const subtitle = meta.data ? roundSubtitle(meta.data) : undefined;
@@ -76,7 +81,7 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
       ? <ErrorState title="Couldn’t load your times" message="Check your connection and try again."
         onRetry={async () => { await Promise.all([meta.refetch(), slots.refetch(), mine.refetch()]); }} />
       : <Loading label="Loading your times…" />;
-  } else if (slots.data.length === 0) {
+  } else if (!futureSlots?.length) {
     body = <Empty title="No times to mark" description="This round has no hours to choose from." />;
   } else {
     body = <>
@@ -87,13 +92,15 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
         <LegendSwatch style={styles.swatchBusy} label={syncedFromCalendar ? 'Busy (calendar)' : 'Busy'} />
         <LegendSwatch style={styles.swatchUnset} label="Not set" />
       </View>
-      <AvailabilityGrid mode="edit" cells={slots.data} timeZone={meta.data.time_zone} onDragActive={setDragging}
+      <AvailabilityGrid mode="edit" cells={futureSlots} timeZone={meta.data.time_zone} onDragActive={setDragging}
         statusOf={id => draft[id] ?? answers[id]?.status ?? null} onPaint={paint} />
       <Card>
         <View style={styles.noteRow}>
           <Icon name="calendar" size={size.mapIcon + 2} color={color.text} accessible={false} />
           <View style={styles.noteText}>
-            {syncedFromCalendar && <Text style={type.subhead}>Busy times synced from your calendar</Text>}
+            {meta.data.use_calendars !== false && <Text style={type.subhead}>
+              {syncedFromCalendar ? 'Busy times synced from your calendar' : 'Calendar sync'}
+            </Text>}
             <Text style={styles.secondary}>Tap or drag to mark when you’re free</Text>
           </View>
         </View>
@@ -105,7 +112,7 @@ export function MarkAvailabilityScreen({ viewerId, roundId, onBack, onShowGroup 
   }
 
   return <RoundFrame title="When are you free?" subtitle={subtitle} onBack={onBack} scrollEnabled={!dragging}
-    footer={ready ? <Button label="Save availability" loading={save.isPending} revised
+    footer={ready && futureSlots?.length ? <Button label="Save availability" loading={save.isPending} revised
       disabled={!changes.length && !firstSave} errorMessage={saveErrorMessage} onPress={submit} /> : undefined}>
     <MineGroupSwitch value="mine" onChange={onShowGroup} />
     {body}

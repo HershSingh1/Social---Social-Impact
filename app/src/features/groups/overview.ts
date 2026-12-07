@@ -1,5 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import { avatarUrl } from '../../lib/avatar';
+import { type RoundProgress, roundState } from '../rounds/steps';
+import { ACTIVE_STAGES } from '../rounds/contract';
 import { closesIn, formatWhen } from '../../lib/time';
 
 export type Person = { id: string; name: string; uri?: string };
@@ -8,7 +10,7 @@ export type PlanItem = { id: string; name: string; startAt: string };
 /** `openPick` and `nextPlan` are what `next` was made from, for screens that word it their own way (Home). */
 export type GroupSummary = {
   id: string; name: string; memberCount: number; faces: Person[]; next: string;
-  openPick?: OpenPick; nextPlan?: PlanItem;
+  openPick?: OpenPick; nextPlan?: PlanItem; round?: RoundProgress;
 };
 /** An upcoming plan as the group hub lists it (2.4): photo, and how many said going or maybe. */
 export type UpcomingPlan = PlanItem & { imageUrl: string | null; going: number; maybe: number };
@@ -33,9 +35,9 @@ export async function profileCards(ids: string[]): Promise<Map<string, Person>> 
 }
 
 async function openPicks(groupIds: string[]): Promise<(OpenPick & { groupId: string })[]> {
-  const rows = check(await supabase.from('picks').select('id, group_id, title, deadline')
-    .in('group_id', groupIds).eq('state', 'open')) as { id: string; group_id: string; title: string; deadline: string }[];
-  return (rows ?? []).map(r => ({ id: r.id, groupId: r.group_id, title: r.title, deadline: r.deadline }));
+  const rows = check(await supabase.from('picks').select('id, group_id, title, deadline, round:planning_rounds!planning_rounds_pick_id_fkey(id)')
+    .in('group_id', groupIds).eq('state', 'open')) as { id: string; group_id: string; title: string; deadline: string; round?: { id: string } | { id: string }[] | null }[];
+  return (rows ?? []).filter(row => Array.isArray(row.round) ? row.round.length === 0 : !row.round).map(r => ({ id: r.id, groupId: r.group_id, title: r.title, deadline: r.deadline }));
 }
 
 /** Sent plans the viewer can read (RLS returns only plans they're invited to), soonest first, past ones dropped. */
@@ -69,15 +71,24 @@ export async function fetchMyGroups(userId: string, now = Date.now()): Promise<G
     .is('removed_at', null).eq('blocked', false)) as { group_id: string }[];
   const ids = (mine ?? []).map(m => m.group_id);
   if (ids.length === 0) return [];
-  const [groups, members, picks, plans] = await Promise.all([
+  const [groups, members, picks, plans, roundsResult] = await Promise.all([
     supabase.from('groups').select('id, name').in('id', ids).is('archived_at', null).order('name'),
     supabase.from('group_members').select('group_id, user_id').in('group_id', ids)
       .is('removed_at', null).eq('blocked', false).order('joined_at'),
     openPicks(ids),
     upcomingPlans(ids, now),
+    supabase.from('planning_rounds').select(
+      'id,group_id,title,stage,mode,organizer_id,pick_id,collect_by,vote_by,round_members(quiz_submitted_at,availability_submitted_at)')
+      .in('group_id', ids).in('stage', [...ACTIVE_STAGES]).eq('round_members.user_id', userId),
   ]);
   const groupRows = check(groups) as { id: string; name: string }[];
   const memberRows = check(members) as { group_id: string; user_id: string }[];
+  const rounds = check(roundsResult) as (Omit<RoundProgress, 'voted'> & { group_id: string })[];
+  const votes = rounds.filter(round => round.stage === 'voting').map(round => round.id);
+  const ballots = votes.length > 0
+    ? check(await supabase.from('round_ballots').select('round_id').in('round_id', votes).eq('user_id', userId))
+    : [];
+  const voted = new Set(ballots.map(ballot => ballot.round_id));
   const byGroup = new Map<string, string[]>();
   for (const row of memberRows) byGroup.set(row.group_id, [...(byGroup.get(row.group_id) ?? []), row.user_id]);
   // Up to four faces per group, as in Figma.
@@ -86,11 +97,14 @@ export async function fetchMyGroups(userId: string, now = Date.now()): Promise<G
   return groupRows.map(g => {
     const people = byGroup.get(g.id) ?? [];
     const pick = picks.find(p => p.groupId === g.id);
+    const current = rounds.find(r => r.group_id === g.id);
+    const round = current && { ...current, voted: voted.has(current.id) };
     const plan = plans.find(p => p.groupId === g.id);
     return {
       id: g.id, name: g.name, memberCount: people.length,
       faces: people.slice(0, 4).map(id => cardOf.get(id) ?? { id, name: 'Member' }),
-      next: nextItem(pick, plan, now),
+      next: round ? roundState(round, now, userId) : nextItem(pick, plan, now),
+      ...(round && { round }),
       openPick: pick && { id: pick.id, title: pick.title, deadline: pick.deadline },
       nextPlan: plan && { id: plan.id, name: plan.name, startAt: plan.startAt },
     };

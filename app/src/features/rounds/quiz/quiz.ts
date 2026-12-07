@@ -79,7 +79,7 @@ export const allAnswered = (activities: readonly QuizActivity[], answers: QuizAn
   activities.length > 0 && activities.every(a => answers[a.id]);
 
 /** "4 of 6 friends have finished". */
-export const completionText = (completed: number, eligible: number) => formatProgress(completed, eligible, 'friends have finished');
+export const completionText = (completed: number, eligible: number) => formatProgress(completed, eligible, eligible === 1 ? 'friend has finished' : 'friends have finished');
 
 /** After a stale_answer: the server's answers, with the answers on this phone that never reached it on top. */
 export const rebase = (server: QuizAnswers, unsent: QuizAnswers): QuizAnswers => ({ ...server, ...unsent });

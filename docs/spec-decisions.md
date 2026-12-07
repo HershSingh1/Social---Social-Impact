@@ -31,6 +31,11 @@ Status: **Open** (default in use, decision pending) · **Decided** · **Changed*
 | D25 | **Google Calendar sync ships, and Premium is only a visual label.** Every signed-in user can browse the Community list and map, open details, plan with their group and share experiences ([Discover · Community](https://www.figma.com/design/2kbelG2zUMSgjLrSy0YLUF?node-id=4174-1178), [6.5 Calendar & notifications](https://www.figma.com/design/2kbelG2zUMSgjLrSy0YLUF?node-id=4169-491)). | Entering Community goes straight to the feature. There is no purchase, subscription, entitlement, pricing or restore flow; [Upgrade to Premium](https://www.figma.com/design/2kbelG2zUMSgjLrSy0YLUF?node-id=4174-1761) may appear as dismissible information. Equal access is tested with two ordinary accounts, including direct links. P2 revenue stays on hold (D3). | Approved for the Figo build; recorded Dec 2 |
 | D26 | **The group midpoint appears only with at least 3 active location opt-ins.** Each fix expires after 24 hours. Expired and revoked shares are excluded from both map pins and the midpoint. | The existing build also requires the viewer to share before seeing group pins, stores locations at roughly 1 km precision, limits updates to once every 30 seconds and labels pins with initials. Event detail shows eligible friends’ names and the aggregate total. Other viewers see the total. | Threshold and expiry approved in TEC-176 on Dec 2. Event detail visibility approved in Figma draft 4263:7260. |
 
+## December 6 Figo QA decisions
+
+- **Voting organizer actions (decision 8).** Put Close vote in the organizer’s ••• menu at the top of the vote screen. The existing confirmation sheet opens from that menu.
+- **Community stays free (decision 5).** Use the Community name and remove Premium wording from vote suggestions. Community features have the same access as before.
+
 D4–D6 (fresh start from Figma, the `v2-figma` branch, Linear as tracker) are process decisions recorded in the Decision Register only.
 
 ## Agreed working rules (Decision Register verdicts, Nov 10)

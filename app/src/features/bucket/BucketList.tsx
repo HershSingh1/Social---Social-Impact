@@ -41,8 +41,6 @@ export function BucketList({ groupId, userId }: { groupId: string; userId: strin
             <Button label="Plan" size="small" variant="secondary" accessibilityLabel={`Start a plan for ${experience.name}`}
               onPress={() => router.push(draftHref({ groupId, experienceId: item.experienceId }) as Href)} />
           </View>
-          <Button label="Start a pick" size="compact" variant="text" accessibilityLabel={`Start a pick with ${experience.name}`}
-            onPress={() => router.push({ pathname: '/pick/new', params: { experienceId: item.experienceId, groupId } } as Href)} />
         </View>;
       })}
   </Card>;

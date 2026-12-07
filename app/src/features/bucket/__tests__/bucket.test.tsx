@@ -73,12 +73,11 @@ test('Bucket list: loading, then most wanted first with counts, never names', as
   expect(screen.getByText(/Crafts/)).toBeTruthy();
 });
 
-test('Start a pick opens the builder with the activity and the group; Start a plan opens a draft for that group', async () => {
+test('the legacy pick action is retired; Plan opens a draft for that group', async () => {
   mockRpc.mockResolvedValueOnce({ data: [{ experience_id: 'kayak', want_count: 2, user_ids: [] }], error: null });
   await render(wrap(client(() => {}), <BucketList groupId="g1" userId="me" />));
   await screen.findByText('Kayak on Lady Bird Lake');
-  await press('button', 'Start a pick with Kayak on Lady Bird Lake');
-  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/pick/new', params: { experienceId: 'kayak', groupId: 'g1' } });
+  expect(screen.queryByRole('button', { name: /Start a pick/ })).toBeNull();
   await press('button', 'Start a plan for Kayak on Lady Bird Lake');
   expect(String(mockPush.mock.calls.at(-1)?.[0])).toContain('g1');
   expect(String(mockPush.mock.calls.at(-1)?.[0])).toContain('kayak');

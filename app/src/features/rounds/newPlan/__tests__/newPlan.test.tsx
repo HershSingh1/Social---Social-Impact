@@ -6,7 +6,7 @@ import type { StartRoundArgs } from '../../contract';
 import { ACTORS, CATALOG, GROUP_ID, NOW, START_ROUND } from '../../fixtures/golden';
 import { RoundError } from '../../api';
 import { roundStep } from '../../steps';
-import { loadPlanDraft, newPlanDraft, planAction, savePlanDraft, startRoundArgs, type NewPlanDraft } from '../draft';
+import { loadPlanDraft, newPlanDraft, planAction, deadlineLabel, rangeDates, savePlanDraft, startRoundArgs, type NewPlanDraft } from '../draft';
 import { requestFor, sendRound } from '../send';
 import { NewPlanScreen } from '../NewPlanScreen';
 
@@ -151,7 +151,7 @@ test('Help us decide sends a quiz over the group’s ideas', async () => {
   await fireEvent.press(await screen.findByText('Send quiz to 1 member'));
   await waitFor(() => expect(onStarted).toHaveBeenCalledWith(expect.objectContaining({ round_id: 'round-1' })));
   const [, args] = mockRpc.mock.calls.find(([fn]) => fn === 'start_round')!;
-  expect(args).toMatchObject({ mode: 'quiz', group_id: GROUP_ID, experience_ids: quizIds, title: 'Group plan' });
+  expect(args).toMatchObject({ mode: 'quiz', group_id: GROUP_ID, experience_ids: quizIds, title: 'Saturday hangout' });
 });
 
 test('an own idea at a set time opens the send_plan draft, not start_round', async () => {
@@ -237,4 +237,17 @@ test('a saved request whose deadlines have passed is replaced with one made from
   expect(sentArgs).toHaveLength(2);
   expect(sentArgs[1].client_key).not.toBe(sentArgs[0].client_key);
   expect(Date.parse(sentArgs[1].collect_by)).toBeGreaterThan(now.getTime());
+});
+
+test('Sunday night rolls the weekend and names the actual deadline day', () => {
+  const now = new Date('2026-12-07T04:11:00Z');
+  expect(rangeDates('this_weekend', now)).toEqual({ start: '2026-12-12', end: '2026-12-13' });
+  expect(deadlineLabel('tonight', now)).toBe('Tomorrow at 9:00 PM');
+});
+
+test('a custom voting deadline goes to the server as a UTC instant', () => {
+  const draft = { ...newPlanDraft(GROUP_ID), deadline: 'custom' as const, customDeadline: '2026-12-07T23:15:00.000Z' };
+  const result = startRoundArgs(draft, { kind: 'start_round', mode: 'quiz', experienceIds: [] }, new Date('2026-12-07T18:00:00Z'));
+  expect(result.vote_by).toBe('2026-12-07T23:15:00Z');
+  expect(Date.parse(result.collect_by)).toBeLessThan(Date.parse(result.vote_by));
 });

@@ -75,7 +75,7 @@ test('opens at the next unanswered card and answers go to this round only, never
   const onBack = await open();
   expect(await screen.findByText('Question 2 of 3')).toBeTruthy();
   expect(screen.getByText(CATALOG.fridayOnlyShow.name)).toBeTruthy();
-  expect(screen.getByText('1 of 2 friends have finished')).toBeTruthy();
+  expect(screen.getByText('1 of 1 friend has finished')).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('No'));
   await waitFor(() => expect(quizCalls()).toHaveLength(1));
   await fireEvent.press(await screen.findByLabelText('Maybe'));
@@ -85,7 +85,7 @@ test('opens at the next unanswered card and answers go to this round only, never
     { round_id: ROUND_ID, answers: [{ experience_id: park, value: 'maybe' }], complete: true, expected_answer_version: 2 },
   ]);
   expect(mockRpc.mock.calls.map(([fn]) => fn)).not.toContain('set_interests');
-  expect(screen.getByText('2 of 2 friends have finished')).toBeTruthy();
+  expect(screen.getByText('1 of 1 friend has finished')).toBeTruthy();
   await fireEvent.press(screen.getByText('Back to Friday Crew'));
   expect(onBack).toHaveBeenCalledWith(GROUP_ID);
 });
@@ -108,7 +108,7 @@ test('a finished quiz opens on the done view', async () => {
   seed(START_ROUND.experience_ids.map(experience_id => ({ experience_id, value: 'yes' })), 3, true);
   await open();
   expect(await screen.findByText('Quiz done')).toBeTruthy();
-  expect(screen.getByText('2 of 2 friends have finished')).toBeTruthy();
+  expect(screen.getByText('1 of 1 friend has finished')).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalled();
 });
 test('the avatar stack names who has finished', async () => {
