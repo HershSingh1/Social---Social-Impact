@@ -143,13 +143,12 @@ test('with no feedback yet the plan offers to rate it', async () => {
   expect(onOpen).toHaveBeenCalledWith(true);
 });
 
-test('saying Yes to Did you go? opens the feedback sheet, and Skip does not', async () => {
-  const mount = () => render(wrap(<OutingPrompts planId="p1" planName="Sketch and stroll" userId="me" endAt="2026-11-14T22:00:00Z"
-    now={Date.parse('2026-11-15T01:00:00Z')} isOrganizer={false} isGoing />));
-  await mount();
-  await screen.findByText('Did you go?');
-  mockAttended = 'yes';
-  await press('Yes');
+test('right after the end, Rate this outing opens the feedback sheet with no Did you go? first (F39)', async () => {
+  await render(wrap(<OutingPrompts planId="p1" planName="Sketch and stroll" userId="me" endAt="2026-11-14T22:00:00Z"
+    now={Date.parse('2026-11-14T22:00:00Z')} isOrganizer={false} isGoing />));
+  await screen.findByRole('button', { name: 'Rate this outing' });
+  await press('Rate this outing');
+  expect(screen.queryByText('Did you go?')).toBeNull();
   expect(await screen.findByText('How was Sketch and stroll?')).toBeTruthy();
 });
 

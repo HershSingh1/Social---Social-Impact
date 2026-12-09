@@ -182,3 +182,14 @@ From the December 6 QA (`figo-qa-2026-12-06/report.html`, F13 to F17, F31, F33, 
 | P4-4 | Where does the name Figo appear? | In everything people see, including permission prompts and the app's display name. The bundle ID, the `sidequest` URL scheme and storage keys stay, so installed apps, shared links and saved state keep working. |
 | P4-5 | How do you add a bucket list idea? | 4199:4471: a title and at most one detail picked from Cost, How many or Ends on. The sheet no longer searches Discover; saving from a Discover listing still links the listing. |
 | P4-6 | How does Home show a plan's time? | Without the CST or CDT suffix (4332:7963). Times are still formatted in Austin time; showing them in the viewer's own zone (rule 4) is a separate change. |
+
+## Figo QA package 3: the plan page (Dec 7)
+
+From the December 6 QA (`figo-qa-2026-12-06/report.html`, F06, F19 and F39) and Noah's decisions that day.
+
+| # | Question | Decision |
+| --- | --- | --- |
+| P3-1 | Which plans take Maybe? | Every plan. The plan page answers Yes, Maybe or No through `respond_v2`, which now accepts `maybe` on any plan, not only plans a round made (D22). The older `respond` RPC is unchanged for clients that haven't updated. The event log keeps `status` for going and cant_go only, so a Maybe answer is logged as `value: maybe`. |
+| P3-2 | When can people rate a plan, and do they first say whether they went? | **Spec change.** Rating opens when the plan ends, not two hours later, and "Did you go?" is no longer asked. Anyone still invited who answered Going can rate it; saving a rating records attendance as yes unless they already answered No. `report_outing` and `report_attendance` accept answers from the end time on. A person who answered "Did you go?" before this keeps that answer and can change it. Group history counts Going as having gone when there is no attendance answer. Migration `20261212000100_plan_page_maybe_and_rating.sql`. |
+| P3-3 | Is there still a separate page for a plan a round made? | No. `/plan/[id]` and `/round/[id]/plan` both open the one plan page (4223:5688). The tag says "Confirmed by group vote" for a plan a vote made, otherwise "Proposed by you" or "Proposed by <organizer>" (4371:22433). Add to calendar, Edit plan and Cancel plan moved into the ••• menu (4387:9667); repeat, invitees and nudge stay under Manage plan. |
+| P3-4 | What does the Activity badge count? | Activity's New rows (`list_activity`'s `unread_count`). The tab badge, the dot on Home's bell and the New section read that one count, so they agree. Before, the badge counted plans and votes waiting on an answer. |

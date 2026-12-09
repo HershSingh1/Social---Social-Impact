@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import type { ReactNode } from 'react';
 import type { ActivityItem, ActivityPage } from '../api';
 import ActivityScreen from '../ActivityScreen';
-import { ago, sections, toRow } from '../model';
+import { ago, localWhen, sections, toRow } from '../model';
 
 type Result = { data: unknown; error: { message: string } | null };
 const mockRpc = jest.fn<(fn: string, args: Record<string, unknown>) => Promise<Result>>();
@@ -73,6 +73,18 @@ test('a row the viewer lost access to has no target and no names', () => {
   const row = toRow(gone, NOW);
   expect(row).toMatchObject({ title: 'No longer available', available: false, href: null, action: null, person: null });
   expect(JSON.stringify(row)).not.toMatch(/Maya|Sketch|Crew/);
+});
+
+test('a plan’s time carries its date, a missing organizer is left out, and a cancelled plan says so (F19)', () => {
+  // The device's own zone: noon UTC is Wednesday from Hawaii to Japan, so CI in UTC and a laptop in Austin agree.
+  expect(localWhen('2026-12-09T12:00:00Z')).toMatch(/^Wed, Dec 9 · \d{1,2} (AM|PM)$/);
+  expect(localWhen('2026-12-09T12:30:00Z')).toMatch(/^Wed, Dec 9 · \d{1,2}:30 (AM|PM)$/);
+  const orphan = toRow({ ...invite, actor_name: null }, NOW);
+  expect(orphan.title).toBe('You’re invited to Sketch and stroll');
+  expect(orphan.person).toBeNull();
+  const cancelled = toRow({ ...invite, my_status: 'going', target_state: 'cancelled' }, NOW);
+  expect(cancelled.detail).toContain('cancelled');
+  expect(cancelled.detail).not.toContain('you’re going');
 });
 
 test('unread rows sit under New, the rest under Earlier, and an empty list has no sections', () => {

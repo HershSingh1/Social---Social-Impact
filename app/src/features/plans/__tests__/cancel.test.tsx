@@ -48,8 +48,10 @@ describe('cancelPlan', () => {
 });
 
 describe('cancel sheet', () => {
+  const onClose = jest.fn();
   const show = async (onCancelled = jest.fn()) => {
-    await render(<CancelPlanSheet planId="p1" organizerName="Maya" invited={4} visible onClose={() => {}} onCancelled={onCancelled} />);
+    onClose.mockClear();
+    await render(<CancelPlanSheet planId="p1" organizerName="Maya" invited={4} visible onClose={onClose} onCancelled={onCancelled} />);
     return onCancelled;
   };
   const press = (name: string | RegExp) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
@@ -75,7 +77,7 @@ describe('cancel sheet', () => {
     const onCancelled = await show();
     await check('Weather');
     await press('Continue');
-    expect(screen.getByText('Everyone invited will see: Maya cancelled this plan: Weather.')).toBeTruthy();
+    expect(screen.getByText(/^Everyone invited will see: Maya cancelled this plan: Weather\. /)).toBeTruthy();
     expect(screen.getByText(/3 people will be told/)).toBeTruthy();
     expect(cancelCalls()).toHaveLength(0);
     await press('Cancel plan');
@@ -83,13 +85,15 @@ describe('cancel sheet', () => {
     expect(onCancelled).toHaveBeenCalled();
   });
 
-  test('Keep plan goes back without cancelling', async () => {
+  test('Keep plan closes without cancelling, from the reasons or the confirmation (4387:9904, 4387:10010)', async () => {
     await show();
+    await press('Keep plan');
+    expect(onClose).toHaveBeenCalledTimes(1);
     await check('Venue closed');
     await press('Continue');
     await press('Keep plan');
+    expect(onClose).toHaveBeenCalledTimes(2);
     expect(cancelCalls()).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
   });
 
   test('a lost connection keeps the choice and lets the organizer try again', async () => {

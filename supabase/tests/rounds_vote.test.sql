@@ -246,8 +246,8 @@ insert into plan_revisions values (pg_temp.fx(90), 1, now() + interval '3 days',
 insert into rsvps values (pg_temp.fx(90), pg_temp.fx(1), 'going', 1, null), (pg_temp.fx(90), pg_temp.fx(2), 'awaiting', 1, null);
 set local role authenticated;
 select pg_temp.as_user(2);
-select throws_ok(format($$select public.respond_v2(%L, 1, 'maybe')$$, pg_temp.fx(90)), 'P0001', 'maybe_not_supported',
-  'Maybe is only for a round''s plan');
+select is(public.respond_v2(pg_temp.fx(90), 1, 'maybe') -> 'counts' -> 'maybe', '1'::jsonb,
+  'Maybe works on a plan no round made (decision P3-1)');
 select is(public.respond_v2(pg_temp.fx(90), 1, 'going') -> 'counts' -> 'going', '2'::jsonb, 'Going works on a legacy plan');
 
 -- Round 21: approvals tie 2-2. The matinee fits only Saturday and the show only Friday, so the show wins on the

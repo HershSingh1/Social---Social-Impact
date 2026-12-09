@@ -1,4 +1,5 @@
-// Figma: 4145:18677 P0-14 · Edit plan sheet, Save these changes? (file MkYNxuYFuktTR0yGExJnK7; see docs/figma-frames.md).
+// Figma: 4387:9791 Edit plan (Drafts · Claude), opened from the plan's ••• menu; Save these changes? is 4145:18677 P0-14
+// (file MkYNxuYFuktTR0yGExJnK7; see docs/figma-frames.md).
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Label, Sheet, TextField } from '../../ui';
@@ -64,6 +65,7 @@ export function EditPlanSheet({ plan, visible, onClose, onSaved }: Props) {
     <View style={styles.actions}>
       <Button label="Save" onPress={review} disabled={changes.length === 0}
         errorMessage="Couldn’t save. Check your connection and try again." />
+      <Button label="Cancel" variant="text" onPress={onClose} />
     </View>
   </Sheet>;
 }

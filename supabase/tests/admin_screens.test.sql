@@ -336,7 +336,7 @@ select is(admin_screen_album_viewer(pg_temp.id('p2'), pg_temp.id('bob')) ->> 'ca
 select is(admin_screen_album_viewer(pg_temp.id('p2'), pg_temp.id('cat')) ->> 'can_add', 'false', 'An invitee who did not attend cannot add photos');
 select is(jsonb_array_length(admin_screen_album_viewer(pg_temp.id('p2'), pg_temp.id('cat')) #> '{album,items}'), 1, 'Album preview hides items the viewer reported');
 
-select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p1'), 1, 'maybe')$$), 'P0001:maybe_not_supported', 'Maybe is only for round plans');
+select is(admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p1'), 1, 'maybe') #>> '{counts,maybe}', '1', 'Maybe works on a plan no round made (decision P3-1)');
 select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p1'), 2, 'going')$$), 'P0001:stale_revision', 'RSVP uses the existing revision guard');
 select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('bob'), pg_temp.id('p1'), 1, 'cant_go')$$), 'P0001:organizer_cannot_decline', 'Organizer stays Going');
 select is(pg_temp.fails($$select admin_set_rsvp(pg_temp.id('cat'), pg_temp.id('p2'), 1, 'cant_go')$$), 'P0001:answers_locked', 'Past plan cannot change');
@@ -358,7 +358,7 @@ select is(admin_screen_bucket(pg_temp.id('eve'), pg_temp.id('g1')) #>> '{ideas,0
 select is(jsonb_array_length(admin_screen_bucket(pg_temp.id('dan'), pg_temp.id('g1')) -> 'ideas'), 0, 'A removed member sees no shared ideas');
 
 reset role;
-select is((select actor_id from private.admin_content_log where action = 'set_rsvp'), pg_temp.id('adm'), 'RSVP edits record the actual administrator');
+select is((select distinct actor_id from private.admin_content_log where action = 'set_rsvp'), pg_temp.id('adm'), 'RSVP edits record the actual administrator');
 select ok(not has_function_privilege('authenticated', 'private.respond_v2_for(uuid,uuid,integer,text)', 'EXECUTE'), 'The shared actor-aware RSVP helper is private');
 
 select * from finish();

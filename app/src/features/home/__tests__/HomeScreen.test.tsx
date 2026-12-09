@@ -19,6 +19,8 @@ let mockGroups: Query<unknown[]>;
 let mockName: Query<string | null>;
 jest.mock('@/features/plans/usePlansHub', () => ({ usePlansHubQuery: () => mockHub }));
 jest.mock('@/features/groups/useMyGroups', () => ({ useMyGroups: () => mockGroups }));
+let mockUnread = 0;
+jest.mock('@/features/activity/useActivity', () => ({ useActivityUnread: () => mockUnread }));
 jest.mock('../useHome', () => ({
   useDisplayName: () => mockName,
   useHomeRealtime: () => {},
@@ -90,11 +92,12 @@ test('Empty: no plans, nothing waiting, no groups', async () => {
   expect(mockPush).toHaveBeenCalledWith('/groups/new');
 });
 
-test('the bell opens Activity and says how many things wait on you', async () => {
-  mockHub = query({ data: { plans: [plan({ id: 'p2', viewerStatus: 'awaiting' })], picks: [] } });
+test('the bell opens Activity and says how many rows are new, the same count as the tab badge', async () => {
+  mockUnread = 4;
   await show();
-  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Activity, 1 waiting on you' })));
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Activity, 4 new' })));
   expect(mockNavigate).toHaveBeenCalledWith('/activity');
+  mockUnread = 0;
 });
 
 test('Loading shows progress in words', async () => {

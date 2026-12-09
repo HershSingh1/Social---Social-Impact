@@ -13,6 +13,8 @@ const mockGroups: { isPending: boolean; isError: boolean; data?: { id: string; n
 };
 jest.mock('@/features/plans/usePlansHub', () => ({ usePlansHubQuery: () => mockHub, usePlansHubRealtime: () => {} }));
 jest.mock('@/features/groups/useMyGroups', () => ({ useMyGroups: () => mockGroups }));
+let mockUnread = 0;
+jest.mock('@/features/activity/useActivity', () => ({ useActivityUnread: () => mockUnread }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/features/auth', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 // The Home screen has its own tests; here it only has to stand in the first tab.
@@ -23,11 +25,6 @@ jest.mock('@/features/home/HomeScreen', () => ({
     return <MockText>Home screen</MockText>;
   },
 }));
-
-const awaiting = {
-  id: 'p1', experienceName: 'Comedy Night', groupName: 'Friday Crew', state: 'sent', viewerStatus: 'awaiting',
-  startAt: '2099-11-14T02:00:00Z', endAt: '2099-11-14T04:00:00Z',
-};
 
 const show = (initialUrl = '/') => renderRouter({
   '(tabs)/_layout': TabsLayout,
@@ -67,10 +64,11 @@ test('Discover opens the Map and List and becomes the selected item', async () =
   expect(item('Discover').props.accessibilityState).toMatchObject({ selected: true });
 });
 
-test('plans waiting on a reply badge the Activity item and are said in words', async () => {
-  mockHub.data = { plans: [awaiting], picks: [] };
+test('Activity’s New rows badge the Activity item and are said in words', async () => {
+  mockUnread = 4;
   await show();
-  expect(tabNames()).toContain('Activity, 1 item needs your response');
+  expect(tabNames()).toContain('Activity, 4 new');
+  mockUnread = 0;
 });
 
 test('the suggestion form keeps its /suggest link though it has no bar item', async () => {

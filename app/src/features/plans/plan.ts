@@ -2,7 +2,7 @@ import { logEvent } from '../../lib/analytics';
 import { avatarUrl } from '../../lib/avatar';
 import { supabase } from '../../lib/supabase';
 
-export type RsvpStatus = 'going' | 'awaiting' | 'cant_go' | 'needs_reconfirm';
+export type RsvpStatus = 'going' | 'maybe' | 'awaiting' | 'cant_go' | 'needs_reconfirm';
 export type Invitee = { userId: string; name: string; status: RsvpStatus; isOrganizer: boolean;
   avatar?: string;
   /** The revision this person last answered; older than current while they need to reconfirm. */
@@ -29,12 +29,12 @@ export type Counts = Record<RsvpStatus, number>;
 
 /** Status in words, never color alone (rule 7). */
 export const statusLabel: Record<RsvpStatus, string> = {
-  going: 'Going', awaiting: 'Awaiting reply', cant_go: 'Can’t go', needs_reconfirm: 'Needs reconfirmation',
+  going: 'Going', maybe: 'Maybe', awaiting: 'Awaiting reply', cant_go: 'Can’t go', needs_reconfirm: 'Needs reconfirmation',
 };
 
 /** Every invitee is in exactly one bucket, so the four always add up to the invitee count (P0-13). */
 export function countRsvps(invitees: Pick<Invitee, 'status'>[]): Counts {
-  const counts: Counts = { going: 0, awaiting: 0, cant_go: 0, needs_reconfirm: 0 };
+  const counts: Counts = { going: 0, maybe: 0, awaiting: 0, cant_go: 0, needs_reconfirm: 0 };
   for (const i of invitees) counts[i.status] += 1;
   return counts;
 }
@@ -104,17 +104,20 @@ export const RESPOND_ERRORS: Record<string, string> = {
   answers_locked: 'This plan has started, so answers are closed.',
   plan_cancelled: 'This plan was cancelled.',
   not_invited: 'This plan isn’t available to you.',
+  organizer_cannot_decline: 'You’re organizing, so you stay Going.',
 };
 
 export class RespondRefused extends Error {
   constructor(public readonly code: string) { super(RESPOND_ERRORS[code]); }
 }
 
-/** Answers against the revision the person is looking at; the server refuses a stale one. */
-export async function respond(planId: string, revision: number, status: 'going' | 'cant_go') {
-  const { error } = await supabase.rpc('respond', { plan_id: planId, revision, status });
+/** Answers against the revision the person is looking at; the server refuses a stale one. respond_v2 takes Maybe on
+ * every plan (P3-1); the older respond RPC stays for clients that haven't updated. */
+export async function respond(planId: string, revision: number, status: 'going' | 'maybe' | 'cant_go') {
+  const { error } = await supabase.rpc('respond_v2', { plan_id: planId, revision, status });
   if (!error) {
-    logEvent('rsvp_saved', { plan_id: planId, status });
+    // The event log keeps status only for going and cant_go; Maybe goes in value, which it already accepts.
+    logEvent('rsvp_saved', status === 'maybe' ? { plan_id: planId, value: 'maybe' } : { plan_id: planId, status });
     return;
   }
   const known = Object.keys(RESPOND_ERRORS).find(code => error.message.includes(code));

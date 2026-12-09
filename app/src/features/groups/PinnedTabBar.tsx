@@ -10,8 +10,7 @@ import { Label } from '../../ui';
 import { Icon, type IconName } from '@/ui/Icon';
 import { color, opacity, radius, size, space, type } from '../../ui/theme';
 import { useAuth } from '../auth';
-import { buildPlansHub } from '../plans/hub';
-import { usePlansHubQuery } from '../plans/usePlansHub';
+import { useActivityUnread } from '../activity/useActivity';
 
 // The native tab bar is 49 pt plus the bottom inset tall. Measured on an iPhone 17 (874 pt tall) its icon centres are 31 pt
 // under the bar's top edge and the + 30 pt, with the label 16 pt below the icon centre. The offsets below put ours there;
@@ -35,12 +34,10 @@ export function PinnedTabBar({ createHref = '/create', current }: { createHref?:
   const insets = useSafeAreaInsets();
   const tall = insets.bottom > 0;
   const { session } = useAuth();
-  const hub = usePlansHubQuery();
-  const badge = session && hub.data ? buildPlansHub(hub.data).badgeCount : 0;
+  const badge = useActivityUnread(Boolean(session));
   const open = (href: string) => () => { router.navigate(href as Href); };
   const item = ({ label, icon, href }: (typeof ITEMS)[number]) => {
-    const spoken = label === 'Activity' && badge
-      ? `Activity, ${badge} ${badge === 1 ? 'item needs' : 'items need'} your response` : label;
+    const spoken = label === 'Activity' && badge ? `Activity, ${badge} new` : label;
     const tint = label === current ? color.primary : color.textTertiary;
     return <Pressable key={label} accessibilityRole="button" accessibilityLabel={spoken} accessibilityState={{ selected: label === current }}
       onPress={open(href)}

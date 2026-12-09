@@ -15,12 +15,11 @@ jest.mock('../../../../lib/supabase', () => ({ supabase: {
     return b;
   },
 } }));
-jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
-jest.mock('../RoundPlanScreen', () => ({
-  RoundPlanScreen: ({ roundId }: { roundId: string }) => { const { Text: T } = jest.requireActual<typeof import('react-native')>('react-native'); return <T>{`round plan ${roundId}`}</T>; },
-}));
 jest.mock('../../../plans/PlanScreen', () => ({
-  PlanScreen: ({ planId }: { planId: string }) => { const { Text: T } = jest.requireActual<typeof import('react-native')>('react-native'); return <T>{`legacy plan ${planId}`}</T>; },
+  PlanScreen: ({ planId, fromVote }: { planId: string; fromVote?: boolean }) => {
+    const { Text: T } = jest.requireActual<typeof import('react-native')>('react-native');
+    return <T>{`plan page ${planId}${fromVote ? ', confirmed by vote' : ''}`}</T>;
+  },
 }));
 
 async function show() {
@@ -31,23 +30,22 @@ async function show() {
 describe('/plan/[id]', () => {
   beforeEach(() => { mockFilters.length = 0; });
 
-  test('a plan a round made opens 3.7 for that round', async () => {
+  test('a plan a round made opens the one plan page, tagged as confirmed by the vote (F06)', async () => {
     mockRound = { data: { id: 'round-9' }, error: null };
     await show();
-    expect(await screen.findByText('round plan round-9')).toBeTruthy();
+    expect(await screen.findByText('plan page plan-1, confirmed by vote')).toBeTruthy();
     expect(mockFilters).toContainEqual(['planning_rounds', 'plan_id', 'plan-1']);
   });
 
-  test('any other plan keeps the plan screen', async () => {
+  test('any other plan opens the same page without the vote tag', async () => {
     mockRound = { data: null, error: null };
     await show();
-    expect(await screen.findByText('legacy plan plan-1')).toBeTruthy();
+    expect(await screen.findByText('plan page plan-1')).toBeTruthy();
   });
 
-  test('a failed lookup offers Try again instead of guessing', async () => {
+  test('a failed round lookup still opens the plan; only the tag is missing', async () => {
     mockRound = { data: null, error: { message: 'offline' } };
     await show();
-    expect(await screen.findByText('Couldn’t load the plan')).toBeTruthy();
-    expect(screen.queryByText(/plan plan-1/)).toBeNull();
+    expect(await screen.findByText('plan page plan-1')).toBeTruthy();
   });
 });
